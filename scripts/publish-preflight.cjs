@@ -160,5 +160,20 @@ for (const name of packages) {
   if (leaked) fail(name + ': secret-looking string in dist');
 }
 
+// 6. the repository itself (2026-12-05): the dist scan above looks for four
+// shapes in shipped code only. Eight credentials were published from raw
+// evidence exports and from a unit test that held them split into parts. The
+// gate covers every file git knows, with the credentials configured on this
+// machine as exact values, plain or spelled out from parts.
+console.log('== repository secret gate');
+// in process: the gate's main() prints its findings (path, line, fingerprint)
+// and returns the exit code. No child process, so nothing can be swallowed.
+try {
+  const gateCode = require('./secret-gate.cjs').main(['--root', ROOT]);
+  if (gateCode !== 0) fail('the repository secret gate did not pass (exit ' + gateCode + ') - see its findings above');
+} catch (e) {
+  fail('the repository secret gate could not run: ' + String((e && e.message) || e));
+}
+
 console.log(failures === 0 ? '\nPREFLIGHT OK - safe to publish in order: ' + packages.map((o) => '@hmharness/' + o).join(' -> ') : '\nPREFLIGHT FAILED: ' + failures + ' issue(s)');
 process.exit(failures ? 1 : 0);

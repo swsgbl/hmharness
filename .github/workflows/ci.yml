@@ -57,3 +57,9 @@ jobs:
         run: node scripts/check-website.cjs
       - name: evidence provenance (each manifest must describe the committed bytes)
         run: node scripts/audit-evidence-provenance.cjs website --strict
+      # 2026-12-05: eight credentials sat in this repository for three months -
+      # in raw evidence exports and, split into parts, in a unit test. Nothing
+      # checked the tree. CI has no local config, so here it is key shapes and
+      # assembled literals; on a developer machine the configured keys too.
+      - name: secret gate (no key shape, no literal assembled from parts, in any tracked file)
+        run: node scripts/secret-gate.cjs

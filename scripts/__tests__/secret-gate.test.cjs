@@ -1,0 +1,157 @@
+'use strict';
+// Secret gate: planted credentials must be found, clean files must pass, and
+// the output must never carry the value. Every sample is built at runtime -
+// this file is itself scanned by the gate it tests.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+const gate = require('../secret-gate.cjs');
+
+const SCRIPT = path.join(__dirname, '..', 'secret-gate.cjs');
+const REPO = path.join(__dirname, '..', '..');
+const mix = 'a1B2c3D4e5F6g7H8';
+const odd = 'ws_' + mix.repeat(2); // a shape no pattern knows
+const fromConfig = 'cfg' + 'Zz90123456789abcdefghij';
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hmh-secret-gate-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hmh-secret-gate-home-'));
+  return {
+    root, home,
+    put(rel, text) {
+      const p = path.join(root, rel);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, text);
+      return p;
+    },
+    cleanup() {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+    },
+  };
+}
+// the fixture's home is the config the gate reads: the developer's real one stays out of the test
+const run = (f, env = {}, args = []) => spawnSync(process.execPath, [SCRIPT, '--root', f.root, ...args], {
+  encoding: 'utf8', env: { ...process.env, HMH_HOME: f.home, ...env },
+});
+
+test('finds a configured key in plain bytes and spelled out from parts; reports where, never the value', () => {
+  const f = fixture();
+  try {
+    fs.writeFileSync(path.join(f.home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: fromConfig } } }));
+    f.put('notes/plain.txt', 'before\nuse ' + odd + ' for the relay\n');
+    f.put('notes/config-copy.txt', 'apiKey = ' + fromConfig + '\n');
+    f.put('src/split.ts', "const t = ['ws', '" + odd.slice(3) + "'].join('_');\n");
+    f.put('clean.txt', 'nothing to see here, ws is a common pair of letters\n');
+    const r = run(f, { GATE_PROBE_TOKEN: odd });
+    assert.equal(r.status, 1);
+    const lines = r.stdout.split('\n');
+    assert.ok(lines.includes('notes/plain.txt:2 [configured key] len=' + odd.length + ' fp=' + gate.scanText(odd, [odd], false)[0].fp), r.stdout);
+    assert.ok(r.stdout.includes('notes/config-copy.txt:1 [configured key]'), r.stdout);
+    assert.ok(r.stdout.includes('src/split.ts:1 [configured key assembled from parts]'), r.stdout);
+    assert.ok(lines.some((l) => l.includes('[token-like literal assembled from parts]')), 'the split literal should also trip the assembled-literal detector');
+    assert.ok(!r.stdout.includes('clean.txt'), r.stdout);
+    assert.ok(!r.stdout.includes(odd) && !r.stdout.includes(odd.slice(3)) && !r.stdout.includes(fromConfig), 'the gate printed a value');
+    assert.ok(r.stdout.includes('SECRET GATE FAILED'), r.stdout);
+    // the controls: without the environment variable the env-borne key is unknown and
+    // the config-borne one is still found; with --no-config nothing configured is known
+    const noEnv = run(f);
+    assert.ok(noEnv.stdout.includes('notes/config-copy.txt:1 [configured key]'), 'the key from config.json should still be found');
+    assert.ok(!noEnv.stdout.includes('notes/plain.txt') && !noEnv.stdout.includes('configured key assembled'), 'without its environment variable the other key is not known');
+    const shapesOnly = run(f, {}, ['--no-config']);
+    assert.ok(!shapesOnly.stdout.includes('notes/plain.txt') && !shapesOnly.stdout.includes('notes/config-copy.txt'), 'with --no-config nothing configured is known');
+    assert.ok(shapesOnly.stdout.includes('src/split.ts:1 [token-like literal assembled from parts]'), 'the assembled-literal detector needs no local knowledge');
+  } finally { f.cleanup(); }
+});
+
+test('finds every key shape without any configured credential', () => {
+  const f = fixture();
+  try {
+    const samples = [
+      ['sk', mix.repeat(3)].join('-'),
+      ['ark', '00000000-1111-4222-8333-' + '444444444444', 'abcde'].join('-'),
+      ['ghp', mix.repeat(2) + 'Zz9'].join('_'),
+      ['npm', mix.repeat(2) + 'xy'].join('_'),
+      '0123456789abcdef0123456789abcdef.' + mix,
+      ['freellmapi', mix.repeat(3)].join('-'),
+      ['nvapi', mix.repeat(2) + '-AB'].join('-'),
+    ];
+    f.put('data/evidence.jsonl', samples.map((s, i) => JSON.stringify({ line: i, text: 'key ' + s + ' end' })).join('\n') + '\n');
+    const r = run(f, {}, ['--no-config']);
+    assert.equal(r.status, 1);
+    for (const s of samples) assert.ok(!r.stdout.includes(s), 'the gate printed a sample');
+    const found = new Set(r.stdout.split('\n').filter((l) => l.startsWith('data/evidence.jsonl:')).map((l) => l.replace(/^data\/evidence\.jsonl:\d+ \[([^\]]+)\].*$/, '$1')));
+    assert.deepEqual(found, new Set(gate.SHAPES.map((s) => s.name)));
+    // every hit is on the line of its own sample
+    assert.equal(r.stdout.split('\n').filter((l) => /^data\/evidence\.jsonl:\d+ \[/.test(l)).length, samples.length);
+  } finally { f.cleanup(); }
+});
+
+test('flags a token-like literal assembled from parts, and not a sample built from pieces', () => {
+  const f = fixture();
+  try {
+    f.put('a/hidden.ts', "const t = ['npm', '" + mix.repeat(2) + "xy'].join('_');\n");
+    f.put('b/sample.ts', "const u = ['npm', '" + mix + "'.repeat(2) + 'xy'].join('_');\n");
+    f.put('c/pieces.ts', "const v = ['ark', '0000-1111-' + '2222', 'ab'].join('-');\n");
+    const r = run(f, {}, ['--no-config']);
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes('a/hidden.ts:1 [token-like literal assembled from parts]'), r.stdout);
+    assert.ok(!r.stdout.includes('b/sample.ts') && !r.stdout.includes('c/pieces.ts'), r.stdout);
+  } finally { f.cleanup(); }
+});
+
+test('a file git ignores, node_modules and binaries are not scanned', () => {
+  const f = fixture();
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: f.root });
+    execFileSync('git', ['config', 'user.email', 'probe@example.invalid'], { cwd: f.root });
+    execFileSync('git', ['config', 'user.name', 'probe'], { cwd: f.root });
+    f.put('.gitignore', 'ignored/\nnode_modules/\n');
+    f.put('tracked.txt', 'clean and tracked\n');
+    execFileSync('git', ['add', '-A'], { cwd: f.root });
+    execFileSync('git', ['commit', '-q', '-m', 'probe'], { cwd: f.root });
+    f.put('ignored/secret.txt', 'use ' + odd + ' here\n');
+    f.put('node_modules/pkg/index.js', 'module.exports = "' + odd + '";\n');
+    f.put('assets/blob.bin', Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(odd), Buffer.from([0])]));
+    f.put('untracked-not-ignored.txt', 'a new export, not added yet: ' + odd + '\n');
+    const r = run(f, { GATE_PROBE_TOKEN: odd });
+    assert.equal(r.status, 1, 'an untracked but not ignored file must be scanned');
+    assert.ok(r.stdout.includes('untracked-not-ignored.txt:1 [configured key]'), r.stdout);
+    for (const skipped of ['ignored/secret.txt', 'node_modules/pkg/index.js', 'assets/blob.bin', 'tracked.txt']) {
+      assert.ok(!r.stdout.includes(skipped), skipped + ' should not be scanned: ' + r.stdout);
+    }
+  } finally { f.cleanup(); }
+});
+
+test('a clean tree passes with a count that says what was scanned', () => {
+  const f = fixture();
+  try {
+    f.put('readme.md', '# nothing\n');
+    f.put('src/index.ts', 'export const answer = 42;\n');
+    const r = run(f, { GATE_PROBE_TOKEN: odd });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    // the count of configured credentials is the developer machine's own: only the scanned count is fixed
+    assert.match(r.stdout, /^secret gate ok: 2 text file\(s\) scanned, \d+ configured credential\(s\) known$/m);
+  } finally { f.cleanup(); }
+});
+
+test('this repository holds none of them', () => {
+  // the developer's machine: every credential configured here, spelled either way;
+  // CI: no config, so the shapes and assembled literals alone
+  const r = spawnSync(process.execPath, [SCRIPT, '--root', REPO], { encoding: 'utf8' });
+  assert.equal(r.status, 0, 'the repository holds a credential:\n' + r.stdout);
+  assert.match(r.stdout, /^secret gate ok: \d+ text file\(s\) scanned/m);
+});
+
+test('the publish preflight and CI run the gate', () => {
+  // 2026-12-05: the preflight called the gate through a function it never
+  // imported, the ReferenceError was swallowed by a catch, and CI went red
+  // with an empty message. It calls the module in process now.
+  const preflight = fs.readFileSync(path.join(__dirname, '..', 'publish-preflight.cjs'), 'utf8');
+  assert.match(preflight, /require\('\.\/secret-gate\.cjs'\)\.main\(\['--root', ROOT\]\)/);
+  const ci = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(ci, /run: node scripts\/secret-gate\.cjs/);
+});

@@ -1,0 +1,197 @@
+'use strict';
+/**
+ * Secret gate (scripts/secret-gate.cjs)
+ * Fails when the tree holds a credential. Three detectors, in the order that
+ * reflects what actually leaked (2026-12-05: eight credentials in the public
+ * repository, see website/evidence/REDACTION-2026-12-05.md):
+ *   1. a credential configured on the machine it runs on (HMH_HOME/config.json
+ *      and credential-named environment variables) - as its plain bytes, or
+ *      spelled out by a literal assembled from parts. Three of the eight had a
+ *      shape no pattern knew; only this detector sees those.
+ *   2. a key shape (sk-, ark-, npm_, ghp_, zhipu, freellmapi-, nvapi-)
+ *   3. a literal assembled from parts that hides a token-like string - the way
+ *      four real credentials were written into a test file
+ * Scanned: every file git knows (tracked and untracked but not ignored), text,
+ * up to 8 MB. Reported: path, line, detector and a sha256 fingerprint - never
+ * the value.
+ *   node scripts/secret-gate.cjs [--root DIR] [--under a,b] [--no-config] [--quiet]
+ * exit 0 = clean, 1 = finding(s), 2 = could not run. Runs in CI, in the publish
+ * preflight, in the unit suite and from the pre-push hook.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+
+const REPO = path.resolve(__dirname, '..');
+const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_REPORT = 40;
+/** An assembled literal can only live in code; spelling a credential out from
+ *  its letters is checked there and nowhere else - evidence data is not code. */
+const CODE = /\.(?:[cm]?[jt]sx?|sh|ps1|ya?ml|toml)$/i;
+const SKIP_DIRS = new Set(['.git', 'node_modules']);
+
+const SHAPES = [
+  { name: 'sk- key', label: 'sk-[REDACTED]', re: /\bsk-[A-Za-z0-9]{20,}/g },
+  { name: 'ark key', label: 'ark-[REDACTED]', re: /\bark-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[0-9a-fA-F]{4,}/g },
+  { name: 'github token', label: 'ghp_[REDACTED]', re: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{40,})/g },
+  { name: 'npm token', label: 'npm_[REDACTED]', re: /\bnpm_[A-Za-z0-9]{20,}/g },
+  { name: 'zhipu key', label: 'zhipu-[REDACTED]', re: /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/g },
+  { name: 'freellmapi key', label: 'freellmapi-[REDACTED]', re: /\bfreellmapi-[A-Za-z0-9-]{16,}/g },
+  { name: 'nvidia key', label: 'nvapi-[REDACTED]', re: /\bnvapi-[A-Za-z0-9_-]{20,}/g },
+];
+// ['npm', 'aB3...'].join('_'): two or three quoted pieces, one of them a long
+// mixed letter/digit run. Samples that are meant as samples build their pieces
+// with .repeat() or a concatenation and do not match.
+const ASSEMBLED = /\[\s*(['"])([A-Za-z0-9_-]{1,16})\1\s*,\s*(['"])((?=[A-Za-z0-9._-]*[0-9])(?=[A-Za-z0-9._-]*[A-Za-z])[A-Za-z0-9._-]{20,})\3(?:\s*,\s*(['"])[A-Za-z0-9._-]{1,24}\5)?\s*\]\s*\.\s*join\(\s*(['"])`?[^'`"]{0,3}\6\s*\)/g;
+
+const CREDENTIAL_FIELD = /(key|token|secret|passw|auth|credential)/i;
+const CREDENTIAL_CONTAINER = /^(credentials?|secrets?|tokens?|api_?keys?)$/i;
+const NOT_A_CREDENTIAL_NAME = /(key|token|secret|passw|auth|credential).*(_SOCK|_SOCKET|_PATH|_FILE|_DIR|_URL|_ADDR|_PORT)$/i;
+
+const fp = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
+
+/**
+ * Every credential configured on this machine: string values under a
+ * credential-named field anywhere in a config object, and credential-named
+ * environment variables. The same rule as `configuredSecrets` in
+ * @hmharness/evolution - a unit test keeps the two equal.
+ */
+function configuredSecrets(config, env = process.env) {
+  const out = new Set();
+  const take = (v) => {
+    if (typeof v !== 'string') return;
+    const s = v.trim();
+    const pathLike = /^[/\\]|\\/.test(s);
+    if (s.length >= 12 && !pathLike && !/\s/.test(s) && /[A-Za-z]/.test(s) && /\d/.test(s)) out.add(s);
+  };
+  const walk = (node, trail) => {
+    if (typeof node === 'string') {
+      const leaf = trail[trail.length - 1] ?? '';
+      const named = (CREDENTIAL_FIELD.test(leaf) && !NOT_A_CREDENTIAL_NAME.test(leaf)) || trail.some((p) => CREDENTIAL_CONTAINER.test(p));
+      if (named) take(node);
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) walk(v, [...trail, k]);
+    }
+  };
+  walk(config, []);
+  for (const [k, v] of Object.entries(env)) {
+    if (CREDENTIAL_FIELD.test(k) && !NOT_A_CREDENTIAL_NAME.test(k)) take(v);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+function localConfig(home = process.env.HMH_HOME || path.join(os.homedir(), '.hmharness')) {
+  try { return JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')); } catch { return {}; }
+}
+
+/** every file git knows under `root` (tracked, and untracked but not ignored) */
+function listFiles(root) {
+  try {
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.toString('utf8').split('\0').filter(Boolean).map((f) => f.replaceAll('\\', '/'));
+  } catch {
+    const out = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(path.join(dir, e.name)); }
+        else if (e.isFile()) out.push(path.relative(root, path.join(dir, e.name)).split(path.sep).join('/'));
+      }
+    };
+    walk(root);
+    return out.sort();
+  }
+}
+
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return starts;
+}
+function lineOf(starts, at) {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= at) lo = mid; else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+/** findings in one text: { line, detector, len, fp }, at most 3 per value */
+function scanText(text, known, isCode) {
+  const out = [];
+  const starts = lineStarts(text);
+  const add = (at, detector, value) => out.push({ line: lineOf(starts, at), detector, len: value.length, fp: fp(value) });
+  for (const k of known) {
+    let at = text.indexOf(k), n = 0;
+    while (at >= 0 && n < 3) { add(at, 'configured key', k); n++; at = text.indexOf(k, at + k.length); }
+    if (n || !isCode || k.replace(/[^A-Za-z0-9]/g, '').length < 16) continue;
+    // the credential's own letters and digits with nothing but punctuation
+    // between them (its separators are dropped on both sides)
+    const spelled = new RegExp(k.replace(/[^A-Za-z0-9]/g, '').split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^A-Za-z0-9]*'));
+    const m = spelled.exec(text);
+    if (m) add(m.index, 'configured key assembled from parts', k);
+  }
+  for (const s of SHAPES) {
+    let n = 0;
+    for (const m of text.matchAll(s.re)) { if (n++ < 3) add(m.index, s.name, m[0]); }
+  }
+  if (isCode) {
+    let n = 0;
+    for (const m of text.matchAll(ASSEMBLED)) { if (n++ < 3) add(m.index, 'token-like literal assembled from parts', m[4]); }
+  }
+  return out;
+}
+
+/**
+ * `text` with every configured credential and every key shape removed - the
+ * replacement the evidence exporters make on the way out of the home. The
+ * evidence exporters are CommonJS and cannot import the TypeScript package,
+ * so this is the copy they use; a unit test in @hmharness/evolution keeps the
+ * two equal.
+ */
+function redact(text, known = []) {
+  let out = text;
+  for (const k of known) if (k.length >= 12) out = out.split(k).join('[REDACTED:key]');
+  for (const s of SHAPES) out = out.replace(s.re, s.label);
+  return out;
+}
+
+function main(argv = process.argv.slice(2)) {
+  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+  const root = path.resolve(opt('--root') ?? REPO);
+  const under = opt('--under') ? opt('--under').split(',').map((s) => s.trim()).filter(Boolean) : null;
+  const quiet = argv.includes('--quiet');
+  const useConfig = !argv.includes('--no-config') && !process.env.SECRET_GATE_NO_CONFIG;
+  const known = useConfig ? configuredSecrets(localConfig(), process.env) : [];
+  if (!fs.existsSync(root)) { console.error('secret gate: root does not exist: ' + root); return 2; }
+  const files = listFiles(root).filter((rel) => !under || under.some((u) => rel === u.replace(/\/$/, '') || rel.startsWith(u.replace(/\/$/, '') + '/')));
+  const findings = [];
+  let scanned = 0, skipped = 0;
+  for (const rel of files) {
+    const file = path.join(root, rel);
+    let size;
+    try { size = fs.statSync(file).size; } catch { continue; }
+    if (size > MAX_BYTES) { skipped++; continue; }
+    const body = fs.readFileSync(file);
+    if (body.subarray(0, 8000).includes(0)) continue;
+    scanned++;
+    for (const f of scanText(body.toString('utf8'), known, CODE.test(rel))) findings.push({ rel, ...f });
+  }
+  if (!quiet) findings.slice(0, MAX_REPORT).forEach((f) => console.log(`${f.rel}:${f.line} [${f.detector}] len=${f.len} fp=${f.fp}`));
+  if (findings.length > MAX_REPORT) console.log(`... ${findings.length - MAX_REPORT} more not printed`);
+  const hitFiles = new Set(findings.map((f) => f.rel)).size;
+  if (findings.length) console.log(`SECRET GATE FAILED: ${findings.length} finding(s) in ${hitFiles} file(s) (${scanned} text file(s) scanned, ${known.length} configured credential(s) known)`);
+  else console.log(`secret gate ok: ${scanned} text file(s) scanned, ${known.length} configured credential(s) known${skipped ? `, ${skipped} larger than 8 MB not scanned` : ''}`);
+  return findings.length ? 1 : 0;
+}
+
+module.exports = { SHAPES, ASSEMBLED, configuredSecrets, localConfig, redact, scanText, listFiles, main };
+if (require.main === module) {
+  let code;
+  try { code = main(); } catch (e) { console.error('secret gate could not run: ' + String(e && e.message ? e.message : e)); code = 2; }
+  process.exitCode = code;
+}

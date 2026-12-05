@@ -13,7 +13,7 @@ npm install                # workspace bootstrap
 npm run typecheck          # tsc -p tsconfig.json --noEmit
 npm test                   # full unit suite (CI gate; 1277 tests at time of writing)
 npm run build              # topological per-package build; scripts/fix-dts.mjs runs after each package
-npm run hmh -- <cmd>       # run CLI from source via tsx
+npm run hmh -- <cmd>       # run CLI from source, in the isolated .hmh-dev home (set HMH_HOME, or HMH_REAL_HOME=1, to aim elsewhere)
 ```
 
 Publishing is CI-driven (`publish.yml`), not manual. Version consistency across CHANGELOG / facade / briefing note / website files is machine-checked before publish.
@@ -35,7 +35,8 @@ Publishing is CI-driven (`publish.yml`), not manual. Version consistency across 
 - **Honesty over polish.** Unknowns are reported as unknowns ("查不到即诚实拒绝" applies to the codebase too — e.g., the API knowledge graph refuses rather than guesses).
 - Node >= 22 required. Windows-first development; CI runs the full matrix.
 - Internal cross-package deps use `*` (workspace resolution), not pinned versions.
-- Self-evolution artifacts and monthly datasets live under `website/evidence/` — never rewrite history there; append only.
+- Self-evolution artifacts and monthly datasets live under `website/evidence/` — never rewrite history there; append only. Removing a leaked credential is the one exception, and it is recorded in a `REDACTION-*.md` note next to the data.
+- **Credentials never enter the repository.** `node scripts/secret-gate.cjs` runs in CI, in the publish preflight and in `npm test`: it fails on any key shape, on any credential configured on the machine (as plain bytes or spelled out from parts) and on a literal assembled from parts. Never get past a scanner by splitting a real key or switching the scanner off - build samples from pieces that are not credentials. A run from the source works in `.hmh-dev/`, never in the real home (`npm run test:e2e` is the one deliberate exception, it checks the real setup). Task text that leaves the machine is redacted against the configured keys. How eight credentials reached the public repository for three months: `website/evidence/REDACTION-2026-12-05.md`.
 
 ## Where to look for context
 
