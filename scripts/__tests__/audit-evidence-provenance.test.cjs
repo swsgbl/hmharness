@@ -182,6 +182,31 @@ test('--write pins hashes; re-audit verifies them and flags drift', () => {
   } finally { f.cleanup(); }
 });
 
+test('one --write leaves a page that describes the tree it just wrote for', () => {
+  const script = path.join(__dirname, '..', 'audit-evidence-provenance.cjs');
+  const f = fixture();
+  try {
+    // a manifest left over from an earlier state of the raw file: the audit
+    // that --write starts with must see the drift (2026-12-05: the page came
+    // out of that first audit and said HASH_MISMATCH about manifests it had
+    // just brought back in line)
+    f.write('evidence-ds-2026-10', 'log.jsonl', [JSON.stringify({ time: '2026-10-01T00:00:00Z' })]);
+    const stale = { schemaVersion: 2, datasetDirectory: 'evidence-ds-2026-10', labelledPeriod: '2026-10', periodStart: null, periodEnd: null,
+      exportedAtUtc: null, maxEventTime: null, sourceCommit: null, files: [{ path: 'evidence-ds-2026-10/raw/log.jsonl', sha256: '0'.repeat(64), nonEmptyLines: 1 }] };
+    f.writeText('evidence-ds-2026-10', 'provenance-manifest.json', JSON.stringify(stale));
+    // the premise, checked: the stale manifest is drift before anything is written
+    assert.equal(audit(f.root, '2026-10-27T00:00:00Z', null).datasets[0].status, 'HASH_MISMATCH');
+    execFileSync(process.execPath, [script, f.root, '--write'], { stdio: 'ignore' });
+    const page = fs.readFileSync(path.join(f.root, 'evidence-provenance.html'), 'utf8');
+    assert.ok(!page.includes('HASH_MISMATCH'), 'the page still shows the pre-write failure');
+    assert.ok(!page.includes('integrity failure'), 'the page still withholds freshness for a tree it just verified');
+    assert.ok(page.includes('<span class="st">OK</span>'), 'the page does not show the intact state the new manifests describe');
+    const manifest = JSON.parse(fs.readFileSync(path.join(f.root, 'evidence-ds-2026-10', 'provenance-manifest.json'), 'utf8'));
+    assert.equal(manifest.files[0].sha256, sha256(fs.readFileSync(path.join(f.root, 'evidence-ds-2026-10', 'raw', 'log.jsonl'))));
+    assert.equal(audit(f.root, '2026-10-27T00:00:00Z', null).datasets[0].status, 'OK');
+  } finally { f.cleanup(); }
+});
+
 test('manifest corruption is explicit', () => {
   const f = fixture();
   try {
