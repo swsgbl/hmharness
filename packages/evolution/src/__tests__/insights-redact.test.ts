@@ -53,20 +53,29 @@ test('a configured key of a shape no pattern knows is removed when, and only whe
 });
 
 test('configuredSecrets: credential-named fields at any depth, containers, the environment - not names, paths or placeholders', () => {
-  const env = { MY_SERVICE_TOKEN: 't0ken0123456789abcdefghij', SSH_AUTH_SOCK: '/tmp/ssh-abc123456/agent.789', PATH: '/usr/bin' };
+  // a relative path under a credential-named field is a path, not a key: it has
+  // no leading slash and no backslash, so only its name keeps it out
+  const env = { MY_SERVICE_TOKEN: 't0ken0123456789abcdefghij', SSH_AUTH_SOCK: '/tmp/ssh-abc123456/agent.789', SIGNING_KEY_FILE: 'keys/signing-2024.pem', PATH: '/usr/bin' };
   const config = {
     providers: { deepseek: { apiKey: odd, baseUrl: 'https://example.invalid' }, ollama: { apiKey: 'ollama' }, local: { apiKey: 'not-needed' } },
+    // the length boundary: 11 characters is not a key, 12 is
+    short: { apiKey: 'aB3dEf7hIj9' }, edge: { apiKey: 'aB3dEf7hIj9k' },
     mcpServers: { brave: { env: { BRAVE_API_KEY: 'BSA_key0123456789abcdefghijkl' } } },
     visionFallbacks: [{ apiKey: 'fb98007654321abcdefghijklmnopqrstuvwxyz' }],
     credentials: { github: { value: 'plain0123456789abcdefghijklmnop' } },
+    auth: { token_file: 'tokens/bot-2024.json' },
     tui: { keymap: { 'ctrl+t': 'tool.toggle12' } },
     tokenizer: { model: 'sentence-transformers/all-MiniLM-L6-v2' },
     tokenPath: '/var/run/token-abc123456789',
   };
-  const want = [odd, 'BSA_key0123456789abcdefghijkl', 'fb98007654321abcdefghijklmnopqrstuvwxyz', 'plain0123456789abcdefghijklmnop', 't0ken0123456789abcdefghij'].sort();
+  const want = [odd, 'BSA_key0123456789abcdefghijkl', 'fb98007654321abcdefghijklmnopqrstuvwxyz', 'plain0123456789abcdefghijklmnop', 't0ken0123456789abcdefghij', 'aB3dEf7hIj9k'].sort();
   assert.deepEqual(configuredSecrets(config, env).sort(), want);
-  // longest first, so a value that contains another one is replaced whole
-  assert.deepEqual(configuredSecrets({ a: { token: 'short0123456' }, b: { token: 'a-much-longer0123456789value' } }, {}), ['a-much-longer0123456789value', 'short0123456']);
+  // longest first, so a value that contains a shorter one is replaced whole
+  // (sorted as text the short one would come first and cut the long one open)
+  const short = 'a-short0123456', long = 'zz-' + short + '-tail0123456789';
+  const both = configuredSecrets({ a: { token: long }, b: { token: short } }, {});
+  assert.deepEqual(both, [long, short]);
+  assert.equal(redactSecrets(`key ${long} end`, both), 'key [REDACTED:key] end');
 });
 
 test('loadConfiguredSecrets reads <home>/config.json and survives its absence', async () => {
@@ -112,19 +121,24 @@ test('an older archive that still carries a configured key is not replayed into 
 
 test('the repository gate and the product know the same key shapes and the same credential fields', () => {
   for (const s of [sk, ark, ghp, npmTok, zhipu, freellm, nvapi]) {
-    const shapeHits = gate.scanText(`x ${s} y`, [], false).filter((f: { detector: string }) => gate.SHAPES.some((x: { name: string }) => x.name === f.detector));
+    const shapeHits = gate.scanText(`x ${s} y`, []).filter((f: { detector: string }) => gate.SHAPES.some((x: { name: string }) => x.name === f.detector));
     assert.equal(shapeHits.length, 1, 'the gate does not flag a shape the product redacts');
     assert.notEqual(redactSecrets(`x ${s} y`), `x ${s} y`, 'the product does not redact a shape the gate flags');
     // the evidence exporters redact with the gate's copy: same bytes out
     assert.equal(gate.redact(`x ${s} y, again ${s}.`), redactSecrets(`x ${s} y, again ${s}.`));
   }
   assert.equal(gate.redact(`key ${odd} and text`, [odd]), redactSecrets(`key ${odd} and text`, [odd]));
-  const config = { providers: { x: { apiKey: odd } }, credentials: { y: { value: 'plain0123456789abcdefghijklmnop' } }, tui: { keymap: { a: 'tool.toggle12' } } };
-  const env = { A_TOKEN: 't0ken0123456789abcdefghij', B_AUTH_SOCK: '/tmp/ssh-abc123456/agent.789' };
+  // the boundary cases above travel with it: the relative paths kept out by
+  // their name alone, an absolute path under a credential-named field, and the
+  // 11 / 12 character edge. Compared in order too: the exporters take the list
+  // as the gate sorts it, longest first.
+  const config = { providers: { x: { apiKey: odd } }, credentials: { y: { value: 'plain0123456789abcdefghijklmnop' } }, tui: { keymap: { a: 'tool.toggle12' } }, auth: { token_file: 'tokens/bot-2024.json' }, tokenPath: '/var/run/token-abc123456789', short: { apiKey: 'aB3dEf7hIj9' }, edge: { apiKey: 'aB3dEf7hIj9k' } };
+  const env = { A_TOKEN: 't0ken0123456789abcdefghij', B_AUTH_SOCK: '/tmp/ssh-abc123456/agent.789', C_SIGNING_KEY_FILE: 'keys/signing-2024.pem' };
   assert.deepEqual([...gate.configuredSecrets(config, env)].sort(), configuredSecrets(config, env).sort());
+  assert.deepEqual(gate.configuredSecrets(config, env), configuredSecrets(config, env));
   // a credential spelled out from parts is code, not task text: the gate's
   // job. The product removes the exact key, which is what a task carries.
   const spelled = "const t = ['ws', '" + odd.slice(3) + "'].join('_');";
-  assert.ok(gate.scanText(spelled, [odd], true).some((f: { detector: string }) => f.detector === 'configured key assembled from parts'));
+  assert.ok(gate.scanText(spelled, [odd]).some((f: { detector: string }) => f.detector === 'configured key assembled from parts'));
   assert.ok(!redactSecrets(`key ${odd} here`, [odd]).includes(odd));
 });

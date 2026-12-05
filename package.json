@@ -15,7 +15,8 @@
     "test": "node --import tsx --import ./scripts/test-home.mjs --test packages/kernel/src/__tests__/*.test.ts packages/observability/src/__tests__/*.test.ts packages/evaluation/src/__tests__/*.test.ts packages/sandbox/src/__tests__/*.test.ts packages/evolution/src/__tests__/*.test.ts packages/domain-harmony/src/__tests__/*.test.ts packages/agent/src/__tests__/*.test.ts packages/cli/src/__tests__/*.test.ts packages/cognitive/src/__tests__/*.test.ts packages/environments/src/__tests__/*.test.ts packages/lsp/src/__tests__/*.test.ts packages/browser/src/__tests__/*.test.ts packages/extension/src/__tests__/*.test.ts packages/web/src/__tests__/*.test.ts && node --test scripts/__tests__/audit-evidence-provenance.test.cjs && node --test scripts/__tests__/secret-gate.test.cjs && node --test scripts/__tests__/dev-home.test.cjs && node --test scripts/__tests__/export-evidence-redact.test.cjs && node --test scripts/__tests__/repro-pack.test.cjs && node --test scripts/__tests__/cleanroom-verify.test.cjs && node --test scripts/__tests__/board-defaults.test.cjs && npm test -w @hmharness/codexhost-bridge",
     "clean-dist": "node scripts/clean-dist.cjs",
     "audit:evidence-provenance": "node scripts/audit-evidence-provenance.cjs",
-    "test:evidence-provenance": "node --test scripts/__tests__/audit-evidence-provenance.test.cjs"
+    "test:evidence-provenance": "node --test scripts/__tests__/audit-evidence-provenance.test.cjs",
+    "test:one": "node --import tsx --import ./scripts/test-home.mjs --test"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

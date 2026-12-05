@@ -87,3 +87,25 @@ test('buildDataset: secrets in task text are redacted on export', async () => {
     assert.ok(raw.includes('sk-[REDACTED]'));
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+test('buildDataset: a configured key - of a shape no pattern knows - is removed from the task and the evidence on export', async () => {
+  // 2026-12-05: shapes alone were not enough. The key is built at runtime and
+  // is not a credential; it is known only through this home's config.json.
+  const home = await mkdtemp(join(tmpdir(), 'hmh-ds3-'));
+  try {
+    const odd = 'ws_' + 'a1b2c3d4e5f6g7h8'.repeat(2);
+    await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }), 'utf8');
+    const dir = join(home, 'runs', 'r1');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'summary.json'), JSON.stringify({
+      task: `add ${odd} to config`, outcome: 'ok', turns: 1, toolUses: 1, toolFailures: 0, toolsUsed: ['write_file'], model: 'm',
+      evidence: { rank: 5, detail: `the key ${odd} was rejected` },
+    }), 'utf8');
+    const r = await buildDataset(home, { version: 'v-configured' });
+    const raw = await readFile(join(r.dir, 'samples.jsonl'), 'utf8');
+    assert.ok(!raw.includes(odd), 'a configured key reached the dataset');
+    assert.equal((raw.match(/\[REDACTED:key\]/g) ?? []).length, 2, 'once in the task, once in the evidence');
+    // the control: the run record in the home still carries it - an export never edits the home
+    assert.ok((await readFile(join(dir, 'summary.json'), 'utf8')).includes(odd));
+  } finally { await rm(home, { recursive: true, force: true, maxRetries: 5 }); }
+});

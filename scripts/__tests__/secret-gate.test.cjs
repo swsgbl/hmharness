@@ -15,6 +15,7 @@ const REPO = path.join(__dirname, '..', '..');
 const mix = 'a1B2c3D4e5F6g7H8';
 const odd = 'ws_' + mix.repeat(2); // a shape no pattern knows
 const fromConfig = 'cfg' + 'Zz90123456789abcdefghij';
+const fromContainer = 'ctr' + 'Zz90123456789klmnopqrstuv'; // under a `credentials` object, not a credential-named field
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hmh-secret-gate-'));
@@ -41,16 +42,20 @@ const run = (f, env = {}, args = []) => spawnSync(process.execPath, [SCRIPT, '--
 test('finds a configured key in plain bytes and spelled out from parts; reports where, never the value', () => {
   const f = fixture();
   try {
-    fs.writeFileSync(path.join(f.home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: fromConfig } } }));
+    fs.writeFileSync(path.join(f.home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: fromConfig } }, credentials: { y: { value: fromContainer } } }));
     f.put('notes/plain.txt', 'before\nuse ' + odd + ' for the relay\n');
     f.put('notes/config-copy.txt', 'apiKey = ' + fromConfig + '\n');
+    f.put('notes/container-copy.txt', 'value = ' + fromContainer + '\n');
     f.put('src/split.ts', "const t = ['ws', '" + odd.slice(3) + "'].join('_');\n");
     f.put('clean.txt', 'nothing to see here, ws is a common pair of letters\n');
     const r = run(f, { GATE_PROBE_TOKEN: odd });
     assert.equal(r.status, 1);
     const lines = r.stdout.split('\n');
-    assert.ok(lines.includes('notes/plain.txt:2 [configured key] len=' + odd.length + ' fp=' + gate.scanText(odd, [odd], false)[0].fp), r.stdout);
+    assert.ok(lines.includes('notes/plain.txt:2 [configured key] len=' + odd.length + ' fp=' + gate.scanText(odd, [odd])[0].fp), r.stdout);
+    // found once, as its plain bytes - not a second time as "spelled out from parts"
+    assert.equal(r.stdout.split('\n').filter((l) => l.startsWith('notes/plain.txt:')).length, 1, r.stdout);
     assert.ok(r.stdout.includes('notes/config-copy.txt:1 [configured key]'), r.stdout);
+    assert.ok(r.stdout.includes('notes/container-copy.txt:1 [configured key]'), 'a value under a credentials object is a credential too: ' + r.stdout);
     assert.ok(r.stdout.includes('src/split.ts:1 [configured key assembled from parts]'), r.stdout);
     assert.ok(lines.some((l) => l.includes('[token-like literal assembled from parts]')), 'the split literal should also trip the assembled-literal detector');
     assert.ok(!r.stdout.includes('clean.txt'), r.stdout);
@@ -84,7 +89,9 @@ test('finds every key shape without any configured credential', () => {
     assert.equal(r.status, 1);
     for (const s of samples) assert.ok(!r.stdout.includes(s), 'the gate printed a sample');
     const found = new Set(r.stdout.split('\n').filter((l) => l.startsWith('data/evidence.jsonl:')).map((l) => l.replace(/^data\/evidence\.jsonl:\d+ \[([^\]]+)\].*$/, '$1')));
-    assert.deepEqual(found, new Set(gate.SHAPES.map((s) => s.name)));
+    // the seven shapes are named here and not read back from the gate: a shape
+    // dropped or loosened in the gate must fail this test, not agree with it
+    assert.deepEqual(found, new Set(['sk- key', 'ark key', 'github token', 'npm token', 'zhipu key', 'freellmapi key', 'nvidia key']));
     // every hit is on the line of its own sample
     assert.equal(r.stdout.split('\n').filter((l) => /^data\/evidence\.jsonl:\d+ \[/.test(l)).length, samples.length);
   } finally { f.cleanup(); }
@@ -100,6 +107,29 @@ test('flags a token-like literal assembled from parts, and not a sample built fr
     assert.equal(r.status, 1);
     assert.ok(r.stdout.includes('a/hidden.ts:1 [token-like literal assembled from parts]'), r.stdout);
     assert.ok(!r.stdout.includes('b/sample.ts') && !r.stdout.includes('c/pieces.ts'), r.stdout);
+  } finally { f.cleanup(); }
+});
+
+test('a data file is scanned like code: a literal assembled from parts, and a configured key spelled out from its letters, are found in it too', () => {
+  // a session transcript can quote such code. On the day the two detectors were
+  // widened from code files (2026-12-05) they reported nothing new in the
+  // 2844 non-code text files of the repository.
+  const f = fixture();
+  try {
+    fs.writeFileSync(path.join(f.home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }));
+    f.put('transcripts/export.jsonl', [
+      JSON.stringify({ tool: 'write_file', content: "const t = ['npm', '" + mix.repeat(2) + "xy'].join('_');" }),
+      JSON.stringify({ text: 'the relay key is ' + [odd.slice(0, 2), "'" + odd.slice(3) + "'"].join(' ') }),
+    ].join('\n') + '\n');
+    // with no key known: shapes and assembled literals alone
+    const shapes = run(f, {}, ['--no-config']);
+    assert.equal(shapes.status, 1);
+    assert.ok(shapes.stdout.includes('transcripts/export.jsonl:1 [token-like literal assembled from parts]'), shapes.stdout);
+    assert.ok(!shapes.stdout.includes('transcripts/export.jsonl:2'), 'the second line needs the configured key: ' + shapes.stdout);
+    // with the key known: the second line, where only its letters appear
+    const withKey = run(f);
+    assert.ok(withKey.stdout.includes('transcripts/export.jsonl:2 [configured key assembled from parts]'), withKey.stdout);
+    assert.ok(!withKey.stdout.includes(odd) && !withKey.stdout.includes(odd.slice(3)) && !withKey.stdout.includes(mix.repeat(2)), 'the gate printed a value');
   } finally { f.cleanup(); }
 });
 
@@ -146,12 +176,31 @@ test('this repository holds none of them', () => {
   assert.match(r.stdout, /^secret gate ok: \d+ text file\(s\) scanned/m);
 });
 
-test('the publish preflight and CI run the gate', () => {
+test('the publish preflight refuses a tree that holds a key, and CI runs the gate', () => {
   // 2026-12-05: the preflight called the gate through a function it never
-  // imported, the ReferenceError was swallowed by a catch, and CI went red
-  // with an empty message. It calls the module in process now.
-  const preflight = fs.readFileSync(path.join(__dirname, '..', 'publish-preflight.cjs'), 'utf8');
-  assert.match(preflight, /require\('\.\/secret-gate\.cjs'\)\.main\(\['--root', ROOT\]\)/);
+  // imported, the ReferenceError was swallowed by a catch, and CI went red with
+  // an empty message - while the source line read as if the gate ran. So this
+  // is checked by behaviour: a planted key must make the preflight itself fail
+  // and name the file.
+  // The key is known only to the preflight's own environment (an unfenced
+  // run of the gate sees nothing: no shape, not code) and is built at runtime.
+  const name = 'zz-gate-probe-' + process.pid + '.txt';
+  const planted = path.join(REPO, name);
+  fs.writeFileSync(planted, 'configured somewhere, spelled plainly: ' + odd + '\n');
+  try {
+    const r = spawnSync(process.execPath, ['scripts/publish-preflight.cjs', '--skip-tests', 'codexhost-bridge'], {
+      cwd: REPO, encoding: 'utf8', timeout: 180_000, maxBuffer: 64 << 20,
+      env: { ...process.env, GATE_PROBE_TOKEN: odd },
+    });
+    const out = String(r.stdout || '') + String(r.stderr || '');
+    assert.ok(!r.error, 'the preflight could not run: ' + String(r.error));
+    assert.notEqual(r.status, 0, 'the preflight passed a tree with a planted key');
+    assert.ok(out.includes(name + ':1 [configured key]'), 'the preflight did not name the planted file:\n' + out.slice(-1500));
+    assert.ok(out.includes('PREFLIGHT FAILED'), out.slice(-1500));
+    assert.ok(!out.includes(odd), 'the preflight printed a value');
+  } finally { fs.rmSync(planted, { force: true }); }
+  assert.ok(!fs.existsSync(planted), 'the planted file is gone');
+  // and the workflow runs the gate as a step of its own
   const ci = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(ci, /run: node scripts\/secret-gate\.cjs/);
 });
