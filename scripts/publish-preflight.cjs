@@ -166,11 +166,13 @@ for (const name of packages) {
 // gate covers every file git knows, with the credentials configured on this
 // machine as exact values, plain or spelled out from parts.
 console.log('== repository secret gate');
+// in process: the gate's main() prints its findings (path, line, fingerprint)
+// and returns the exit code. No child process, so nothing can be swallowed.
 try {
-  const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'secret-gate.cjs')], { cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 300000 });
-  console.log('  ' + out.trim().split('\n').pop());
+  const gateCode = require('./secret-gate.cjs').main(['--root', ROOT]);
+  if (gateCode !== 0) fail('the repository secret gate did not pass (exit ' + gateCode + ') - see its findings above');
 } catch (e) {
-  fail('the repository holds a credential:\n' + (String(e.stdout || '') + String(e.stderr || '')).trim());
+  fail('the repository secret gate could not run: ' + String((e && e.message) || e));
 }
 
 console.log(failures === 0 ? '\nPREFLIGHT OK - safe to publish in order: ' + packages.map((o) => '@hmharness/' + o).join(' -> ') : '\nPREFLIGHT FAILED: ' + failures + ' issue(s)');

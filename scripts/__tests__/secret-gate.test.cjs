@@ -145,3 +145,13 @@ test('this repository holds none of them', () => {
   assert.equal(r.status, 0, 'the repository holds a credential:\n' + r.stdout);
   assert.match(r.stdout, /^secret gate ok: \d+ text file\(s\) scanned/m);
 });
+
+test('the publish preflight and CI run the gate', () => {
+  // 2026-12-05: the preflight called the gate through a function it never
+  // imported, the ReferenceError was swallowed by a catch, and CI went red
+  // with an empty message. It calls the module in process now.
+  const preflight = fs.readFileSync(path.join(__dirname, '..', 'publish-preflight.cjs'), 'utf8');
+  assert.match(preflight, /require\('\.\/secret-gate\.cjs'\)\.main\(\['--root', ROOT\]\)/);
+  const ci = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(ci, /run: node scripts\/secret-gate\.cjs/);
+});
