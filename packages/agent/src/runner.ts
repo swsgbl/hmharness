@@ -241,7 +241,19 @@ export async function contextPack(task: string, sessionId?: string, opts: { work
       canaryBlock = canaryWatermark(canaryNames) + '\n' + skillsToPrompt(canary);
     }
   }
-  return { memory, skills: skillsToPrompt(skills) + (canaryBlock ? '\n' + canaryBlock : ''), insights, cognitive, skillsInjected: [...skills.map((s) => s.name), ...canaryNames] };
+  // 2026-12-05: every layer here is text an earlier run wrote into this home,
+  // and that run's task may have carried a pasted key. Whatever is replayed
+  // into a prompt has the credentials configured in this home removed, whichever
+  // reader produced the block (a memory note, a skill description, a lesson).
+  const known = await loadConfiguredSecrets(home);
+  const clean = (text: string): string => redactSecrets(text, known);
+  return {
+    memory: clean(memory),
+    skills: clean(skillsToPrompt(skills) + (canaryBlock ? '\n' + canaryBlock : '')),
+    insights: clean(insights),
+    cognitive: clean(cognitive),
+    skillsInjected: [...skills.map((s) => s.name), ...canaryNames],
+  };
 }
 
 /**

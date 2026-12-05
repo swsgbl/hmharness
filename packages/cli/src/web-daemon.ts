@@ -87,7 +87,10 @@ export async function hmhWebUp(port: number): Promise<boolean> {
 function portOwnerPid(port: number): number {
   if (process.platform !== 'win32') return 0;
   try {
-    const out = execSync(`netstat -ano -p tcp`, { encoding: 'utf8', timeout: 5000 });
+    // maxBuffer: the default 1 MiB is not enough on a busy machine (2026-12-05:
+    // 15k TCP rows in TIME_WAIT after heavy local testing made this call fail
+    // with ENOBUFS, and the catch below read as "no owner - give up quietly")
+    const out = execSync(`netstat -ano -p tcp`, { encoding: 'utf8', timeout: 5000, maxBuffer: 64 << 20 });
     for (const line of out.split('\n')) {
       const m = line.trim().match(new RegExp(`^(TCP)\\s+\\S*?:${port}\\s+\\S+\\s+LISTENING\\s+(\\d+)$`));
       if (m) return Number(m[2]);

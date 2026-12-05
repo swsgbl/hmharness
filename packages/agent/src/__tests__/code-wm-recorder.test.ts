@@ -178,7 +178,7 @@ test('recorder: FULL CHAIN — registry tool read through a live bridge lands pe
     const read = reg.get('extension_page_read');
     assert.ok(read, 'registry must carry extension_page_read when connected');
     const out = await read!.execute({}, { cwd: home, home });
-    assert.equal(out.isError, undefined);
+    assert.equal(out.isError, undefined, 'the read through the bridge failed: ' + String(out.output));
     assert.ok(out.output.includes('chain.dev'));
 
     const landed = await waitFor(async () => {

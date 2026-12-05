@@ -67,7 +67,8 @@ export async function probeExtensionDaemon(port = DEFAULT_EXTENSION_PORT): Promi
 function portOwnerPid(port: number): number {
   if (process.platform !== 'win32') return 0;
   try {
-    const out = execSync(`netstat -ano -p tcp`, { encoding: 'utf8', timeout: 5000 });
+    // maxBuffer: see the note in web-daemon.ts (the default 1 MiB overflows on a busy machine)
+    const out = execSync(`netstat -ano -p tcp`, { encoding: 'utf8', timeout: 5000, maxBuffer: 64 << 20 });
     for (const line of out.split('\n')) {
       const m = line.trim().match(new RegExp(`^(TCP)\\s+\\S*?:${port}\\s+\\S+\\s+LISTENING\\s+(\\d+)$`));
       if (m) return Number(m[2]);

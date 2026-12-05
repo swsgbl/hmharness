@@ -161,6 +161,11 @@ export async function readInsights(home: string, limit = 40): Promise<Insight[]>
       const insight = asInsight(parsed);
       if (insight) out.push(insight);
     }
+    // records written before redaction knew the configured keys may still
+    // carry one: every reader of the archive - the evolve loop, the labellers,
+    // the web UI - gets them with the key removed
+    const known = await loadConfiguredSecrets(home);
+    for (const i of out) i.task = redactSecrets(i.task, known);
     return out;
   } catch {
     return [];
