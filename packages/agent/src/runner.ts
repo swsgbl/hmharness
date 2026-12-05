@@ -33,7 +33,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { extractFeatures, routeDecision, recordRoutingOutcome } from '@hmharness/kernel';
-import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, type EmbeddingProvider } from '@hmharness/evolution';
+import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, type EmbeddingProvider } from '@hmharness/evolution';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { opsTools } from '@hmharness/domain-ops';
 import { discoverServers, lspTools } from '@hmharness/lsp';
@@ -409,6 +409,9 @@ export function extendConversation(
 export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult & { sessionId: string; toolsUsed: string[] }> {
   const cfg = opts.cfg ?? (await loadConfig());
   const ctx = opts.ctx ?? { cwd: process.cwd(), home: homeDir() };
+  // 2026-12-05: a task text written to a local record has the credentials
+  // configured in this home removed, not only the key shapes
+  const knownSecrets = await loadConfiguredSecrets(ctx.home);
   const events = opts.events ?? {};
   // inject accepts either the push channel (legacy) or the poll shape
   const injectChannel = opts.inject && 'queue' in opts.inject ? opts.inject : undefined;
@@ -443,7 +446,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     });
     void recordRoutingOutcome(ctx.home, {
       time: new Date().toISOString(),
-      task: redactSecrets(opts.task).slice(0, 400),
+      task: redactSecrets(opts.task, knownSecrets).slice(0, 400),
       features: sug.features,
       actual: sug.actual,
       suggested: sug.suggested,
@@ -665,7 +668,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     });
     void recordRoutingOutcome(ctx.home, {
       time: new Date().toISOString(),
-      task: redactSecrets(opts.task).slice(0, 400),
+      task: redactSecrets(opts.task, knownSecrets).slice(0, 400),
       features: sug.features,
       actual: sug.actual,
       suggested: sug.suggested,

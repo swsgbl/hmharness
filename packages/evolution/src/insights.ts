@@ -41,16 +41,78 @@ export interface Insight {
  * shapes seen in the wild: OpenAI-style sk-, VolcEngine ark-<uuid>-<hex>,
  * GitHub ghp_/npm_ tokens. GitHub Push Protection caught this class once
  * (GH013, VolcEngine Ark) - it must be caught here first.
+ *
+ * Shapes alone were not enough (2026-12-05): eight credentials were published
+ * from 2026-09-07 on, and three had a shape no pattern knew. The exact values
+ * configured on the machine are redacted too - see `configuredSecrets`.
  */
 const SECRET_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /sk-[A-Za-z0-9]{20,}/g, label: 'sk-[REDACTED]' },
   { re: /ark-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[0-9a-fA-F]{4,}/g, label: 'ark-[REDACTED]' },
   { re: /gh[pousr]_[A-Za-z0-9]{20,}/g, label: 'ghp_[REDACTED]' },
   { re: /npm_[A-Za-z0-9]{20,}/g, label: 'npm_[REDACTED]' },
+  // the three published shapes no pattern knew, plus the one other the
+  // publish preflight already looked for in dist/
+  { re: /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/g, label: 'zhipu-[REDACTED]' },
+  { re: /\bfreellmapi-[A-Za-z0-9-]{16,}/g, label: 'freellmapi-[REDACTED]' },
+  { re: /\bnvapi-[A-Za-z0-9_-]{20,}/g, label: 'nvapi-[REDACTED]' },
 ];
+const CONFIGURED_LABEL = '[REDACTED:key]';
+/** A field that holds a credential. Tested against the field's own name and
+ *  against exact container names (a `credentials` / `secrets` object), never
+ *  against a name that merely contains the word, like `keymap` or `tokenizer`. */
+const CREDENTIAL_FIELD = /(key|token|secret|passw|auth|credential)/i;
+const CREDENTIAL_CONTAINER = /^(credentials?|secrets?|tokens?|api_?keys?)$/i;
+/** Names that look like a credential but hold a path or an address. */
+const NOT_A_CREDENTIAL_NAME = /(key|token|secret|passw|auth|credential).*(_SOCK|_SOCKET|_PATH|_FILE|_DIR|_URL|_ADDR|_PORT)$/i;
 
-export function redactSecrets(text: string): string {
+/**
+ * Every credential configured on this machine: string values sitting under a
+ * credential-named field anywhere in a config object (any depth), and
+ * environment variables with a credential-like name. Exact values, so a key
+ * of a shape no pattern knows is still found. Longest first.
+ */
+export function configuredSecrets(config: unknown, env: Record<string, string | undefined> = process.env): string[] {
+  const out = new Set<string>();
+  // long enough to be a key, no whitespace, letters and digits, not a path:
+  // the placeholders local providers use ('ollama', 'not-needed') stay out
+  const take = (v: unknown): void => {
+    if (typeof v !== 'string') return;
+    const s = v.trim();
+    const pathLike = /^[/\\]|\\/.test(s);
+    if (s.length >= 12 && !pathLike && !/\s/.test(s) && /[A-Za-z]/.test(s) && /\d/.test(s)) out.add(s);
+  };
+  const walk = (node: unknown, path: string[]): void => {
+    if (typeof node === 'string') {
+      const leaf = path[path.length - 1] ?? '';
+      const named = (CREDENTIAL_FIELD.test(leaf) && !NOT_A_CREDENTIAL_NAME.test(leaf)) || path.some((p) => CREDENTIAL_CONTAINER.test(p));
+      if (named) take(node);
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) walk(v, [...path, k]);
+    }
+  };
+  walk(config, []);
+  for (const [k, v] of Object.entries(env)) {
+    if (CREDENTIAL_FIELD.test(k) && !NOT_A_CREDENTIAL_NAME.test(k)) take(v);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** The credentials configured in `<home>/config.json` and the environment. A
+ *  config that is absent or unreadable yields the environment alone: redaction
+ *  degrades to fewer known values, never to none. */
+export async function loadConfiguredSecrets(home: string): Promise<string[]> {
+  let config: unknown = {};
+  try { config = JSON.parse(await readFile(join(home, 'config.json'), 'utf8')); } catch { config = {}; }
+  return configuredSecrets(config);
+}
+
+/** `text` with every configured credential and every key shape replaced. */
+export function redactSecrets(text: string, known: readonly string[] = []): string {
   let out = text;
+  for (const k of known) if (k.length >= 12) out = out.split(k).join(CONFIGURED_LABEL);
   for (const p of SECRET_PATTERNS) out = out.replace(p.re, p.label);
   return out;
 }
@@ -58,7 +120,7 @@ export function redactSecrets(text: string): string {
 export async function recordInsight(home: string, insight: Insight): Promise<void> {
   const dir = join(home, 'insights');
   await mkdir(dir, { recursive: true });
-  const clean = { ...insight, task: redactSecrets(insight.task) };
+  const clean = { ...insight, task: redactSecrets(insight.task, await loadConfiguredSecrets(home)) };
   await appendFile(join(dir, 'insights.jsonl'), JSON.stringify(clean) + '\n', 'utf8');
 }
 
@@ -112,11 +174,14 @@ export async function recentInsights(home: string, limit = 5): Promise<string> {
     const lines = (await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8')).trim().split('\n').filter(Boolean);
     const last = lines.slice(-limit);
     if (last.length === 0) return '';
+    // records written before redaction knew the configured keys may still
+    // carry one: nothing read back from the archive leaves unredacted
+    const known = await loadConfiguredSecrets(home);
     return last
       .map((l) => {
         try {
           const i = JSON.parse(l) as Insight;
-          return `- [${i.outcome}] ${i.task.slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})`;
+          return `- [${i.outcome}] ${redactSecrets(i.task, known).slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})`;
         } catch {
           return '';
         }
@@ -189,6 +254,10 @@ export async function retrieveInsights(home: string, task: string, opts: { topK?
       .map((l) => { try { return JSON.parse(l) as Insight; } catch { return null; } })
       .filter((x): x is Insight => x !== null)
       .slice(-pool);
+    // an archive written before redaction knew the configured keys may still
+    // carry one: nothing read back from it leaves unredacted
+    const known = await loadConfiguredSecrets(home);
+    for (const r of rows) r.task = redactSecrets(r.task, known);
   } catch {
     return ''; // no archive at all - same behaviour as recentInsights
   }

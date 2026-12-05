@@ -10,7 +10,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { redactSecrets } from './insights.ts';
+import { loadConfiguredSecrets, redactSecrets } from './insights.ts';
 
 export interface DatasetSample {
   runId: string;
@@ -147,6 +147,9 @@ export async function buildDataset(home: string, opts: BuildDatasetOptions = {})
   const seed = opts.splitSeed ?? 20260913;
   const runs = await readRunSummaries(home);
   const fp = filterFingerprint({ keepOutcome: keep, minTurns });
+  // the dataset is an export: the credentials configured on this machine are
+  // removed along with the key shapes (2026-12-05)
+  const known = await loadConfiguredSecrets(home);
 
   const byFingerprint = new Map<string, { runId: string; summary: RunSummary }>();
   let dropped = 0;
@@ -172,7 +175,7 @@ export async function buildDataset(home: string, opts: BuildDatasetOptions = {})
     histogram[bucket] = (histogram[bucket] ?? 0) + 1;
     samples.push({
       runId,
-      task: redactSecrets(n.task),
+      task: redactSecrets(n.task, known),
       outcome: n.outcome,
       turns: n.turns,
       toolUses: n.toolUses,
@@ -181,7 +184,7 @@ export async function buildDataset(home: string, opts: BuildDatasetOptions = {})
       model: n.model,
       evidenceRank: n.rank,
       reward,
-      ...(n.detail ? { evidence: redactSecrets(n.detail).slice(0, 400) } : {}),
+      ...(n.detail ? { evidence: redactSecrets(n.detail, known).slice(0, 400) } : {}),
       split: splitFor(runId, seed, evalRatio),
     });
   }

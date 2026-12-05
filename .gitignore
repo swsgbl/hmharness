@@ -45,3 +45,4 @@ projects/
 
 # repro-pack build output (published copies live in website/repro-packs/)
 /repro-packs/
+.hmh-dev/

@@ -160,5 +160,18 @@ for (const name of packages) {
   if (leaked) fail(name + ': secret-looking string in dist');
 }
 
+// 6. the repository itself (2026-12-05): the dist scan above looks for four
+// shapes in shipped code only. Eight credentials were published from raw
+// evidence exports and from a unit test that held them split into parts. The
+// gate covers every file git knows, with the credentials configured on this
+// machine as exact values, plain or spelled out from parts.
+console.log('== repository secret gate');
+try {
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'secret-gate.cjs')], { cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 300000 });
+  console.log('  ' + out.trim().split('\n').pop());
+} catch (e) {
+  fail('the repository holds a credential:\n' + (String(e.stdout || '') + String(e.stderr || '')).trim());
+}
+
 console.log(failures === 0 ? '\nPREFLIGHT OK - safe to publish in order: ' + packages.map((o) => '@hmharness/' + o).join(' -> ') : '\nPREFLIGHT FAILED: ' + failures + ' issue(s)');
 process.exit(failures ? 1 : 0);

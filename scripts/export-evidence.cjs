@@ -6,11 +6,13 @@
  * HMH_HOME (env override honored) and writes:
  *
  *   website/evidence/index.html   standalone page, data inlined, dark theme
- *   website/evidence/raw/*.jsonl  verbatim copies of the source logs
+ *   website/evidence/raw/*.jsonl  copies of the source logs with every credential removed
+ *   website/evidence/provenance-manifest.json  sha256 of what was written
  *
  * Honesty rules baked in: every number comes from a file (never hardcoded),
  * absent sources are listed as absent (never zero-filled silently), and the
  * embedded raw log is truncated only with an explicit truncation note.
+ * HMH_EVIDENCE_OUT redirects the output directory (used by the unit test).
  */
 const fs = require('fs');
 const path = require('path');
@@ -21,11 +23,20 @@ const { execFileSync } = require('child_process');
 const { eventTimeOf, datasetFingerprint } = require('./audit-evidence-provenance.cjs');
 
 const HOME = process.env.HMH_HOME || path.join(os.homedir(), '.hmharness');
-const OUT = path.join(__dirname, '..', 'website', 'evidence');
+const OUT = process.env.HMH_EVIDENCE_OUT || path.join(__dirname, '..', 'website', 'evidence');
 
+// Everything this script reads out of the home is redacted before it is used:
+// the raw copies, the tables of the page and the log embedded in it. Until
+// 2026-12-05 the copies were verbatim and the page repeated the records as
+// written, so task text with a pasted key went from the home into the public
+// repository through this script. The redaction is the one
+// scripts/secret-gate.cjs applies; a unit test keeps it equal to the product's.
+const { configuredSecrets, localConfig, redact } = require('./secret-gate.cjs');
+const knownSecrets = configuredSecrets(localConfig(HOME), process.env);
+const readText = (p) => { try { return redact(fs.readFileSync(p, 'utf8'), knownSecrets); } catch { return null; } };
 const readJsonl = (p) => {
   try {
-    return fs.readFileSync(p, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    return readText(p).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   } catch { return null; }
 };
 const listDirs = (p) => {
@@ -43,7 +54,6 @@ const skills = {
   draft: listSkills('draft'),
   archive: listSkills('archive'),
 };
-const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 
 // ---- collect ----
 const logLines = readJsonl(path.join(HOME, 'evolution', 'log.jsonl'));
@@ -103,11 +113,12 @@ const DATA = {
   outcomes,
 };
 
-// ---- write raw copies (verbatim, full fidelity) ----
+// ---- write raw copies: what was read, i.e. redacted (verbatim before 2026-12-05) ----
 fs.mkdirSync(path.join(OUT, 'raw'), { recursive: true });
-if (logLines !== null) fs.copyFileSync(path.join(HOME, 'evolution', 'log.jsonl'), path.join(OUT, 'raw', 'log.jsonl'));
-if (pareto !== null) fs.copyFileSync(path.join(HOME, 'evolution', 'pareto', 'entries.jsonl'), path.join(OUT, 'raw', 'pareto-entries.jsonl'));
-if (insights !== null) fs.copyFileSync(path.join(HOME, 'insights', 'insights.jsonl'), path.join(OUT, 'raw', 'insights.jsonl'));
+const copy = (name, text) => fs.writeFileSync(path.join(OUT, 'raw', name), text);
+if (logLines !== null) copy('log.jsonl', readText(path.join(HOME, 'evolution', 'log.jsonl')));
+if (pareto !== null) copy('pareto-entries.jsonl', readText(path.join(HOME, 'evolution', 'pareto', 'entries.jsonl')));
+if (insights !== null) copy('insights.jsonl', readText(path.join(HOME, 'insights', 'insights.jsonl')));
 
 // ---- write provenance manifest (facts only; archived alongside raw/) ----
 const shipped = ['log.jsonl', 'pareto-entries.jsonl', 'insights.jsonl']
