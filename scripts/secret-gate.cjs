@@ -172,9 +172,13 @@ function main(argv = process.argv.slice(2)) {
   let scanned = 0, skipped = 0;
   for (const rel of files) {
     const file = path.join(root, rel);
-    let size;
-    try { size = fs.statSync(file).size; } catch { continue; }
-    if (size > MAX_BYTES) { skipped++; continue; }
+    let st;
+    try { st = fs.statSync(file); } catch { continue; }
+    // git lists an untracked nested repository, or a worktree's directory, as
+    // ONE entry that is a directory: not a file to read (2026-12-05: reading it
+    // failed with EISDIR and the whole gate could not run)
+    if (!st.isFile()) continue;
+    if (st.size > MAX_BYTES) { skipped++; continue; }
     const body = fs.readFileSync(file);
     if (body.subarray(0, 8000).includes(0)) continue;
     scanned++;
