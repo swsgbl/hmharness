@@ -173,7 +173,10 @@ async function orphanWebDaemon(home: string): Promise<{ child: ChildProcess; por
 }
 
 const listens = (port: number, pid: number): boolean => {
-  const out = execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' });
+  // maxBuffer: `netstat` prints one row per TCP connection, and a machine that
+  // just ran a few test suites has tens of thousands in TIME_WAIT (2026-12-05:
+  // 15,786 rows made the default 1 MiB fail with ENOBUFS)
+  const out = execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', maxBuffer: 64 << 20 });
   return out.split('\n').some((line) => line.trim().match(new RegExp(`^TCP\\s+\\S*?:${port}\\s+\\S+\\s+LISTENING\\s+${pid}$`)));
 };
 

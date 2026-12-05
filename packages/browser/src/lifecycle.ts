@@ -107,7 +107,9 @@ export async function ownedInstance(home: string): Promise<{ instance: OwnedInst
 function pidForPort(port: number): number | null {
   try {
     if (process.platform === 'win32') {
-      const r = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', timeout: 5_000, windowsHide: true });
+      // maxBuffer: the default 1 MiB overflows on a busy machine (2026-12-05: 15k TCP
+      // rows in TIME_WAIT), and ENOBUFS here read as "nothing listens on the port"
+      const r = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', timeout: 5_000, windowsHide: true, maxBuffer: 64 << 20 });
       if (r.status !== 0) return null;
       for (const line of (r.stdout || '').split('\n')) {
         const t = line.trim().split(/\s+/);
