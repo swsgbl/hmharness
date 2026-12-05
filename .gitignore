@@ -46,3 +46,7 @@ projects/
 # repro-pack build output (published copies live in website/repro-packs/)
 /repro-packs/
 .hmh-dev/
+# temporary worktrees of the website sync scripts (a nested worktree directory
+# is one untracked entry to git; keep it out of every listing)
+.ghpages-wt/
+.ndtool-wt/

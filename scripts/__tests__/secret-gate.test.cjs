@@ -147,11 +147,18 @@ test('a file git ignores, node_modules and binaries are not scanned', () => {
     f.put('node_modules/pkg/index.js', 'module.exports = "' + odd + '";\n');
     f.put('assets/blob.bin', Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(odd), Buffer.from([0])]));
     f.put('untracked-not-ignored.txt', 'a new export, not added yet: ' + odd + '\n');
+    // an untracked nested repository: git lists its directory as one entry, and
+    // the gate used to try to read it as a file (EISDIR, and nothing else ran)
+    const nested = path.join(f.root, 'nested-repo');
+    fs.mkdirSync(nested);
+    execFileSync('git', ['init', '-q'], { cwd: nested });
+    fs.writeFileSync(path.join(nested, 'note.txt'), 'clean\n');
     const r = run(f, { GATE_PROBE_TOKEN: odd });
-    assert.equal(r.status, 1, 'an untracked but not ignored file must be scanned');
+    assert.equal(r.status, 1, 'an untracked but not ignored file must be scanned (and the nested repository must not stop the gate):\n' + r.stdout + r.stderr);
+    assert.ok(!r.stderr.includes('could not run'), 'the gate could not run:\n' + r.stderr);
     assert.ok(r.stdout.includes('untracked-not-ignored.txt:1 [configured key]'), r.stdout);
-    for (const skipped of ['ignored/secret.txt', 'node_modules/pkg/index.js', 'assets/blob.bin', 'tracked.txt']) {
-      assert.ok(!r.stdout.includes(skipped), skipped + ' should not be scanned: ' + r.stdout);
+    for (const skipped of ['ignored/secret.txt', 'node_modules/pkg/index.js', 'assets/blob.bin', 'tracked.txt', 'nested-repo']) {
+      assert.ok(!(r.stdout + r.stderr).includes(skipped), skipped + ' should not be scanned: ' + r.stdout + r.stderr);
     }
   } finally { f.cleanup(); }
 });
