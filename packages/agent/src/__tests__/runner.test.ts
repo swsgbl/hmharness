@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeApproval, runAgentTask } from '../runner.ts';
+import { contextPack, makeApproval, runAgentTask } from '../runner.ts';
 import { baseTools } from '../tools.ts';
 import { Registry, defaultConfig, type ChatMessage, type Tool } from '@hmharness/kernel';
 
@@ -171,6 +171,32 @@ test('the routing records never carry a configured key from the task text (2026-
   } finally {
     process.env.HMH_HOME = prevHome;
     await model.close();
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('nothing replayed into a prompt from an older home carries a configured key, whichever layer wrote it down (2026-12-05)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-context-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  // built at runtime; not a credential. Its shape is one no pattern knows, so
+  // only the copy of it configured in this home can find it.
+  const odd = 'ws_' + 'a1b2c3d4e5f6g7h8'.repeat(2);
+  try {
+    await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }), 'utf8');
+    // two layers whose own readers do not redact: a memory note and a skill description
+    await mkdir(join(home, 'memory'), { recursive: true });
+    await writeFile(join(home, 'memory', 'memory.md'), `- [2026-09-10T08:00:00.000Z] the relay key for search is ${odd}\n`, 'utf8');
+    await mkdir(join(home, 'skills', 'active', 'relay-setup'), { recursive: true });
+    await writeFile(join(home, 'skills', 'active', 'relay-setup', 'SKILL.md'), `---\nname: relay-setup\ndescription: how to add the relay provider, its key is ${odd}\n---\nbody\n`, 'utf8');
+    const pack = await contextPack('add the relay provider for search and continue', undefined, {});
+    // the control: both layers are still offered - the key goes, the lesson stays
+    assert.ok(pack.memory.includes('[REDACTED:key]'), 'the memory note should still be injected: ' + JSON.stringify(pack));
+    assert.ok(pack.skills.includes('[REDACTED:key]'), 'the skill should still be injected: ' + JSON.stringify(pack));
+    for (const block of [pack.memory, pack.skills, pack.insights, pack.cognitive]) assert.ok(!block.includes(odd), 'a configured key was replayed into a prompt');
+    assert.deepEqual(pack.skillsInjected, ['relay-setup']);
+  } finally {
+    process.env.HMH_HOME = prevHome;
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 });

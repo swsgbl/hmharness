@@ -119,6 +119,25 @@ test('an older archive that still carries a configured key is not replayed into 
   } finally { await rm(home, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
+test('readInsights: an older row that carries a configured key is returned with the key removed', async () => {
+  // the general reader: the evolve loop, the labellers and the web UI all go
+  // through it (2026-12-05: the two prompt formatters were covered first, this
+  // one was not - a release fingerprint check that expected the old line to be
+  // gone found it still in use)
+  const home = await mkdtemp(join(tmpdir(), 'hmh-insights-'));
+  try {
+    await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }));
+    await mkdir(join(home, 'insights'));
+    await writeFile(join(home, 'insights', 'insights.jsonl'),
+      JSON.stringify({ time: '2026-09-10T08:11:33.623Z', session: 's0', task: `please add ${odd} to hmharness`, outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] }) + '\n');
+    // the control: the record on disk still carries it - reading never edits the archive
+    assert.ok((await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8')).includes(odd));
+    const rows = await readInsights(home);
+    assert.equal(rows.length, 1, 'the record is still offered as experience');
+    assert.equal(rows[0]?.task, 'please add [REDACTED:key] to hmharness');
+  } finally { await rm(home, { recursive: true, force: true, maxRetries: 5 }); }
+});
+
 test('the repository gate and the product know the same key shapes and the same credential fields', () => {
   for (const s of [sk, ark, ghp, npmTok, zhipu, freellm, nvapi]) {
     const shapeHits = gate.scanText(`x ${s} y`, []).filter((f: { detector: string }) => gate.SHAPES.some((x: { name: string }) => x.name === f.detector));
