@@ -65,8 +65,8 @@ for (const script of ['export-evidence.cjs', 'export-evidence-new.cjs']) {
       assert.ok(page.includes('[REDACTED:key]'), 'the redacted record should still be shown');
       // the gate agrees, with the key known and with shapes alone
       const everything = [page, ...copies.map((n) => fs.readFileSync(path.join(out, 'raw', n), 'utf8'))].join('\n');
-      assert.equal(gate.scanText(everything, [odd], false).length, 0);
-      assert.equal(gate.scanText(everything, [], false).length, 0);
+      assert.equal(gate.scanText(everything, [odd]).length, 0);
+      assert.equal(gate.scanText(everything, []).length, 0);
 
       if (script === 'export-evidence.cjs') {
         // the manifest describes the redacted bytes, not the home's

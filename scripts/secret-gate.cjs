@@ -11,6 +11,9 @@
  *   2. a key shape (sk-, ark-, npm_, ghp_, zhipu, freellmapi-, nvapi-)
  *   3. a literal assembled from parts that hides a token-like string - the way
  *      four real credentials were written into a test file
+ * Both "assembled" detectors run on every text file, data included: a session
+ * transcript can quote such code. (Widened from code files on 2026-12-05; the
+ * two detectors reported nothing new in the 2844 non-code text files.)
  * Scanned: every file git knows (tracked and untracked but not ignored), text,
  * up to 8 MB. Reported: path, line, detector and a sha256 fingerprint - never
  * the value.
@@ -27,9 +30,6 @@ const { createHash } = require('node:crypto');
 const REPO = path.resolve(__dirname, '..');
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_REPORT = 40;
-/** An assembled literal can only live in code; spelling a credential out from
- *  its letters is checked there and nowhere else - evidence data is not code. */
-const CODE = /\.(?:[cm]?[jt]sx?|sh|ps1|ya?ml|toml)$/i;
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 
 const SHAPES = [
@@ -121,28 +121,27 @@ function lineOf(starts, at) {
 }
 
 /** findings in one text: { line, detector, len, fp }, at most 3 per value */
-function scanText(text, known, isCode) {
+function scanText(text, known) {
   const out = [];
   const starts = lineStarts(text);
   const add = (at, detector, value) => out.push({ line: lineOf(starts, at), detector, len: value.length, fp: fp(value) });
   for (const k of known) {
     let at = text.indexOf(k), n = 0;
     while (at >= 0 && n < 3) { add(at, 'configured key', k); n++; at = text.indexOf(k, at + k.length); }
-    if (n || !isCode || k.replace(/[^A-Za-z0-9]/g, '').length < 16) continue;
+    // found as its plain bytes already, or too short to spell out: not reported a second time
+    if (n || k.replace(/[^A-Za-z0-9]/g, '').length < 16) continue;
     // the credential's own letters and digits with nothing but punctuation
     // between them (its separators are dropped on both sides)
-    const spelled = new RegExp(k.replace(/[^A-Za-z0-9]/g, '').split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^A-Za-z0-9]*'));
-    const m = spelled.exec(text);
-    if (m) add(m.index, 'configured key assembled from parts', k);
+    const spelled = new RegExp(k.replace(/[^A-Za-z0-9]/g, '').split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^A-Za-z0-9]*'), 'g');
+    let s = 0;
+    for (const m of text.matchAll(spelled)) { if (s++ < 3) add(m.index, 'configured key assembled from parts', k); }
   }
   for (const s of SHAPES) {
     let n = 0;
     for (const m of text.matchAll(s.re)) { if (n++ < 3) add(m.index, s.name, m[0]); }
   }
-  if (isCode) {
-    let n = 0;
-    for (const m of text.matchAll(ASSEMBLED)) { if (n++ < 3) add(m.index, 'token-like literal assembled from parts', m[4]); }
-  }
+  let n = 0;
+  for (const m of text.matchAll(ASSEMBLED)) { if (n++ < 3) add(m.index, 'token-like literal assembled from parts', m[4]); }
   return out;
 }
 
@@ -179,7 +178,7 @@ function main(argv = process.argv.slice(2)) {
     const body = fs.readFileSync(file);
     if (body.subarray(0, 8000).includes(0)) continue;
     scanned++;
-    for (const f of scanText(body.toString('utf8'), known, CODE.test(rel))) findings.push({ rel, ...f });
+    for (const f of scanText(body.toString('utf8'), known)) findings.push({ rel, ...f });
   }
   if (!quiet) findings.slice(0, MAX_REPORT).forEach((f) => console.log(`${f.rel}:${f.line} [${f.detector}] len=${f.len} fp=${f.fp}`));
   if (findings.length > MAX_REPORT) console.log(`... ${findings.length - MAX_REPORT} more not printed`);

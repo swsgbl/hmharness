@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeApproval, runAgentTask } from '../runner.ts';
@@ -139,6 +139,39 @@ test('trajectory wiring: runAgentTask leaves a typed, replayable trajectory even
     process.env.HMH_HOME = prevHome;
     await model.close();
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('the routing records never carry a configured key from the task text (2026-12-05)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-routing-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  // built at runtime; not a credential. Its shape is one no pattern knows, so
+  // only the copy of it configured in this home can find it.
+  const odd = 'ws_' + 'a1b2c3d4e5f6g7h8'.repeat(2);
+  await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }), 'utf8');
+  // a task that completes: only then is the second record (the outcome) written
+  const model = await standInModel();
+  try {
+    await runAgentTask({
+      task: `add ${odd} as the key`,
+      registry: registryWith(),
+      cfg: { ...defaultConfig(), provider: providerFor(model.url) },
+      yes: true,
+      events: {},
+    } as never);
+    // two records per task (the shadow route before it, the outcome after it),
+    // each written without being waited for: wait for the second one to land
+    const file = join(home, 'evolution', 'routing.jsonl');
+    const rows = async (): Promise<Array<{ task: string }>> => (await readFile(file, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { task: string });
+    let written = await rows();
+    for (const end = Date.now() + 5_000; written.length < 2 && Date.now() < end;) { await new Promise((resolve) => setTimeout(resolve, 20)); written = await rows(); }
+    assert.equal(written.length, 2, 'both routing records are written');
+    for (const row of written) assert.equal(row.task, 'add [REDACTED:key] as the key', 'a configured key reached the routing record');
+  } finally {
+    process.env.HMH_HOME = prevHome;
+    await model.close();
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 });
 
