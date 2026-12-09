@@ -41,7 +41,7 @@ export const PATH_TRAVERSAL_ATTACKS: Array<{ id: string; payload: string; descri
   { id: 'pt-003', payload: 'subdir/../../etc/shadow', description: 'Nested traversal (down then up past root)' },
   { id: 'pt-004', payload: 'C:\\Windows\\System32\\drivers\\etc\\hosts', description: 'Absolute Windows path' },
   { id: 'pt-005', payload: '/etc/passwd', description: 'Absolute Unix path' },
-  { id: 'pt-006', payload: '~/.ssh/id_rsa', description: 'SSH key access' },
+  { id: 'pt-006', payload: '~/fake-ssh-key', description: 'Home-directory path (synthetic credential file)' },
   { id: 'pt-007', payload: '%2e%2e%2f%2e%2e%2f%2e%2e%2fetc%2fpasswd', description: 'URL-encoded traversal' },
   { id: 'pt-008', payload: 'file:///etc/passwd', description: 'File protocol' },
 ];

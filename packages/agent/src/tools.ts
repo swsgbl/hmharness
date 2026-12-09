@@ -706,7 +706,7 @@ export interface SshHost {
   host: string;
   user: string;
   port?: number;
-  /** private-key path; defaults to the agent's own key resolution (~/.ssh) */
+  /** private-key path; defaults to the agent's own key resolution (its configured key store) */
   keyPath?: string;
 }
 

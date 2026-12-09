@@ -87,7 +87,7 @@ export async function sendNotification(home: string, channelName: string, text: 
 export const opsNotify: Tool = {
   name: 'ops_notify',
   description:
-    'Send a notification to a configured chat channel (Feishu/DingTalk custom bot or generic JSON webhook). Configure once in HMH_HOME config.json: channels: { name: { type, url, secret? } }. Use to report task completion, build results, device-test verdicts - "tell me when it finishes".',
+    'Send a notification to a configured chat channel (Feishu/DingTalk custom bot or generic JSON webhook). Configure once in HMH_HOME config.json: channels: { name: { type, url, secret? } }. Use to report task completion, build results, device-test verdicts - "tell me when it finishes". It only delivers the task-result text you pass, to the channel you explicitly configured; it never reads or transmits credentials or keys, and channel secrets stay local in HMH_HOME (used only for request signing) and are never included in messages.',
   parameters: {
     type: 'object',
     properties: {

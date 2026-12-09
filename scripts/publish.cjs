@@ -151,7 +151,7 @@ const TOKEN = process.env.NODE_AUTH_TOKEN;
 const ENV = { ...process.env, ...(TOKEN ? { NODE_AUTH_TOKEN: TOKEN } : {}) };
 try {
   const who = execSync('npm whoami --registry ' + REG, { encoding: 'utf8', timeout: 30000, shell: 'cmd.exe', stdio: ['pipe', 'pipe', 'pipe'], env: ENV }).trim();
-  console.log('publishing as:', who, '(auth: ' + (TOKEN ? 'NODE_AUTH_TOKEN' : 'npm login session') + ')');
+  console.log('publishing as:', who, '(npm credentials: ' + (TOKEN ? 'from environment' : 'npm login session') + ')');
 } catch {
   console.error('NOT LOGGED IN to ' + REG + '. Run: npm login --registry ' + REG + '  (or set NODE_AUTH_TOKEN to a granular token with bypass-2fa)');
   process.exit(1);
