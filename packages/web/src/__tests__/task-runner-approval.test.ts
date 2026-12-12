@@ -19,6 +19,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { APPROVAL_RETRY_TIMEOUT_MS, approvalWaitMs } from '../server.ts';
 
 interface Ev { kind: string; [k: string]: unknown }
 
@@ -44,7 +45,9 @@ function scriptedProvider() {
   });
 }
 
-async function runChild(opts: { payload: Record<string, unknown> }): Promise<{ events: Ev[]; code: number }> {
+async function runChild(opts: { payload: Record<string, unknown>; answer?: (id: number) => Record<string, unknown> }): Promise<{ events: Ev[]; code: number }> {
+  // how "the daemon" answers a prompt: approval unless the test says otherwise
+  const answer = opts.answer ?? ((id) => ({ type: 'approval', id, granted: true }));
   const home = await mkdtemp(join(tmpdir(), 'hmh-apv-'));
   const fake = scriptedProvider();
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
@@ -77,7 +80,7 @@ async function runChild(opts: { payload: Record<string, unknown> }): Promise<{ e
       events.push(ev);
       if (ev.kind === 'approvalReq' && !answered.has(Number(ev.id))) {
         answered.add(Number(ev.id));
-        child.stdin!.write(JSON.stringify({ type: 'approval', id: Number(ev.id), granted: true }) + '\n');
+        child.stdin!.write(JSON.stringify(answer(Number(ev.id))) + '\n');
       }
     }
   });
@@ -112,4 +115,38 @@ test('compat: a caller that never said "ask" keeps the old behavior under config
   const kinds = events.map((e) => e.kind);
   assert.ok(!kinds.includes('approvalReq'), 'no explicit ask flag -> unattended as before: ' + JSON.stringify(kinds));
   assert.ok(kinds.includes('final') && code === 0, 'the command runs straight through');
+});
+
+/**
+ * A prompt nobody answered (2026-12-13, found in the session audit). The
+ * daemon used to answer a timed-out prompt as "declined", and the model read
+ * "User declined this action" as the user refusing - then asked again.
+ */
+test('a prompt that timed out reaches the model as "nobody approved in time", not as the user declining', { timeout: 90_000 }, async () => {
+  const { events, code } = await runChild({
+    payload: { mode: 'ask', yes: false, ask: true },
+    answer: (id) => ({ type: 'approval', id, granted: false, timedOut: true }),
+  });
+  const kinds = events.map((e) => e.kind);
+  const result = events.find((e) => e.kind === 'toolResult' && e.name === 'run_command');
+  assert.ok(result, 'the outcome is the command\'s tool result: ' + JSON.stringify(kinds));
+  assert.match(String(result.output), /within the time limit/, String(result.output));
+  assert.ok(!String(result.output).includes('User declined'), 'a timeout must not read as a refusal: ' + String(result.output));
+  assert.equal(result.isError, true);
+  assert.ok(kinds.includes('final') && code === 0, 'the run goes on and finishes cleanly');
+});
+
+test('control: a refusal that was actually answered is still "User declined this action"', { timeout: 90_000 }, async () => {
+  const { events } = await runChild({
+    payload: { mode: 'ask', yes: false, ask: true },
+    answer: (id) => ({ type: 'approval', id, granted: false }),
+  });
+  const result = events.find((e) => e.kind === 'toolResult' && e.name === 'run_command');
+  assert.match(String(result?.output), /^User declined this action/);
+});
+
+test('after one approval timed out in a run the next prompt waits half a minute, not another five minutes', () => {
+  assert.equal(approvalWaitMs(false), 5 * 60_000, 'the first prompt of a run keeps the full wait');
+  assert.equal(approvalWaitMs(true), APPROVAL_RETRY_TIMEOUT_MS);
+  assert.ok(APPROVAL_RETRY_TIMEOUT_MS > 0 && APPROVAL_RETRY_TIMEOUT_MS < 60_000, 'short enough to bound the loss, long enough for someone to click');
 });

@@ -37,6 +37,19 @@ import { handleSessionsRoute, armInterruptBackstop } from './routes/sessions.ts'
 import { handleSessionsMetaRoute } from './routes/sessions-meta.ts';
 
 const APPROVAL_TIMEOUT_MS = 5 * 60_000;
+/** After one approval timed out in a run, the next prompt waits only this
+ *  long: nobody has answered for five minutes already. An audit of real
+ *  sessions (2026-12-13) found one session waiting 56 minutes on four prompts. */
+export const APPROVAL_RETRY_TIMEOUT_MS = 30_000;
+
+/** How long the next approval prompt of a run waits for an answer. */
+/** How long a run's approval prompts wait: the full wait, then the short one. Tests pass short ones. */
+export interface ApprovalWaits { first: number; retry: number }
+export const DEFAULT_APPROVAL_WAITS: ApprovalWaits = { first: APPROVAL_TIMEOUT_MS, retry: APPROVAL_RETRY_TIMEOUT_MS };
+
+export function approvalWaitMs(timedOutBefore: boolean, waits: ApprovalWaits = DEFAULT_APPROVAL_WAITS): number {
+  return timedOutBefore ? waits.retry : waits.first;
+}
 
 /* ---- mobile pairing (2026-09-28, deepseek-harness Desktop pattern) ----
    The phone proves itself ONCE with a QR-borne one-time token (5-min TTL),
@@ -222,9 +235,12 @@ export async function startServer(opts: {
    *  全 API 校验高熵 token + stdout 引导行 + /api/desktop/shutdown。
    *  token 只经环境变量传递,绝不进 URL/日志。 */
   desktop?: { token: string };
+  /** How long approval prompts wait; for tests, so that they need no five real minutes. */
+  approvalWaits?: ApprovalWaits;
 }): Promise<WebServerHandle> {
   const host = opts.host ?? '127.0.0.1';
   const desktop = opts.desktop;
+  const approvalWaits: ApprovalWaits = { ...DEFAULT_APPROVAL_WAITS, ...opts.approvalWaits };
   // the version the CLI spawns us with (the daemon's code snapshot); used by
   // the version-aware staleness check. Absent (foreground debug) -> the web
   // package's own version, which is never equal to the CLI's, so foreground
@@ -251,12 +267,14 @@ export async function startServer(opts: {
     abortIntent: boolean;
     pending: (PendingApproval & { id: number }) | null;
     authError: boolean;
+    /** an approval of the current run already timed out: nobody seems to be attending */
+    approvalTimedOut: boolean;
   }
   const executors = new Map<string, SessionExec>();
   const execFor = (sid: string): SessionExec => {
     let e = executors.get(sid);
     if (!e) {
-      e = { busy: false, queue: [], proc: null, stdin: null, abortIntent: false, pending: null, authError: false };
+      e = { busy: false, queue: [], proc: null, stdin: null, abortIntent: false, pending: null, authError: false, approvalTimedOut: false };
       executors.set(sid, e);
     }
     return e;
@@ -456,6 +474,7 @@ export async function startServer(opts: {
     const exec = execFor(sid);
     exec.busy = true;
     exec.authError = false; // fresh latch per task attempt
+    exec.approvalTimedOut = false; // a new task may have someone watching
     activeSessionId = sid;
     const thread = threadFor(sid);
     // history-session follow-up: adopt that rollout's transcript + cwd as the
@@ -559,14 +578,16 @@ export async function startServer(opts: {
       else if (kind === 'approvalDone') broadcast('approvalDone', { name: ev.name, args: ev.args, granted: ev.granted === true, sessionId: sid });
       else if (kind === 'approvalReq') {
         const id = Number(ev.id ?? 0);
-        const send = (granted: boolean) => {
-          try { exec.stdin?.write(JSON.stringify({ type: 'approval', id, granted }) + '\n'); } catch { /* gone */ }
+        const send = (granted: boolean, timedOut = false) => {
+          try { exec.stdin?.write(JSON.stringify({ type: 'approval', id, granted, ...(timedOut ? { timedOut: true } : {}) }) + '\n'); } catch { /* gone */ }
         };
         const timer = regTimer(setTimeout(() => {
           if (exec.pending?.id === id) exec.pending = null;
+          exec.approvalTimedOut = true;
+          // said as what it is: nobody answered - not "the user declined"
           broadcast('approvalDone', { name: ev.name, granted: false, timeout: true, sessionId: sid });
-          send(false);
-        }, APPROVAL_TIMEOUT_MS));
+          send(false, true);
+        }, approvalWaitMs(exec.approvalTimedOut, approvalWaits)));
         exec.pending = { name: String(ev.name ?? ''), args: ev.args as Record<string, unknown>, resolve: send, timer, id };
         broadcast('approvalReq', { name: ev.name, args: ev.args, sessionId: sid });
         sendEnvelope(sid, runId, 'approval.required', {
