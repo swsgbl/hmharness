@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./console-encoding": {
+      "types": "./dist/console-encoding.d.ts",
+      "default": "./dist/console-encoding.js"
     }
   },
   "types": "dist/index.d.ts",

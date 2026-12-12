@@ -16,3 +16,4 @@ export * from './adaptive-router.ts';
 export * from './qrcode.ts';
 export * from './deadline.ts';
 export * from './lan-address.ts';
+export * from './console-encoding.ts';

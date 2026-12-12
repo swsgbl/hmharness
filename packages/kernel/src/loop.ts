@@ -18,10 +18,11 @@ export interface LoopEvents {
   onDelta?(kind: DeltaKind, chunk: string): void;
   onToolCall?(name: string, args: Record<string, unknown>): void;
   /** `notRun` is set when the tool NEVER executed: 'gate' (refused by the
-   *  action gate) or 'declined' (the user did not approve it). The output is
+   *  action gate), 'declined' (the user did not approve it) or 'timeout'
+   *  (nobody approved within the time limit - not a refusal). The output is
    *  still the model's tool result, but a listener that learns from outcomes
    *  must not read it as the tool failing. */
-  onToolResult?(name: string, output: string, isError: boolean, notRun?: 'gate' | 'declined'): void;
+  onToolResult?(name: string, output: string, isError: boolean, notRun?: 'gate' | 'declined' | 'timeout'): void;
   /** Called when a tool requested approval. granted=false means denied. */
   onApproval?(name: string, args: Record<string, unknown>, granted: boolean): void;
   /** Called when the pre-execution action gate was consulted (v0.24 P2A):
@@ -34,9 +35,20 @@ export interface LoopEvents {
   onFinal?(text: string, turns: number): void;
 }
 
+/** The decision when nobody approved within the time limit. It is not a
+ *  refusal: the session may simply be unattended. */
+export interface ApprovalTimeout { granted: false; timedOut: true }
+
 export interface LoopApproval {
-  ask(toolName: string, args: Record<string, unknown>): Promise<boolean>;
+  /** `true` / `false` is an answer; an object says that there was none. */
+  ask(toolName: string, args: Record<string, unknown>): Promise<boolean | ApprovalTimeout>;
 }
+
+/** The tool result of an action that was not approved in time. An audit of
+ *  real sessions (2026-12-13) found 51 actions in 9 sessions, 213 minutes of
+ *  waiting, all reported to the model as "User declined this action" - which
+ *  made it write that the user had refused, and ask again. */
+export const APPROVAL_TIMEOUT_NOTE = 'Nobody approved this action within the time limit, so it was not run. This is not a refusal: no one may be attending this session. Read-only tools need no approval. For anything else, state what needs approving and stop, instead of asking again.';
 
 /** Pre-execution action gate (v0.24 P2A live intervention point). The loop
  *  consults the gate BEFORE a tool call executes; a refusal becomes the tool
@@ -378,7 +390,7 @@ export async function runLoop(opts: {
       output: string;
       isError: boolean;
       skip: boolean; // denied or invalid - never executed
-      notRun?: 'gate' | 'declined'; // set when it did not run for a reason that is not the tool's
+      notRun?: 'gate' | 'declined' | 'timeout'; // set when it did not run for a reason that is not the tool's
     }
     const planned: Planned[] = [];
     for (const call of calls) {
@@ -436,13 +448,15 @@ export async function runLoop(opts: {
           p.notRun = 'gate';
         } else if (tool.needsApproval?.(args, ctx)) {
           // Safe default: with no gate wired in, risky tools are denied.
-          const granted = opts.approval ? await opts.approval.ask(name, args) : false;
+          const decision = opts.approval ? await opts.approval.ask(name, args) : false;
+          const timedOut = typeof decision === 'object' && decision !== null && decision.timedOut === true;
+          const granted = decision === true;
           events?.onApproval?.(name, args, granted);
           if (!granted) {
-            p.output = 'User declined this action. Ask how to proceed or find a non-destructive alternative.';
+            p.output = timedOut ? APPROVAL_TIMEOUT_NOTE : 'User declined this action. Ask how to proceed or find a non-destructive alternative.';
             p.isError = true;
             p.skip = true;
-            p.notRun = 'declined';
+            p.notRun = timedOut ? 'timeout' : 'declined';
           }
         }
       }
