@@ -9,7 +9,11 @@ import { promisify } from 'node:util';
 const windows = process.platform === 'win32';
 if (windows) process.env.HMH_CONSOLE_ENCODING = '936';
 const notWindows = windows ? false : 'reads bytes of the Windows console code page';
-const COMMAND = 'chcp 936 >nul & echo 中文输出';
+// "中文输出" in code page 936, written as bytes by node. `chcp 936 & echo 中文输出`
+// is not portable: on the first CI run of this file (an English Windows runner,
+// 2026-12-13) the echoed output was '????' - cmd's own echo had lost every
+// character before the tool ever read it. node writes these bytes on any machine.
+const COMMAND = 'node -e "process.stdout.write(Buffer.from([214,208,206,196,202,228,179,246]))"';
 
 test('run_command: output printed in the console code page comes back readable', { skip: notWindows }, async () => {
   // control: these bytes really are not UTF-8, so reading them as UTF-8
