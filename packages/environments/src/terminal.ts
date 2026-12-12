@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process';
 import { readdir, readFile, writeFile, stat, rm, mkdir } from 'node:fs/promises';
 import { join, relative, isAbsolute, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
+import { consoleEncoding, decodeConsoleOutput } from '@hmharness/kernel';
 import type {
   Environment, Observation, Action, ActionResult, Snapshot, EnvironmentScore,
   Capability, ResetOptions, ActionSpec,
@@ -225,35 +226,44 @@ async function walk(root: string, dir: string, out: Array<{ path: string; size: 
   }
 }
 
-export function runShell(cmd: string, cwd: string, timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }> {
+export async function runShell(cmd: string, cwd: string, timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }> {
+  // bytes are kept until the process ends and decoded once: a character split
+  // across two chunks survives, and text printed in the console code page is
+  // read with it instead of turning into replacement characters
+  const encoding = await consoleEncoding.label();
   return new Promise((resolveP) => {
     const isWin = process.platform === 'win32';
     const child = isWin
-      ? spawn('cmd.exe', ['/d', '/s', '/c', cmd], { cwd, windowsHide: true })
+      // the line reaches cmd as written, wrapped once the way exec wraps it. Passed as
+      // an ordinary argument, Node quotes it a second time and every quote inside it
+      // turns literal: `node -e "console.log(1)"` evaluated the STRING "console.log(1)"
+      // and printed nothing, exit 0 (found 2026-12-13 while testing the decoding)
+      ? spawn('cmd.exe', ['/d', '/s', '/c', `"${cmd}"`], { cwd, windowsHide: true, windowsVerbatimArguments: true })
       : spawn('/bin/sh', ['-c', cmd], { cwd });
-    let stdout = '';
-    let stderr = '';
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    const read = (chunks: Buffer[]) => decodeConsoleOutput(Buffer.concat(chunks), encoding);
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
         child.kill('SIGKILL');
-        resolveP({ code: 124, stdout, stderr: stderr + `\n[timeout after ${timeoutMs}ms]` });
+        resolveP({ code: 124, stdout: read(out), stderr: read(err) + `\n[timeout after ${timeoutMs}ms]` });
       }
     }, timeoutMs);
-    child.stdout?.on('data', (d: Buffer) => (stdout += d.toString()));
-    child.stderr?.on('data', (d: Buffer) => (stderr += d.toString()));
-    child.on('error', (err) => {
+    child.stdout?.on('data', (d: Buffer) => out.push(d));
+    child.stderr?.on('data', (d: Buffer) => err.push(d));
+    child.on('error', (e) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolveP({ code: 127, stdout, stderr: String(err) });
+      resolveP({ code: 127, stdout: read(out), stderr: String(e) });
     });
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolveP({ code: code ?? 0, stdout, stderr });
+      resolveP({ code: code ?? 0, stdout: read(out), stderr: read(err) });
     });
   });
 }
