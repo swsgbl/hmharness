@@ -345,7 +345,7 @@ export interface RunnerEvents {
   onLine?(line: string): void;
   onDelta?(kind: DeltaKind, chunk: string): void;
   onToolCall?(name: string, args: Record<string, unknown>): void;
-  onToolResult?(name: string, output: string, isError: boolean, notRun?: 'gate' | 'declined'): void;
+  onToolResult?(name: string, output: string, isError: boolean, notRun?: 'gate' | 'declined' | 'timeout'): void;
   onApproval?(name: string, args: Record<string, unknown>, granted: boolean): void;
   /** A runtime-steering user message entered the running loop's transcript. */
   onInjected?(message: string): void;
@@ -599,7 +599,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
       onToolResult: (name, output, isError, notRun) => {
         void session.tool(name, output, isError);
         if (notRun) {
-          // Refused by the action gate or declined by the user: the tool never
+          // Refused by the action gate, declined by the user, or not approved in
+          // time: the tool never
           // ran, so this is not the tool failing. It used to be recorded as one
           // and learned from - a gate refusal of `web_search` became another
           // failed `web_search` in the statistics the gate is built from, so a

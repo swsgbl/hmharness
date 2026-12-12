@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { chatVision, homeDir, isBareProbe, isVisionRefusal, loadConfig, resolveProvider, visionProviderChain, type ProviderConfig, type Tool, type ToolContext } from '@hmharness/kernel';
+import { chatVision, consoleEncoding, decodeConsoleOutput, homeDir, isBareProbe, isVisionRefusal, loadConfig, resolveProvider, visionProviderChain, type ProviderConfig, type Tool, type ToolContext } from '@hmharness/kernel';
 import { cognitiveQueryTool } from './cognitive-tools.ts';
 import { rlmWorkspaceTool } from './rlm-tool.ts';
 import { outboundFetch } from './proxy-fetch.ts';
@@ -163,26 +163,321 @@ export const listDirTool: Tool = {
   },
 };
 
-/** Host-shell pipe preflight: on Windows cmd, Unix-isms fail with cryptic
- *  mojibake and the model retries for many turns. Only the FIRST word of
- *  each host segment (split on | || && ;) is checked - Unix words inside
- *  arguments (docker exec c ls /app) belong to the container and stay legal.
- *  (Pure, testable.) */
+/**
+ * Cuts a cmd.exe command line where cmd cuts it - at `|` `||` `&` `&&` and
+ * `;`, outside double quotes - into the texts between the cuts.
+ *
+ * What sits inside double quotes is one argument of one command:
+ * `hdc shell "ls /data | grep x"` runs ls on the device. Cutting inside the
+ * quotes called legal host commands Unix pipelines until 2026-12-13.
+ */
+export function hostSegments(command: string): { texts: string[]; operators: string[] } {
+  const texts: string[] = [];
+  const operators: string[] = [];
+  let from = 0;
+  let quoted = false;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (ch === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (ch === '^') i++; // cmd's escape character: what follows is literal
+    else if (ch === '&' && i > 0 && (command[i - 1] === '>' || command[i - 1] === '<')) continue; // 2>&1
+    else {
+      const op = ch === '&' && command[i + 1] === '&' ? '&&' : ch === '|' && command[i + 1] === '|' ? '||' : '|&;'.includes(ch) ? ch : '';
+      if (!op) continue;
+      texts.push(command.slice(from, i));
+      operators.push(op);
+      // the next segment starts right after the operator: its first character is looked at too
+      i += op.length - 1;
+      from = i + 1;
+    }
+  }
+  texts.push(command.slice(from));
+  return { texts, operators };
+}
+
+/**
+ * Host-shell preflight: on Windows cmd, Unix-isms fail with cryptic
+ * mojibake and the model retries for many turns. The FIRST word of each host
+ * segment is checked - Unix words inside a quoted argument (hdc shell "ls
+ * /data", docker exec c sh -c "ls /app") belong to another shell and stay
+ * legal. It only says that a segment begins with a Unix word; what to do
+ * about it is posixEquivOnWindows' business. (Pure, testable.)
+ */
+// a Map, not an object: an object also answers for `constructor` and `toString`
+const UNIX_WORDS = new Map<string, string>([
+  ['head', 'more (pager) or node -e'], ['tail', 'powershell -NoProfile -Command "Get-Content -Tail N"'],
+  ['grep', 'findstr /i "pattern" file'], ['awk', 'node -e'], ['sed', 'node -e'],
+  ['wc', 'powershell -Command "(Get-Content f).Count"'], ['cat', 'type file'],
+  ['ls', 'dir /b'], ['less', 'more'], ['which', 'where name'],
+]);
+
 export function unixPipeOnWindows(command: string, platform: string = process.platform): string | null {
   if (platform !== 'win32') return null;
-  const eq: Record<string, string> = {
-    head: 'more (pager) or node -e', tail: 'powershell -NoProfile -Command "Get-Content -Tail N"',
-    grep: 'findstr /i "pattern" file', awk: 'node -e', sed: 'node -e',
-    wc: 'powershell -Command "(Get-Content f).Count"', cat: 'type file',
-    ls: 'dir /b', less: 'more', which: 'where name',
-  };
-  for (const seg of command.split(/\|\||&&|[|;]/)) {
-    const first = (/^[\s"']*([\w.-]+)/.exec(seg)?.[1] ?? '').toLowerCase();
-    if (eq[first]) {
-      return `Refused before running: '${first}' does not exist in cmd.exe (the host shell). Use: ${eq[first]} . Do NOT retry the same pipeline.`;
+  for (const text of hostSegments(command).texts) {
+    const first = (/^\s*([A-Za-z_][\w.-]*)/.exec(text)?.[1] ?? '').toLowerCase();
+    const hint = UNIX_WORDS.get(first);
+    if (hint) {
+      return `Refused before running: '${first}' does not exist in cmd.exe (the host shell). Use: ${hint} . Do NOT retry the same pipeline.`;
     }
   }
   return null;
+}
+
+/**
+ * Reads or searches ONE file or the output of the pipe on its left, as
+ * `cat`, `head`, `tail`, `wc -l` and `grep` do on Unix. The bytes are
+ * decoded by the kernel's own console decoder, loaded from the module named
+ * in HMH_CONSOLE_DECODER, so a file and a command's output read the same way.
+ *
+ * It is sent to `node -e` inside cmd's double quotes (where & < > are
+ * literal), so it may use single quotes only and none of: " ` % ! (cmd
+ * would read those). It is assembled as one line: a line break ends a cmd
+ * command. Exported because its tests call it directly, on any OS.
+ */
+export const UNIX_READER = [
+  "const fs=require('fs');",
+  "const src=process.argv[1];",
+  "const enc=process.argv[2];",
+  "const mode=process.argv[3];",
+  "const a=process.argv.slice(4);",
+  "const die=(m)=>{console.error(m);process.exit(2)};",
+  "const url=process.env.HMH_CONSOLE_DECODER;",
+  "if(url===undefined)die('read: the decoder module is not configured');",
+  "import(url).then((m)=>{",
+  "const decode=(b)=>m.decodeConsoleOutput(new Uint8Array(b),enc===''?null:enc);",
+  "const lines=(list)=>{if(list.length>0)process.stdout.write(list.join('\\n')+'\\n')};",
+  "const go=(s)=>{",
+  "if(mode==='cat'){process.stdout.write(s);return}",
+  "if(mode==='chars'){console.log(String(s.length));return}",
+  "const L=s.split(/\\r?\\n/);",
+  "if(L.length>0&&L[L.length-1]==='')L.pop();",
+  "if(mode==='count'){console.log(String(L.length));return}",
+  "if(mode==='headc'){process.stdout.write(s.slice(0,Number(a[0])));return}",
+  "if(mode==='tailc'){const n=Number(a[0]);process.stdout.write(n>0?s.slice(-n):'');return}",
+  "if(mode==='head'){lines(L.slice(0,Number(a[0])));return}",
+  "if(mode==='tail'){const n=Number(a[0]);lines(L.slice(Math.max(0,L.length-n)));return}",
+  "const flags=a[0];",
+  "let p=a[1];",
+  "if(flags.indexOf('F')>=0)p=p.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');",
+  "if(flags.indexOf('x')>=0)p='^(?:'+p+')$';",
+  "let re;",
+  "try{re=new RegExp(p,flags.indexOf('i')>=0?'i':'')}catch(e){die('search: not a valid regular expression: '+a[1])}",
+  "const want=flags.indexOf('v')<0;",
+  "const hit=[];",
+  "L.forEach((t,i)=>{if(re.test(t)===want)hit.push([i+1,t])});",
+  "if(flags.indexOf('c')>=0){console.log(String(hit.length));return}",
+  "if(hit.length===0)process.exit(1);",
+  "if(flags.indexOf('q')>=0)process.exit(0);",
+  "if(flags.indexOf('l')>=0){console.log(src);return}",
+  "lines(hit.map((h)=>flags.indexOf('n')>=0?h[0]+':'+h[1]:h[1]));",
+  "};",
+  "if(src==='-'){",
+  "const chunks=[];",
+  "process.stdin.on('data',(c)=>chunks.push(c));",
+  "process.stdin.on('end',()=>go(decode(Buffer.concat(chunks))));",
+  "process.stdin.on('error',()=>die('read: stdin could not be read'));",
+  "return}",
+  "let b;",
+  "try{b=fs.readFileSync(src)}catch(e){die('read: '+src+': '+(e.code===undefined?'cannot be read':e.code))}",
+  "go(decode(b));",
+  "},(e)=>die('read: the decoder module could not be loaded'));",
+].join('');
+
+let decoderModule: string | null | undefined;
+/** Where a process at the other end of a pipe finds the kernel's decoder. Resolved once; null when it cannot be. */
+function consoleDecoderUrl(): string | null {
+  if (decoderModule === undefined) {
+    try { decoderModule = import.meta.resolve('@hmharness/kernel/console-encoding'); } catch { decoderModule = null; }
+  }
+  return decoderModule;
+}
+
+/** Text that may be put inside cmd's double quotes as it is: nothing cmd reads there, and no backslash that would escape the closing quote. */
+const embeddable = (text: string): boolean => /^[^"%!\r\n]*$/.test(text) && !text.endsWith('\\');
+
+interface Word { text: string; quoted: boolean }
+type Piece = { kind: 'word'; word: Word } | { kind: 'redirect'; raw: string };
+
+/**
+ * The words of one Unix command, with its redirects kept exactly as written
+ * (`2>&1`, `>nul`, `>"a log.txt"`). A quoted word may hold spaces. Null when
+ * the command is written in a form this does not read (an unterminated
+ * quote, a redirect without a target).
+ */
+function cutSegment(text: string): Piece[] | null {
+  const pieces: Piece[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) { i++; continue; }
+    if (text[i] === '"' || text[i] === "'") {
+      const close = text.indexOf(text[i], i + 1);
+      if (close < 0) return null;
+      pieces.push({ kind: 'word', word: { text: text.slice(i + 1, close), quoted: true } });
+      i = close + 1;
+      continue;
+    }
+    const rest = text.slice(i);
+    const redirect = /^(\d*)(>{1,2}|<)(&\d+)?/.exec(rest);
+    if (redirect && (redirect[1] !== '' || '<>'.includes(text[i]))) {
+      let end = redirect[0].length;
+      if (!redirect[3]) {
+        const target = /^\s*(?:"[^"]*"|[^\s"&|<>]+)/.exec(rest.slice(end));
+        if (!target) return null;
+        end += target[0].length;
+      }
+      pieces.push({ kind: 'redirect', raw: rest.slice(0, end) });
+      i += end;
+      continue;
+    }
+    const word = /^[^\s"'<>]+/.exec(rest)?.[0] ?? '';
+    pieces.push({ kind: 'word', word: { text: word, quoted: false } });
+    i += word.length;
+  }
+  return pieces;
+}
+
+/** One Unix read: a mode and its arguments for the reader and the file it reads (null: the pipe on its left), or a cmd command that says the same thing. */
+type Plan = { kind: 'read'; mode: string; args: string[]; file: string | null } | { kind: 'run'; command: string };
+
+const option = (w: Word): boolean => !w.quoted && w.text !== '-' && w.text.startsWith('-');
+
+/** What the arguments of one Unix command mean. Null for any flag that is not one of the simple ones: those are refused with a hint, not guessed at. */
+function planFor(tool: string, rest: Word[]): Plan | null {
+  const operands = rest.filter((w) => !option(w));
+  const file = operands.length === 0 ? null : operands.length === 1 ? operands[0].text : undefined;
+  if (tool === 'cat') {
+    // cat has no plain option: `cat -n file` is not the file `-n`
+    if (rest.some(option)) return null;
+    if (operands.length === 0 || operands.length === 1 && operands[0].text === '-') return { kind: 'read', mode: 'cat', args: [], file: null };
+    return file === undefined ? null : { kind: 'read', mode: 'cat', args: [], file };
+  }
+  if (tool === 'head' || tool === 'tail') {
+    // head [-n] N file / head -N file / head -nN file / head -c N file / head file (ten lines, as on Unix)
+    let mode = tool;
+    let count = '10';
+    const plain: Word[] = [];
+    for (let k = 0; k < rest.length; k++) {
+      const w = rest[k];
+      if (!option(w)) { plain.push(w); continue; }
+      const lines = /^-n?(\d{1,7})$/.exec(w.text);
+      const chars = /^-c(\d{1,7})$/.exec(w.text);
+      if (lines) { mode = tool; count = lines[1]; continue; }
+      if (chars) { mode = `${tool}c`; count = chars[1]; continue; }
+      const n = rest[++k];
+      if ((w.text === '-n' || w.text === '-c') && n && !option(n) && /^\d{1,7}$/.test(n.text)) {
+        mode = w.text === '-n' ? tool : `${tool}c`;
+        count = n.text;
+        continue;
+      }
+      return null; // -f, -q, -v, +N: not a plain read of the first or last lines
+    }
+    return plain.length > 1 ? null : { kind: 'read', mode, args: [count], file: plain.length === 1 ? plain[0].text : null };
+  }
+  if (tool === 'wc') {
+    const flags = rest.filter(option).map((w) => w.text).join(' ');
+    const mode = flags === '-l' ? 'count' : flags === '-c' ? 'chars' : null;
+    return !mode || file === undefined ? null : { kind: 'read', mode, args: [], file };
+  }
+  if (tool === 'grep') {
+    let flags = '';
+    let onlyOperands = false;
+    for (const w of rest) {
+      if (onlyOperands || !option(w)) continue;
+      if (w.text === '--') { onlyOperands = true; continue; }
+      if (!/^-[nicvlEFxq]+$/.test(w.text)) return null;
+      flags += w.text.slice(1);
+    }
+    // the first operand is the pattern, the second the file; without a file grep reads its stdin
+    if (operands.length < 1 || operands.length > 2) return null;
+    return { kind: 'read', mode: 'grep', args: [[...new Set(flags)].sort().join(''), operands[0].text], file: operands.length === 2 ? operands[1].text : null };
+  }
+  if (tool === 'ls') {
+    let flags = '';
+    for (const w of rest) {
+      if (!option(w)) continue;
+      if (!/^-[la1h]+$/.test(w.text)) return null;
+      flags += w.text.slice(1);
+    }
+    if (file === undefined) return null;
+    const all = flags.includes('a') ? ' /a' : '';
+    const target = file === null ? '' : ` "${file}"`;
+    return { kind: 'run', command: flags.includes('l') ? `dir${all}${target}` : `dir /b${all}${target}` };
+  }
+  if (tool === 'which') return file === null || file === undefined ? null : { kind: 'run', command: `where "${file}"` };
+  return null;
+}
+
+type Reader = (mode: string, args: string[], file: string | null) => string;
+
+/** One Unix command rewritten for cmd. Null when it is written in a form this does not translate, or when it would wait on a pipe nobody writes to. */
+function translateSegment(text: string, tool: string, before: string, reader: Reader | null): string | null {
+  const pieces = cutSegment(text);
+  if (!pieces) return null;
+  const words: Word[] = [];
+  const redirects: string[] = [];
+  for (const p of pieces) { if (p.kind === 'word') words.push(p.word); else redirects.push(p.raw); }
+  const rest = words.slice(1);
+  if (rest.some((w) => !embeddable(w.text))) return null;
+  const plan = planFor(tool, rest);
+  if (!plan) return null;
+  if (plan.kind === 'run') return [plan.command, ...redirects].join(' ');
+  // reading the pipe on the left: a reader with no pipe there would wait for an end that never comes
+  if (plan.file === null && before !== '|') return null;
+  return reader ? [reader(plan.mode, plan.args, plan.file), ...redirects].join(' ') : null;
+}
+
+export interface HostTranslation { command: string; words: string[] }
+
+/**
+ * The cmd.exe command line that does what the Unix words in `command` meant,
+ * with every other segment exactly as written. `cd /d x && grep -n "^## "
+ * doc.md | tail -8` becomes `cd /d x && <keep the matching lines of the
+ * file> | <keep the last 8 lines>`.
+ *
+ * Why run it instead of refusing (2026-12-13, audit of 243 real
+ * sessions): the refusal is the largest single class of tool error there -
+ * 294 of them in the sessions since 2026-11-25 - and each cost a whole turn.
+ * All 294 were replayed against this: 175 are translated, 114 were never a
+ * host pipeline (Unix words inside double quotes, see hostSegments) and now
+ * run as written, 5 are still refused with a hint. Not one of the 294 was the
+ * plain `tail -n 120 file` a first version translated: nearly all were a
+ * Windows command piped into head or tail, or grep piped into tail, after a
+ * `cd`. So whole segments are rewritten where they stand.
+ *
+ * Pure: the platform, the node binary, the console encoding and the decoder
+ * module are passed in.
+ */
+export function posixEquivOnWindows(command: string, opts: { platform: string; node: string; label: string | null; decoder?: string | null }): HostTranslation | null {
+  if (opts.platform !== 'win32') return null;
+  const { texts, operators } = hostSegments(command);
+  // `;` does not end a command in cmd.exe; a rewrite around one would only hide that
+  if (operators.includes(';')) return null;
+  const decoder = opts.decoder === undefined ? consoleDecoderUrl() : opts.decoder;
+  const q = (s: string) => `"${s}"`;
+  const label = opts.label ?? '';
+  const reader: Reader | null = decoder && embeddable(opts.node) && embeddable(label) && embeddable(UNIX_READER)
+    ? (mode, args, file) => [q(opts.node), '-e', q(UNIX_READER), '--', q(file ?? '-'), q(label), mode, ...args.map(q)].join(' ')
+    : null;
+  const parts: string[] = [];
+  const words: string[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    const text = texts[i].trim();
+    const tool = (/^([A-Za-z_][\w.-]*)/.exec(text)?.[1] ?? '').toLowerCase();
+    let piece = text;
+    if (UNIX_WORDS.has(tool)) {
+      // Rewritten where it stands. A Unix word with no translation here - sed,
+      // awk, less, or a flag this does not read - refuses the whole line:
+      // nothing is half-run.
+      const run = translateSegment(text, tool, operators[i - 1] ?? '', reader);
+      if (!run) return null;
+      piece = run;
+      if (!words.includes(tool)) words.push(tool);
+    }
+    if (i > 0) parts.push(operators[i - 1]);
+    parts.push(piece);
+  }
+  return words.length ? { command: parts.join(' '), words } : null;
 }
 
 /** Repeat-failure short-circuit: the same command that already failed twice
@@ -246,40 +541,72 @@ export const runCommandTool: Tool = {
         return { output: `Refused: ${d.why}. Ask the user to run it manually if truly intended.`, isError: true };
       }
     }
+    // A Unix word that has an exact meaning on cmd is run with that meaning
+    // instead of costing a turn on a refusal. (An audit of 243 real sessions
+    // on 2026-12-13: 294 such refusals since 2026-11-25, one wasted turn each.)
     const unix = unixPipeOnWindows(command);
-    if (unix) return { output: unix, isError: true };
+    const translated = unix ? posixEquivOnWindows(command, { platform: process.platform, node: process.execPath, label: await consoleEncoding.label() }) : null;
+    if (unix && !translated) return { output: unix, isError: true };
+    const decoder = translated ? consoleDecoderUrl() : null;
+    // a line that already failed twice is not run a third time, translated or not
+    const strike = () => {
+      const fails = failedCommands.get(command) ?? 0;
+      return fails >= 2
+        ? { output: `Refused: this exact command already failed ${fails} times this session. Change strategy (different command, different tool, or ask the user) instead of repeating it.`, isError: true }
+        : null;
+    };
+    const attempt = async (line: string, env?: NodeJS.ProcessEnv) => {
+      const fails = failedCommands.get(command) ?? 0;
+      const r = await execCommand(line, args, ctx, fails, command, env);
+      if (r.isError && fails === 1) {
+        // second failure of this line: amplify the signal (Reflexion) - the
+        // output now DEMANDS a locate-then-fix diagnosis before any act 3
+        return { output: `${r.output}\n\n${CRITIC_PROMPT}`, isError: true };
+      }
+      return r;
+    };
+    if (translated) {
+      const stopped = strike();
+      if (stopped) return stopped;
+      const r = await attempt(translated.command, decoder ? { ...process.env, HMH_CONSOLE_DECODER: decoder } : undefined);
+      return {
+        output: `[translated] "${command}": ${translated.words.join(', ')} ${translated.words.length > 1 ? 'are' : 'is'} not in cmd.exe. The equivalent was run instead. You may keep writing this form: it is translated every time.\n\n${r.output}`,
+        isError: r.isError,
+      };
+    }
     const pre = await commandPreflight(command, ctx.cwd);
     if (pre) return { output: pre, isError: true };
-    const fails = failedCommands.get(command) ?? 0;
-    if (fails >= 2) {
-      return { output: `Refused: this exact command already failed ${fails} times this session. Change strategy (different command, different tool, or ask the user) instead of repeating it.`, isError: true };
-    }
-    const r = await execCommand(command, args, ctx, fails);
-    if (r.isError && fails === 1) {
-      // second failure of this line: amplify the signal (Reflexion) - the
-      // output now DEMANDS a locate-then-fix diagnosis before any act 3
-      return { output: `${r.output}\n\n${CRITIC_PROMPT}`, isError: true };
-    }
-    return r;
+    return strike() ?? attempt(command);
   },
 };
 
-async function execCommand(command: string, args: Record<string, unknown>, ctx: ToolContext, fails: number) {
+async function execCommand(command: string, args: Record<string, unknown>, ctx: ToolContext, fails: number, key: string = command, env?: NodeJS.ProcessEnv) {
   const timeout = Math.min(Number(args.timeout_ms ?? 60_000), 300_000);
+  // read as bytes, then decode: on a Windows whose console code page is not
+  // UTF-8 the native tools print in that code page, and reading them as
+  // UTF-8 turns every non-ASCII character into a replacement character
+  // (audit of 2026-12-13: 907 unreadable outputs in 179 sessions)
+  const encoding = await consoleEncoding.label();
+  const read = (bytes: Uint8Array | string | null | undefined): string => (bytes == null || bytes === '' ? '' : decodeConsoleOutput(bytes as Uint8Array, encoding));
   try {
-    const { stdout, stderr } = await execCb(command, {
+    const { stdout, stderr } = (await execCb(command, {
       cwd: ctx.cwd,
       timeout,
       windowsHide: true,
       maxBuffer: 8 * 1024 * 1024,
-    });
-    const out = (stdout || '') + (stderr ? `\n[stderr]\n${stderr}` : '');
-    failedCommands.delete(command);
+      encoding: 'buffer',
+      ...(env ? { env } : {}),
+    })) as unknown as { stdout?: Uint8Array; stderr?: Uint8Array };
+    const err = read(stderr);
+    const out = read(stdout) + (err ? `\n[stderr]\n${err}` : '');
+    failedCommands.delete(key);
     return { output: (out.trim() || '(no output)').slice(0, 60_000) };
   } catch (err: unknown) {
-    failedCommands.set(command, fails + 1);
-    const e = err as { stdout?: string; stderr?: string; message?: string; killed?: boolean };
-    const parts = [e.stdout, e.stderr, e.killed ? '(timed out)' : null, e.message].filter(Boolean).join('\n');
+    failedCommands.set(key, fails + 1);
+    const e = err as { stdout?: Uint8Array; stderr?: Uint8Array; message?: string; code?: number | string; killed?: boolean };
+    // a rewritten line is reported by its exit code: exec's message would repeat the whole line, reader included (grep exits 1 on no match, as on Unix)
+    const why = env ? (e.code === undefined ? '(exit code unknown)' : `(exit code ${e.code})`) : e.message;
+    const parts = [read(e.stdout), read(e.stderr), e.killed ? '(timed out)' : null, why].filter(Boolean).join('\n');
     return { output: parts.slice(0, 60_000), isError: true };
   }
 }

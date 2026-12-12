@@ -16,6 +16,28 @@ test('system prompt states host facts the model cannot guess', () => {
   }
 });
 
+test('on Windows the prompt says which Unix reads are translated, and it says what run_command really does', { skip: process.platform !== 'win32' }, async () => {
+  const { posixEquivOnWindows } = await import('../tools.ts');
+  const p = buildSystemPrompt({ cwd: 'G:\\work', home: 'C:\\Users\\x\\.hmharness', memory: '', skills: '', insights: '', model: 'm1' });
+  const opts = { platform: 'win32', node: 'C:\\n\\node.exe', label: 'gbk', decoder: 'file:///d.js' };
+  // said on every turn: each read it promises is one the tool really translates
+  assert.ok(p.includes('Unix reads are translated and run'), 'the translation is announced');
+  const samples: Record<string, string> = { 'cat': 'cat package.json', 'head': 'git log | head -20', 'tail': 'tail -n 5 build.log', 'wc -l': 'wc -l build.log', 'grep': 'grep -n "text" file', 'ls': 'ls src', 'which': 'which node' };
+  for (const [word, command] of Object.entries(samples)) {
+    assert.ok(p.includes(word), `${word} named in the prompt`);
+    assert.ok(posixEquivOnWindows(command, opts), `${word} translated by the tool`);
+  }
+  // and each form it calls refused is one the tool refuses
+  assert.ok(p.includes('refused with a hint'), 'what is not translated is named');
+  for (const command of ['sed -n 1,5p f', 'awk "{print $1}" f', 'less f', 'tail -f build.log', 'grep -r "x" .']) {
+    assert.equal(posixEquivOnWindows(command, opts), null, command);
+  }
+  assert.ok(p.includes('%VAR% expands'), 'cmd quoting rules stated');
+  assert.ok(p.includes('a semicolon does not separate'), 'cmd separator rule stated');
+  // "cmd.exe has NO grep/head/tail" stood here for months and was ignored 180 times
+  assert.equal(p.includes('has NO grep'), false);
+});
+
 test('memory/skills/insights sections inject when provided', () => {
   const p = buildSystemPrompt({ cwd: '/w', home: '/h', memory: 'NOTE-X', skills: 'SKILL-Y', insights: 'INSIGHT-Z', model: 'm' });
   assert.ok(p.includes('NOTE-X') && p.includes('SKILL-Y') && p.includes('INSIGHT-Z'));

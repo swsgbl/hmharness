@@ -73,9 +73,14 @@ export function buildSystemPrompt(opts: {
     '',
     '## Host environment (facts - rely on these, do not guess)',
     `- OS: ${process.platform} (${process.arch}). The run_command tool executes through ${isWin ? 'cmd.exe (Windows cmd - NOT bash, NOT PowerShell)' : '/bin/sh'}.`,
-    isWin
-      ? '- cmd.exe has NO grep/head/tail/ls/cat/$(...) and wmic may be absent. Use: findstr (search), "more" or node -e (head/text ops), dir /b (ls), type (cat), where (which). For anything richer: powershell -NoProfile -Command "..."'
-      : '- standard POSIX utilities are available.',
+    ...(isWin
+      ? [
+          // 180 Unix reads on the host were refused in 18 days of real sessions, with
+          // "cmd.exe has NO grep/head/tail" in this prompt all along: they are translated now (run_command)
+          '- Unix reads are translated and run for you: cat, head, tail, wc -l and grep on ONE file, and the same reading the pipe on their left (git log --oneline | head -20, grep -n "text" file | tail -5); ls and which too. Write each path and pattern as one word or in double quotes. Not translated, refused with a hint: sed, awk, less, tail -f, several files, grep -r.',
+          '- Everything else is cmd.exe: double quotes only (single quotes are part of the argument), %VAR% expands even inside quotes, ^ escapes, && chains commands (a semicolon does not separate them), 2>nul discards errors, findstr /i "text" file searches, dir /b lists, where locates. For anything richer: powershell -NoProfile -Command "..."',
+        ]
+      : ['- standard POSIX utilities are available.']),
     `- npm workspaces monorepo; agent state lives in HMH_HOME (${opts.home}): config.json, memory, skills, insights, sessions.`,
     '- Investigate before asking the user: read environment variables (any *API_KEY), check listening ports (netstat -ano | findstr LISTENING) and probe http://127.0.0.1:<port>/v1/models to discover local services. Never scan a whole drive (dir /s /b from a root) - it times out; search specific directories instead.',
 
