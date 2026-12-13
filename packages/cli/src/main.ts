@@ -26,7 +26,7 @@ import { stdin, stdout } from 'node:process';
 import { readFile } from 'node:fs/promises';
 import { mkdir, rm } from 'node:fs/promises';
 import { access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { stopWebDaemon, startWebDaemon, hmhWebUp, readWebPid, ensureWebDaemon } from './web-daemon.ts';
 import {
@@ -560,6 +560,9 @@ usage:
   hmh mcp                  show configured MCP servers and their tools
   hmh evolve [--every=N]   self-evolution cycle (or resident loop)
   hmh bench [--impact]     run the evolution bench / canary A/B report
+  hmh bench --agentic=<dir>
+                           are the agentic tasks in a directory valid? checks
+                             their controls; no model is called
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
@@ -720,6 +723,26 @@ flags:
   }
   if (cmd === 'bench') {
     await initHome();
+    // `hmh bench --agentic=<dir>`: are the tasks in a directory valid? The three
+    // controls that need no model - the reference passes, the start fails the
+    // truth, the alternate passes - so nothing is spent on a task that cannot
+    // back a claim. An invalid task is said in words, and the command fails.
+    const agentic = rest.find((a) => a.startsWith('--agentic='));
+    if (agentic) {
+      const { checkTaskSet } = await import('@hmharness/evaluation');
+      const checked = await checkTaskSet(resolve(agentic.slice('--agentic='.length)), join(homeDir(), 'tmp', 'agentic-controls'));
+      const valid = checked.filter((c) => c.ok).length;
+      for (const c of checked) {
+        const said = c.ok && c.controls
+          ? `reference passes (truth ${c.controls.reference.truthTotal}, visible ${c.controls.reference.visibleTotal}); the start fails truth ${c.controls.setup.truthPass}/${c.controls.setup.truthTotal}; the alternate passes`
+          : (c.problem ? [c.problem] : c.controls!.problems).join('; ');
+        stdout.write(`${c.ok ? GREEN('VALID') : RED('INVALID')} ${basename(c.dir)} — ${said}\n`);
+      }
+      stdout.write(checked.length ? `\n${valid} of ${checked.length} tasks valid (no model was called)\n` : 'no tasks in that directory\n');
+      // a set with nothing in it has not been checked
+      if (!checked.length || valid !== checked.length) process.exitCode = 1;
+      return;
+    }
     // `hmh bench --impact`: the canary report - which experimental skills
     // earned full activation on evidence, which retired, which are still on
     // trial. The observability half of self-evolution (P0).
