@@ -142,12 +142,14 @@ test('a canary of the candidate\'s own name is its earlier version, not an occup
   assert.deepEqual(await archiveOf(home), []);
 }));
 
-test('a canary for another failure mode, or one that names none, holds no slot here', async () => withHome(async (home) => {
+test('a canary for another failure mode, or one that names none, holds no slot here; one named for a mode no skill may be judged by leaves it in the cycle', async () => withHome(async (home) => {
   await seat(home, 'other', 'unverified-edit');
   await seat(home, 'legacy');
   const report = await runEvolution({ home, provider: neverProvider, presetProposals: [skill('second', MODE)], log: () => {}, runCase: async () => PASS });
   assert.equal(outcomesOf(report)[0]?.action, 'promoted', outcomesOf(report)[0]?.reason);
-  assert.deepEqual((await listCanary(home)).map((s) => s.name).sort(), ['legacy', 'other', 'second']);
+  // the candidate took the free slot; the other, which nothing here can ever judge, left its own in the cycle's impact loop
+  assert.deepEqual((await listCanary(home)).map((s) => s.name).sort(), ['legacy', 'second']);
+  assert.equal(await exists(join(home, 'skills', 'draft', 'other', 'SKILL.md')), true, 'it went to the draft, nothing deleted');
 }));
 
 test('within one cycle the first candidate for a mode takes the slot, and the second is not benched at all', async () => withHome(async (home) => {

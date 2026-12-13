@@ -41,12 +41,16 @@ export async function pinSkill(home: string, name: string): Promise<boolean> {
   return false;
 }
 
+/** Remove the pin, wherever it is. False when the skill carries none: a
+ *  location without a pin is not a success. (With `force` the first location
+ *  answered for the rest, and a canary or legacy skill could never be
+ *  unpinned.) */
 export async function unpinSkill(home: string, name: string): Promise<boolean> {
   for (const dir of [join(home, 'skills', 'active', sanitize(name)), join(home, 'skills', sanitize(name)), join(home, 'skills', 'canary', sanitize(name))]) {
     try {
-      await rm(join(dir, '.pin'), { force: true });
+      await rm(join(dir, '.pin'));
       return true;
-    } catch { /* try next */ }
+    } catch { /* no pin here: try the next location */ }
   }
   return false;
 }
@@ -228,6 +232,30 @@ export async function skillTarget(entry: SkillEntry): Promise<string | null> {
   }
 }
 
+/** The day a skill was seated in the canary slot - `since` in its target
+ *  file - in milliseconds; null when no day is kept there. Its trial is
+ *  counted from this day (trial.ts). */
+export async function skillSeatedAt(entry: SkillEntry): Promise<number | null> {
+  try {
+    const since = (JSON.parse(await readFile(join(entry.file, '..', TARGET_FILE), 'utf8')) as { since?: unknown }).since;
+    const at = typeof since === 'string' ? Date.parse(since) : NaN;
+    return Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A skill seated in the canary slot is seated today, whatever day its draft
+ *  was written: a name seated again as a new version does not inherit the
+ *  records or the looks of the one before it. */
+async function seatedToday(dir: string): Promise<void> {
+  try {
+    const v = JSON.parse(await readFile(join(dir, TARGET_FILE), 'utf8')) as { failureMode?: unknown };
+    if (typeof v.failureMode !== 'string' || !v.failureMode) return;
+    await writeFile(join(dir, TARGET_FILE), JSON.stringify({ failureMode: v.failureMode, since: new Date().toISOString() }) + '\n', 'utf8');
+  } catch { /* names no failure mode: nothing to write */ }
+}
+
 /** The canary that holds the slot for a failure mode, other than `name`
  *  itself, or null when the slot is free. Canaries are injected into a
  *  session as one block (runner.ts), so two skills named for the same mode
@@ -280,6 +308,7 @@ export async function promoteSkill(home: string, name: string, opts: { canary?: 
     }
   }
   await rename(draftDir, opts.canary === false ? activeDir : canaryDir);
+  if (opts.canary !== false) await seatedToday(canaryDir);
   return { file: join(opts.canary === false ? activeDir : canaryDir, 'SKILL.md'), archivedPrevious };
 }
 

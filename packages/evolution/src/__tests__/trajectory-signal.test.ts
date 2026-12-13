@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readInsights, recordInsight, type Insight } from '../insights.ts';
 import { FAILURE_MODES, isFrameworkOwned, trajectorySignals } from '../session-audit.ts';
-import { describeTarget, impactReport, modeSide, verdictByFailureMode } from '../impact.ts';
+import { describeTarget, impactReport, modeSide } from '../impact.ts';
 import { listCanary, listSkills, promoteSkill, skillTarget, writeDraft, writeSkillTarget } from '../skills.ts';
 import { proposalsFrom, runEvolution, type ProposalOutcome } from '../evolve.ts';
 import type { BenchCase } from '../bench.ts';
@@ -112,22 +112,17 @@ test('proposalsFrom: a proposal keeps the failure mode it names when a skill may
   assert.deepEqual(proposalsFrom('not json at all'), { kept: [], refused: [] });
 });
 
-test('a skill that names its failure mode is judged on that mode: the rule, and what it prints', () => {
+test('a skill that names its failure mode is judged on that mode: how each side is counted, and what it prints (the rule itself is trial.test.ts)', () => {
   const side = (sessions: number, withMode: number) => ({ sessions, withMode, rate: sessions ? withMode / sessions : 0 });
   assert.deepEqual(modeSide([
     rec('a', { failureModes: { 'edit-target-miss': 1 } }), rec('b', { failureModes: {} }), rec('c', { failureModes: { 'repeat-loop': 1 } }),
     rec('old'), rec('torn', { failureModes: { 'edit-target-miss': -1 } }),
   ], 'edit-target-miss'), side(3, 1), 'only the records that say what their session showed are counted');
   assert.deepEqual(modeSide([], 'edit-target-miss'), side(0, 0));
-  assert.deepEqual([
-    verdictByFailureMode(side(7, 0), side(40, 20)), verdictByFailureMode(side(40, 0), side(7, 4)),
-    verdictByFailureMode(side(10, 1), side(10, 5)), verdictByFailureMode(side(10, 6), side(10, 2)),
-    verdictByFailureMode(side(30, 3), side(30, 3)), verdictByFailureMode(side(10, 3), side(10, 3)),
-  ], ['insufficient-data', 'insufficient-data', 'promote', 'retire', 'keep', 'insufficient-data']);
   assert.equal(describeTarget({ failureMode: 'edit-target-miss', exposed: side(12, 3), control: side(40, 9) }), 'edit-target-miss: exposed 3/12 (25%), control 9/40 (23%)');
 });
 
-test('impactReport: the skill that names its mode is promoted on that mode and carries it to active; the one that names none keeps its old rule', async () => {
+test('impactReport: the skill that names its mode is judged by its trial, promoted on that mode and carried to active; the one that names none keeps its old rule', async () => {
   await withHome(async (home) => {
     await writeDraft(home, 'edit-first', '---\nname: edit-first\ndescription: read before editing\n---\nsteps');
     await writeSkillTarget(home, 'edit-first', 'edit-target-miss');
@@ -137,21 +132,24 @@ test('impactReport: the skill that names its mode is promoted on that mode and c
     const canary = await listCanary(home);
     assert.deepEqual([await skillTarget(canary.find((s) => s.name === 'edit-first')!), await skillTarget(canary.find((s) => s.name === 'legacy')!)], ['edit-target-miss', null]);
 
-    const line = (n: number, injected: string[], modes?: Insight['failureModes']): string => JSON.stringify({ ...base, session: `s${n}`, task: `task ${n}`, skillsInjected: injected, ...(modes ? { failureModes: modes } : {}) });
+    // written after both were seated: a trial reads the records since its skill was seated
+    const now = new Date().toISOString();
+    const line = (n: number, injected: string[], modes?: Insight['failureModes']): string => JSON.stringify({ ...base, time: now, session: `s${n}`, task: `task ${n}`, skillsInjected: injected, ...(modes ? { failureModes: modes } : {}) });
     const rows: string[] = [];
-    for (let i = 0; i < 10; i++) rows.push(line(i, ['edit-first'], i === 0 ? { 'edit-target-miss': 1 } : {}));   // exposed: 1 of 10
-    for (let i = 10; i < 20; i++) rows.push(line(i, ['legacy'], i % 2 === 0 ? { 'edit-target-miss': 1 } : {}));    // control: 5 of 10
+    for (let i = 0; i < 10; i++) rows.push(line(i, ['legacy']));                                        // 10 with the older skill, nothing to say about the mode
+    for (let i = 10; i < 40; i++) rows.push(line(i, ['edit-first'], i === 10 ? { 'edit-target-miss': 1 } : {}));   // exposed: 1 of 30
+    for (let i = 40; i < 70; i++) rows.push(line(i, [], i % 2 === 0 ? { 'edit-target-miss': 1 } : {}));              // control: 15 of 30
     await mkdir(join(home, 'insights'), { recursive: true });
     await writeFile(join(home, 'insights', 'insights.jsonl'), rows.join('\n') + '\n', 'utf8');
 
     const { rows: report, applied } = await impactReport(home);
     const first = report.find((r) => r.skill === 'edit-first')!;
     assert.equal(first.decidedBy, 'failure-mode');
-    assert.deepEqual([first.target?.failureMode, first.target?.exposed, first.target?.control], ['edit-target-miss', { sessions: 10, withMode: 1, rate: 0.1 }, { sessions: 10, withMode: 5, rate: 0.5 }]);
-    assert.equal(first.verdict, 'promote', 'the mode is far less frequent with the skill');
-    assert.deepEqual(applied, ['promoted to active: edit-first']);
+    assert.deepEqual([first.target?.failureMode, first.target?.exposed, first.target?.control], ['edit-target-miss', { sessions: 30, withMode: 1, rate: 1 / 30 }, { sessions: 30, withMode: 15, rate: 0.5 }]);
+    assert.deepEqual([first.verdict, first.trial?.state, first.trial?.look], ['promote', 'promote', 1], 'the mode is far less frequent with the skill: the first look crossed its line');
+    assert.deepEqual(applied, [`promoted to active: edit-first (${first.trial?.reason})`]);
     const old = report.find((r) => r.skill === 'legacy')!;
-    assert.deepEqual([old.decidedBy, old.target, old.verdict], ['final-answer', undefined, 'insufficient-data'], 'no mode named: the rule it was promoted under, which here has nothing to say');
+    assert.deepEqual([old.decidedBy, old.target, old.trial, old.verdict], ['final-answer', undefined, undefined, 'insufficient-data'], 'no mode named: the rule it was promoted under, which here has nothing to say');
     // the sidecar travelled with the skill
     assert.deepEqual((await listCanary(home)).map((s) => s.name), ['legacy']);
     assert.equal(await skillTarget((await listSkills(home)).find((s) => s.name === 'edit-first')!), 'edit-target-miss');
@@ -160,23 +158,25 @@ test('impactReport: the skill that names its mode is promoted on that mode and c
 
 test('impactReport: a skill that names its mode is never judged on whether an answer came', async () => {
   await withHome(async (home) => {
-    await writeDraft(home, 'verify-after-edit', '---\nname: verify-after-edit\ndescription: run a check after the edit\n---\nsteps');
-    await writeSkillTarget(home, 'verify-after-edit', 'unverified-edit');
-    await promoteSkill(home, 'verify-after-edit', { canary: true });
-    const line = (n: number, injected: string[], outcome: string, modes?: Insight['failureModes']): string => JSON.stringify({ ...base, session: `s${n}`, task: `task ${n}`, outcome, skillsInjected: injected, ...(modes ? { failureModes: modes } : {}) });
+    await writeDraft(home, 'read-before-edit', '---\nname: read-before-edit\ndescription: read the file before editing it\n---\nsteps');
+    await writeSkillTarget(home, 'read-before-edit', 'edit-target-miss');
+    await promoteSkill(home, 'read-before-edit', { canary: true });
+    const now = new Date().toISOString();
+    const line = (n: number, injected: string[], outcome: string, modes?: Insight['failureModes']): string => JSON.stringify({ ...base, time: now, session: `s${n}`, task: `task ${n}`, outcome, skillsInjected: injected, ...(modes ? { failureModes: modes } : {}) });
     const rows: string[] = [];
     // every exposed session ended with an answer and every control session did not: the old rule would promote at once.
     // No control record says what its session showed, so on the mode there is nothing to compare
-    for (let i = 0; i < 30; i++) rows.push(line(i, ['verify-after-edit'], 'ok', i < 3 ? { 'unverified-edit': 1 } : {}));
+    for (let i = 0; i < 30; i++) rows.push(line(i, ['read-before-edit'], 'ok', i < 3 ? { 'edit-target-miss': 1 } : {}));
     for (let i = 30; i < 60; i++) rows.push(line(i, [], 'error'));
     await mkdir(join(home, 'insights'), { recursive: true });
     await writeFile(join(home, 'insights', 'insights.jsonl'), rows.join('\n') + '\n', 'utf8');
     const { rows: report, applied } = await impactReport(home);
     const row = report[0]!;
     assert.deepEqual([row.verdict, row.decidedBy, row.target?.exposed, row.target?.control], ['insufficient-data', 'failure-mode', { sessions: 30, withMode: 3, rate: 0.1 }, { sessions: 0, withMode: 0, rate: 0 }]);
+    assert.deepEqual([row.trial?.state, row.trial?.reason], ['wait', 'waits for look 1 of 5: 30 of 30 exposed records with a trajectory, control 0 of 30 ("edit-target-miss" exposed 3/30 (10%), control 0/0 (0%))'], 'the trial waits for its control side');
     assert.deepEqual(applied, [], 'records with a trajectory on one side only decide nothing');
     assert.equal(row.exposed.okRate, 1, 'the control: the old signal would have said promote');
-    assert.deepEqual((await listCanary(home)).map((s) => s.name), ['verify-after-edit']);
+    assert.deepEqual((await listCanary(home)).map((s) => s.name), ['read-before-edit']);
   });
 });
 
@@ -190,8 +190,9 @@ test('one cycle: a proposal that names its failure mode becomes a canary that is
       JSON.stringify({ ...base, session: 's0', task: 'task 0', failureModes: { 'edit-target-miss': 1 } }),
       JSON.stringify({ ...base, session: 's1', task: 'task 1', failureModes: {} }),
     ].join('\n') + '\n', 'utf8');
+    const said: string[] = [];
     const report = await runEvolution({
-      home, provider: { name: 'unused', baseUrl: 'http://x', model: 'm', apiKey: 'k' } as never, log: () => {},
+      home, provider: { name: 'unused', baseUrl: 'http://x', model: 'm', apiKey: 'k' } as never, log: (l: string) => said.push(String(l)),
       presetProposals: [{ name: 'read-before-edit', description: 'd', skill_md: '# read\nbefore editing', failureMode: 'edit-target-miss' }],
       runCase: async () => 'hdc hvigorw ohpm HMH-OK OK1 OK2',
     });
@@ -200,7 +201,9 @@ test('one cycle: a proposal that names its failure mode becomes a canary that is
     assert.ok(canary, 'the skill sits in the canary slot');
     assert.equal(await skillTarget(canary), 'edit-target-miss', 'what it said it means to fix travelled with it');
     const row = (report as { impact?: { rows: Array<Record<string, unknown>> } }).impact?.rows.find((r) => r.skill === 'read-before-edit');
-    assert.deepEqual([row?.decidedBy, row?.verdict, row?.target], ['failure-mode', 'insufficient-data', 'edit-target-miss: exposed 0/0 (0%), control 1/2 (50%)'], 'judged on the mode, and nothing decided yet');
+    // judged on the mode by its trial, which reads the records written since the skill was seated: these two are older
+    assert.deepEqual([row?.decidedBy, row?.verdict, row?.target, row?.trial, row?.look], ['failure-mode', 'insufficient-data', 'edit-target-miss: exposed 0/0 (0%), control 0/0 (0%)', 'wait', 0]);
+    assert.ok(said.includes('  canary trial: read-before-edit - waits for look 1 of 5: 0 of 30 exposed records with a trajectory, control 0 of 30 ("edit-target-miss" exposed 0/0 (0%), control 0/0 (0%))'), said.join('\n'));
   });
 });
 
