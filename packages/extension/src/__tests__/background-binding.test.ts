@@ -10,8 +10,8 @@ import { payloadDir } from '../build.ts';
 // once while it starts (its own boot, onStartup, onInstalled): an answer that
 // was read before a change can arrive after it. On the release run of
 // v0.23.62 (CI run 49042408762, Edge) exactly that happened: the boot had just
-// been granted a token, onStartup's load answered 300 ms later with "no token",
-// and the extension sat unpaired until the next alarm.
+// been granted a token, a second load answered 300 ms later with "no token",
+// and the extension had still not attached 20 s later.
 //
 // These tests run the real script in a fresh context against a bridge and a
 // storage whose every answer is handed out by the test, so the order is chosen,

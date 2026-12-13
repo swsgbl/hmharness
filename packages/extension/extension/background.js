@@ -31,8 +31,8 @@
   // starts (its own boot, onStartup, onInstalled): an answer that was read
   // before a change, or while one was being written, describes the past.
   // Applied, it wiped a token that had just been granted (v0.23.62 release
-  // run, Edge: the boot had paired, onStartup's load answered 300 ms later
-  // with "no token", and the extension sat unpaired until the next alarm).
+  // run, Edge: the boot had paired, a second load answered 300 ms later with
+  // "no token", and the extension had still not attached 20 s later).
   let bindingRev = 0;
   let savesPending = 0;
   let stream = null;          // active AbortController while attached
