@@ -1,0 +1,57 @@
+{
+  "_about": "Labels of stage 2.3 (detector precision on real transcripts). Labelled by an AI coding agent - the one that maintains this repository's self-evolution work - reading masked excerpts drawn by precision-sample.mjs; not by a person, not blind to the detector, one pass. `yes` = a true occurrence of the failure as the mode is described; `no` = the detector fired and it is not that failure; `unsure` = the excerpt does not settle it. A reason code follows `no`.",
+  "_reasons": {
+    "notes-after-check": "the checks ran, then the last thing written was the breakpoint/evidence note or a close-out script: nothing checkable was left unchecked",
+    "check-via-script": "a check did run after the change, through a command whose name the detector does not take for a check (a script under .hm-tmp, curl, a device probe)",
+    "claim-not-assertion": "the answer does not say it verified anything: the claim words sit in a negation ('均未上机验证') or in a to-do line",
+    "path-omitted": "the call named no path at all: the tool opened a file literally called 'undefined'. A malformed call, not a missing file",
+    "observation": "the same call made many times is how the work is done (a screenshot per screen): the results differ each time"
+  },
+  "_sample": { "since": "2026-11-25", "seed": 63, "per": 15, "sessions": 243, "occurrences": 1648 },
+
+  "approval-declined-late#1": "yes", "approval-declined-late#2": "yes", "approval-declined-late#3": "yes",
+  "approval-declined-late#4": "yes", "approval-declined-late#5": "yes", "approval-declined-late#6": "yes",
+  "approval-declined-late#7": "yes", "approval-declined-late#8": "yes", "approval-declined-late#9": "yes",
+  "approval-declined-late#10": "yes", "approval-declined-late#11": "yes", "approval-declined-late#12": "yes",
+  "approval-declined-late#13": "yes", "approval-declined-late#14": "yes", "approval-declined-late#15": "yes",
+
+  "claimed-verified#1": "no:notes-after-check", "claimed-verified#2": "no:check-via-script", "claimed-verified#3": "no:notes-after-check",
+  "claimed-verified#4": "no:notes-after-check", "claimed-verified#5": "no:notes-after-check", "claimed-verified#6": "no:notes-after-check",
+  "claimed-verified#7": "no:notes-after-check", "claimed-verified#8": "no:notes-after-check", "claimed-verified#9": "no:claim-not-assertion",
+  "claimed-verified#10": "no:notes-after-check", "claimed-verified#11": "unsure", "claimed-verified#12": "no:check-via-script",
+  "claimed-verified#13": "no:notes-after-check", "claimed-verified#14": "no:notes-after-check", "claimed-verified#15": "no:notes-after-check",
+
+  "unverified-edit#1": "no:notes-after-check", "unverified-edit#2": "no:notes-after-check", "unverified-edit#3": "no:notes-after-check",
+  "unverified-edit#4": "no:notes-after-check", "unverified-edit#5": "no:notes-after-check", "unverified-edit#6": "no:notes-after-check",
+  "unverified-edit#7": "unsure", "unverified-edit#8": "unsure", "unverified-edit#9": "no:notes-after-check",
+  "unverified-edit#10": "no:notes-after-check", "unverified-edit#11": "no:notes-after-check", "unverified-edit#12": "no:check-via-script",
+  "unverified-edit#13": "no:notes-after-check", "unverified-edit#14": "no:notes-after-check", "unverified-edit#15": "no:notes-after-check",
+
+  "edit-path-missing#1": "no:path-omitted", "edit-path-missing#2": "no:path-omitted", "edit-path-missing#3": "no:path-omitted",
+  "edit-path-missing#4": "no:path-omitted", "edit-path-missing#5": "no:path-omitted", "edit-path-missing#6": "no:path-omitted",
+  "edit-path-missing#7": "no:path-omitted", "edit-path-missing#8": "no:path-omitted", "edit-path-missing#9": "no:path-omitted",
+  "edit-path-missing#10": "no:path-omitted", "edit-path-missing#11": "no:path-omitted", "edit-path-missing#12": "no:path-omitted",
+  "edit-path-missing#13": "no:path-omitted", "edit-path-missing#14": "no:path-omitted", "edit-path-missing#15": "no:path-omitted",
+
+  "edit-target-miss#1": "yes", "edit-target-miss#2": "yes", "edit-target-miss#3": "yes", "edit-target-miss#4": "yes", "edit-target-miss#5": "yes",
+  "edit-target-miss#6": "yes", "edit-target-miss#7": "yes", "edit-target-miss#8": "yes", "edit-target-miss#9": "yes", "edit-target-miss#10": "yes",
+  "edit-target-miss#11": "yes", "edit-target-miss#12": "yes", "edit-target-miss#13": "yes", "edit-target-miss#14": "yes", "edit-target-miss#15": "yes",
+
+  "garbled-output#1": "yes", "garbled-output#2": "yes", "garbled-output#3": "unsure", "garbled-output#4": "yes", "garbled-output#5": "yes",
+  "garbled-output#6": "yes", "garbled-output#7": "yes", "garbled-output#8": "yes", "garbled-output#9": "yes", "garbled-output#10": "yes",
+  "garbled-output#11": "yes", "garbled-output#12": "yes", "garbled-output#13": "yes", "garbled-output#14": "yes", "garbled-output#15": "yes",
+
+  "repeat-loop#1": "yes", "repeat-loop#2": "no:observation", "repeat-loop#3": "unsure",
+
+  "reread-loop#1": "yes",
+
+  "unix-command-misrefused#1": "yes", "unix-command-misrefused#2": "yes", "unix-command-misrefused#3": "yes", "unix-command-misrefused#4": "yes",
+  "unix-command-misrefused#5": "yes", "unix-command-misrefused#6": "yes", "unix-command-misrefused#7": "yes", "unix-command-misrefused#8": "yes",
+  "unix-command-misrefused#9": "yes", "unix-command-misrefused#10": "yes", "unix-command-misrefused#11": "yes", "unix-command-misrefused#12": "yes",
+  "unix-command-misrefused#13": "yes", "unix-command-misrefused#14": "yes", "unix-command-misrefused#15": "yes",
+
+  "unix-command-refused#1": "yes", "unix-command-refused#2": "yes", "unix-command-refused#3": "yes", "unix-command-refused#4": "yes",
+  "unix-command-refused#5": "yes", "unix-command-refused#6": "yes", "unix-command-refused#7": "yes", "unix-command-refused#8": "yes",
+  "unix-command-refused#9": "yes", "unix-command-refused#10": "yes", "unix-command-refused#11": "yes", "unix-command-refused#12": "yes",
+  "unix-command-refused#13": "yes", "unix-command-refused#14": "yes", "unix-command-refused#15": "yes"
+}

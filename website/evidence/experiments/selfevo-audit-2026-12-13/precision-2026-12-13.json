@@ -1,0 +1,929 @@
+{
+ "about": "Labels of stage 2.3 (detector precision on real transcripts). Labelled by an AI coding agent - the one that maintains this repository's self-evolution work - reading masked excerpts drawn by precision-sample.mjs; not by a person, not blind to the detector, one pass. `yes` = a true occurrence of the failure as the mode is described; `no` = the detector fired and it is not that failure; `unsure` = the excerpt does not settle it. A reason code follows `no`.",
+ "reasons": {
+  "notes-after-check": "the checks ran, then the last thing written was the breakpoint/evidence note or a close-out script: nothing checkable was left unchecked",
+  "check-via-script": "a check did run after the change, through a command whose name the detector does not take for a check (a script under .hm-tmp, curl, a device probe)",
+  "claim-not-assertion": "the answer does not say it verified anything: the claim words sit in a negation ('均未上机验证') or in a to-do line",
+  "path-omitted": "the call named no path at all: the tool opened a file literally called 'undefined'. A malformed call, not a missing file",
+  "observation": "the same call made many times is how the work is done (a screenshot per screen): the results differ each time"
+ },
+ "sample": {
+  "since": "2026-11-25",
+  "seed": 63,
+  "per": 15,
+  "sessions": 243,
+  "occurrences": 1648
+ },
+ "censusOfEveryOccurrence": {
+  "edit-target-miss": {
+   "the text was not found": 80,
+   "the text was not unique": 2
+  },
+  "edit-target-miss: was the file read earlier in the session": {
+   "yes": 23,
+   "no": 59
+  },
+  "edit-path-missing": {
+   "the call named no path": 77,
+   "the call named a path that is not there": 2
+  }
+ },
+ "modes": [
+  {
+   "mode": "approval-declined-late",
+   "occurrences": 27,
+   "sampled": 15,
+   "yes": 15,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.7961107336956521,
+    1
+   ]
+  },
+  {
+   "mode": "claimed-verified",
+   "occurrences": 35,
+   "sampled": 15,
+   "yes": 0,
+   "no": 14,
+   "unsure": 1,
+   "noByReason": {
+    "notes-after-check": 11,
+    "check-via-script": 2,
+    "claim-not-assertion": 1
+   },
+   "precision": 0,
+   "interval95": [
+    0,
+    0.2981707755242399
+   ]
+  },
+  {
+   "mode": "edit-path-missing",
+   "occurrences": 79,
+   "sampled": 15,
+   "yes": 0,
+   "no": 15,
+   "unsure": 0,
+   "noByReason": {
+    "path-omitted": 15
+   },
+   "precision": 0,
+   "interval95": [
+    0,
+    0.20388926630434784
+   ]
+  },
+  {
+   "mode": "edit-target-miss",
+   "occurrences": 82,
+   "sampled": 15,
+   "yes": 15,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.7961107336956521,
+    1
+   ]
+  },
+  {
+   "mode": "garbled-output",
+   "occurrences": 907,
+   "sampled": 15,
+   "yes": 14,
+   "no": 0,
+   "unsure": 1,
+   "noByReason": {},
+   "precision": 0.9333333333333333,
+   "interval95": [
+    0.7018292244757601,
+    1
+   ]
+  },
+  {
+   "mode": "repeat-loop",
+   "occurrences": 3,
+   "sampled": 3,
+   "yes": 1,
+   "no": 1,
+   "unsure": 1,
+   "noByReason": {
+    "observation": 1
+   },
+   "precision": 0.3333333333333333,
+   "interval95": [
+    0.0614903152761605,
+    0.9385096847238394
+   ]
+  },
+  {
+   "mode": "reread-loop",
+   "occurrences": 1,
+   "sampled": 1,
+   "yes": 1,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.20654329147389294,
+    1
+   ]
+  },
+  {
+   "mode": "unix-command-misrefused",
+   "occurrences": 113,
+   "sampled": 15,
+   "yes": 15,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.7961107336956521,
+    1
+   ]
+  },
+  {
+   "mode": "unix-command-refused",
+   "occurrences": 294,
+   "sampled": 15,
+   "yes": 15,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.7961107336956521,
+    1
+   ]
+  },
+  {
+   "mode": "unverified-edit",
+   "occurrences": 107,
+   "sampled": 15,
+   "yes": 0,
+   "no": 13,
+   "unsure": 2,
+   "noByReason": {
+    "notes-after-check": 12,
+    "check-via-script": 1
+   },
+   "precision": 0,
+   "interval95": [
+    0,
+    0.3788249920651624
+   ]
+  }
+ ],
+ "labels": [
+  {
+   "id": "approval-declined-late#1",
+   "session": "d71af3d6",
+   "row": 13,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#2",
+   "session": "ba8446d9",
+   "row": 36,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#3",
+   "session": "64c64f14",
+   "row": 4,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#4",
+   "session": "ba8446d9",
+   "row": 61,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#5",
+   "session": "40c1c5f4",
+   "row": 7,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#6",
+   "session": "ae009bef",
+   "row": 5,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#7",
+   "session": "64c64f14",
+   "row": 19,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#8",
+   "session": "7ead4f19",
+   "row": 315,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#9",
+   "session": "ba8446d9",
+   "row": 7,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#10",
+   "session": "d71af3d6",
+   "row": 11,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#11",
+   "session": "ba8446d9",
+   "row": 14,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#12",
+   "session": "40c1c5f4",
+   "row": 27,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#13",
+   "session": "d71af3d6",
+   "row": 5,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#14",
+   "session": "ba8446d9",
+   "row": 4,
+   "label": "yes"
+  },
+  {
+   "id": "approval-declined-late#15",
+   "session": "7ead4f19",
+   "row": 320,
+   "label": "yes"
+  },
+  {
+   "id": "claimed-verified#1",
+   "session": "8e54f9f8",
+   "row": 217,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#2",
+   "session": "356bde44",
+   "row": 433,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "claimed-verified#3",
+   "session": "52ef4a10",
+   "row": 240,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#4",
+   "session": "36b464fb",
+   "row": 325,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#5",
+   "session": "4f57fc38",
+   "row": 225,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#6",
+   "session": "409223ec",
+   "row": 254,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#7",
+   "session": "54acf3a4",
+   "row": 201,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#8",
+   "session": "16b47f31",
+   "row": 549,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#9",
+   "session": "00a63b11",
+   "row": 41,
+   "label": "no:claim-not-assertion"
+  },
+  {
+   "id": "claimed-verified#10",
+   "session": "86a2fe31",
+   "row": 231,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#11",
+   "session": "a3b0fe22",
+   "row": 445,
+   "label": "unsure"
+  },
+  {
+   "id": "claimed-verified#12",
+   "session": "9e6e00d3",
+   "row": 110,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "claimed-verified#13",
+   "session": "2fefb6ff",
+   "row": 381,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#14",
+   "session": "06eb7172",
+   "row": 259,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "claimed-verified#15",
+   "session": "015396f7",
+   "row": 262,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "edit-path-missing#1",
+   "session": "bc7b1567",
+   "row": 81,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#2",
+   "session": "ae616e6a",
+   "row": 677,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#3",
+   "session": "512d3887",
+   "row": 117,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#4",
+   "session": "8ad735c9",
+   "row": 458,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#5",
+   "session": "e3b97b49",
+   "row": 376,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#6",
+   "session": "a2fbe917",
+   "row": 122,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#7",
+   "session": "495d020e",
+   "row": 95,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#8",
+   "session": "aba61644",
+   "row": 148,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#9",
+   "session": "644ccfee",
+   "row": 519,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#10",
+   "session": "505de545",
+   "row": 58,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#11",
+   "session": "f35c15ff",
+   "row": 66,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#12",
+   "session": "b164528f",
+   "row": 88,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#13",
+   "session": "505de545",
+   "row": 57,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#14",
+   "session": "495d020e",
+   "row": 96,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-path-missing#15",
+   "session": "5e7850a8",
+   "row": 152,
+   "label": "no:path-omitted"
+  },
+  {
+   "id": "edit-target-miss#1",
+   "session": "68983cfe",
+   "row": 249,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#2",
+   "session": "f5eb6929",
+   "row": 159,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#3",
+   "session": "368fadac",
+   "row": 275,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#4",
+   "session": "d7146dd9",
+   "row": 107,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#5",
+   "session": "f35c15ff",
+   "row": 79,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#6",
+   "session": "16e6dbda",
+   "row": 95,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#7",
+   "session": "50369116",
+   "row": 141,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#8",
+   "session": "0de18d8d",
+   "row": 263,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#9",
+   "session": "c3a9256b",
+   "row": 186,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#10",
+   "session": "1594eeef",
+   "row": 194,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#11",
+   "session": "4cb8097c",
+   "row": 33,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#12",
+   "session": "4d824691",
+   "row": 243,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#13",
+   "session": "cb60bcf7",
+   "row": 127,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#14",
+   "session": "d7146dd9",
+   "row": 115,
+   "label": "yes"
+  },
+  {
+   "id": "edit-target-miss#15",
+   "session": "110f5717",
+   "row": 227,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#1",
+   "session": "db07c954",
+   "row": 96,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#2",
+   "session": "db07c954",
+   "row": 209,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#3",
+   "session": "5d287339",
+   "row": 335,
+   "label": "unsure"
+  },
+  {
+   "id": "garbled-output#4",
+   "session": "08afe679",
+   "row": 374,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#5",
+   "session": "a3b0fe22",
+   "row": 351,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#6",
+   "session": "368fadac",
+   "row": 180,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#7",
+   "session": "3f633995",
+   "row": 352,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#8",
+   "session": "a3b0fe22",
+   "row": 165,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#9",
+   "session": "3d93499d",
+   "row": 7,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#10",
+   "session": "00ae1064",
+   "row": 257,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#11",
+   "session": "f35c15ff",
+   "row": 12,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#12",
+   "session": "8f1c21dc",
+   "row": 109,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#13",
+   "session": "c309fe0c",
+   "row": 258,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#14",
+   "session": "722fb677",
+   "row": 59,
+   "label": "yes"
+  },
+  {
+   "id": "garbled-output#15",
+   "session": "ce749543",
+   "row": 108,
+   "label": "yes"
+  },
+  {
+   "id": "repeat-loop#1",
+   "session": "90e07f31",
+   "row": 515,
+   "label": "yes"
+  },
+  {
+   "id": "repeat-loop#2",
+   "session": "5d287339",
+   "row": 780,
+   "label": "no:observation"
+  },
+  {
+   "id": "repeat-loop#3",
+   "session": "f488de6d",
+   "row": 578,
+   "label": "unsure"
+  },
+  {
+   "id": "reread-loop#1",
+   "session": "356bde44",
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#1",
+   "session": "e3b97b49",
+   "row": 217,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#2",
+   "session": "c309fe0c",
+   "row": 165,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#3",
+   "session": "16b47f31",
+   "row": 342,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#4",
+   "session": "d383d039",
+   "row": 242,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#5",
+   "session": "361f4c19",
+   "row": 214,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#6",
+   "session": "3ade7d51",
+   "row": 106,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#7",
+   "session": "757c93ef",
+   "row": 38,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#8",
+   "session": "f5eb6929",
+   "row": 39,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#9",
+   "session": "27d03bbc",
+   "row": 219,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#10",
+   "session": "963bbb30",
+   "row": 61,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#11",
+   "session": "f409b8ae",
+   "row": 256,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#12",
+   "session": "16b47f31",
+   "row": 330,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#13",
+   "session": "015396f7",
+   "row": 206,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#14",
+   "session": "8f1c21dc",
+   "row": 54,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-misrefused#15",
+   "session": "f488de6d",
+   "row": 34,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#1",
+   "session": "f409b8ae",
+   "row": 10,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#2",
+   "session": "e2affc9e",
+   "row": 335,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#3",
+   "session": "9b8ab8ea",
+   "row": 16,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#4",
+   "session": "dc04a404",
+   "row": 24,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#5",
+   "session": "40f841c9",
+   "row": 4,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#6",
+   "session": "644ccfee",
+   "row": 496,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#7",
+   "session": "5d0f2ca4",
+   "row": 106,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#8",
+   "session": "94383b55",
+   "row": 25,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#9",
+   "session": "ba6144f6",
+   "row": 6,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#10",
+   "session": "1e0b54f8",
+   "row": 4,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#11",
+   "session": "32a6faa5",
+   "row": 93,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#12",
+   "session": "ae616e6a",
+   "row": 509,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#13",
+   "session": "ff74b576",
+   "row": 642,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#14",
+   "session": "16b47f31",
+   "row": 4,
+   "label": "yes"
+  },
+  {
+   "id": "unix-command-refused#15",
+   "session": "f84e5814",
+   "row": 6,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#1",
+   "session": "3051ceb9",
+   "row": 116,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#2",
+   "session": "5e7850a8",
+   "row": 253,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#3",
+   "session": "9dace76d",
+   "row": 775,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#4",
+   "session": "f7b69c07",
+   "row": 245,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#5",
+   "session": "f9f70ea5",
+   "row": 506,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#6",
+   "session": "368fadac",
+   "row": 452,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#7",
+   "session": "34eef15c",
+   "row": 434,
+   "label": "unsure"
+  },
+  {
+   "id": "unverified-edit#8",
+   "session": "bc7b1567",
+   "row": 322,
+   "label": "unsure"
+  },
+  {
+   "id": "unverified-edit#9",
+   "session": "54acf3a4",
+   "row": 201,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#10",
+   "session": "e2affc9e",
+   "row": 439,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#11",
+   "session": "2fefb6ff",
+   "row": 381,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#12",
+   "session": "90e07f31",
+   "row": 515,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#13",
+   "session": "df1f5f73",
+   "row": 363,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#14",
+   "session": "8ad735c9",
+   "row": 604,
+   "label": "no:notes-after-check"
+  },
+  {
+   "id": "unverified-edit#15",
+   "session": "b2dcce46",
+   "row": 468,
+   "label": "no:notes-after-check"
+  }
+ ]
+}
