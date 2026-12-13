@@ -445,7 +445,7 @@ test('session audit: shapes quote what was run only with every credential, addre
     try { account = String(userInfo().username ?? '').trim(); } catch { account = ''; }
     if (account.length >= 3 && !/\s/.test(account)) assert.equal(mask(`home of ${account} and ${account.toUpperCase()}`), 'home of <user> and <user>', 'the account name goes, in any case');
     assert.equal(mask(`a.b.c@example.net x`), '<email> x');
-    assert.equal(mask('192.168.1.20'), '192.168.1.20', 'the masker itself leaves an address: normalise has already replaced numbers in every shape');
+    assert.equal(mask('203.0.113.20'), '203.0.113.20', 'the masker itself leaves an address (this one is reserved for documentation, RFC 5737): normalise has already replaced numbers in every shape');
     const masked = formatSessionAudit(report, 'zh');
     assert.ok(!masked.includes(configured) && !masked.includes(sk) && masked.includes('报错的样子'));
   } finally {
