@@ -81,7 +81,8 @@ test('trajectorySignals: every mode by the sessions it touched, the newest examp
 
 test('every failure mode is either the framework\'s own to repair or the agent\'s own doing, and the split is the one the plan names', () => {
   for (const m of FAILURE_MODES) assert.equal(typeof isFrameworkOwned(m.id), 'boolean');
-  assert.deepEqual(FAILURE_MODES.map((m) => m.id).filter(isFrameworkOwned), ['unix-command-refused', 'unix-command-misrefused', 'garbled-output', 'approval-timeout', 'approval-declined-late']);
+  // an edit call that named no file joined them on 2026-12-13: the kernel now refuses it before anything happens
+  assert.deepEqual(FAILURE_MODES.map((m) => m.id).filter(isFrameworkOwned), ['unix-command-refused', 'unix-command-misrefused', 'garbled-output', 'approval-timeout', 'approval-declined-late', 'edit-call-no-path']);
   assert.ok(!isFrameworkOwned('edit-target-miss') && !isFrameworkOwned('claimed-verified'));
 });
 

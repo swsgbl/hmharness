@@ -22,7 +22,7 @@ import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsTo
 import { appendMemory, readNotes } from './memory.ts';
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
-import { isFrameworkOwned, trajectorySignals, type FailureModeId } from './session-audit.ts';
+import { FRAMEWORK_OWNED_MODES, isFrameworkOwned, trajectorySignals, type FailureModeId } from './session-audit.ts';
 
 export interface SkillProposal {
   name: string;
@@ -623,7 +623,8 @@ async function proposeSkills(
     'Rules: name is kebab-case; description is one line; skill_md is at most 60 lines with concrete steps and example commands; do NOT propose skills about security config, approval policy, or anything outside the topics; if nothing is genuinely reusable, return an empty array.',
     'COST GATE (learned from repeated rejections): every candidate runs against an output-cost cap - a skill whose text makes the agent MORE verbose on exact-output cases (it restates, adds preambles, or explains around the answer) is auto-rejected even when correctness improves. Write TERSE imperative steps (target under 25 lines): checklists and example commands only; never instruct the agent to add explanations, context, or restatements; the skill itself must teach doing LESS talking, not more.',
     'signals.trajectory lists what the trajectories of the recent sessions showed: each failure mode with the sessions it touched and example tasks. It is the signal to read - "outcome" only says whether an answer came. A proposal that addresses one of those failure modes says which: "failureMode": "<its id>". When signals.trajectory.withTrajectory is 0, no record carries it yet: propose without a failureMode.',
-    'Never propose a skill for a failure the framework causes itself and repairs in code - unix-command-refused, unix-command-misrefused, garbled-output, approval-timeout, approval-declined-late. Such a proposal is dropped before anything is spent on it.',
+    // the list is read from the one the refusal goes by, so it cannot fall behind it
+    `Never propose a skill for a failure the framework causes itself and repairs in code - ${FRAMEWORK_OWNED_MODES.join(', ')}. Such a proposal is dropped before anything is spent on it.`,
     'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<id, or leave it out>"}] - no prose, no code fences.',
   ].join('\n');
   // GEPA ancestor context: vary around a past rejection (its reason is the
