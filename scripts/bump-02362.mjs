@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 const V = '0.23.62';
 const PREV = '0.23.61';
 const DATE = '2026-12-13';
-const CI = { tests: 1354, pass: 1353, fail: 0, skipped: 1, run: '49041656545' };
+const CI = { tests: 1360, pass: 1359, fail: 0, skipped: 1, run: '49047823555' };
 if (!(CI.tests > 0 && CI.tests === CI.pass + CI.skipped && CI.fail === 0 && /^\d+$/.test(CI.run))) {
   throw new Error('fill the CI tests/pass/skipped figures and the ci run id first');
 }
@@ -30,8 +30,9 @@ const ENTRY = [
   '**否决落到槽位上**:候选晋级后被放进金丝雀槽位,留出集没过时的回滚却只去 `skills/active/` 找,被否决的那一版留在金丝雀里(真实日志里发生过 1 次)。现在晋级一律撤回:这一版离开槽位、留作被否决的快照,有旧版本就把旧版本恢复到它原来的槽位(金丝雀回到金丝雀,不会变成全量生效)。',
   '',
   '**环境适配器里带引号的命令**:Windows 上 `runShell` 把命令再转义了一层,引号全成了字面量——`node -e "console.log(1)"` 求值的是字符串本身,什么都不输出。鸿蒙适配器的 hdc 命令和终端环境都受影响。',
+  '**浏览器扩展的配对不再被过期的存储回答打断**:后台脚本启动时会向存储读不止一次配对信息。一次在修改之前发出、之后才返回的读取,带回来的是“没有令牌”,被当成现状采用,刚拿到的令牌就在内存里被清掉,扩展要等到下一次定时重试才连上(这一版发版检查时在 Edge 上撞到 1 次)。现在只有读取发出之后内存里没有变化、也没有写入在途的回答才被采用;写入完成之后不再留下误导的“挂起”标记。',
   '',
-  `**测试**:CI 实测 ${CI.tests}(${CI.pass} 通过 / ${CI.skipped} 跳过;另有脚本测试不计入)。这一版净增 67 条测试,128 个突变全部被为它们写的测试抓到。`,
+  `**测试**:CI 实测 ${CI.tests}(${CI.pass} 通过 / ${CI.skipped} 跳过;另有脚本测试不计入)。这一版净增 73 条测试,136 个突变全部被为它们写的测试抓到。`,
 ].join('\n');
 const edits = [
   ['CHANGELOG.md', [[`## [${PREV}] - 2026-12-05`, `${ENTRY}\n\n## [${PREV}] - 2026-12-05`]]],
@@ -102,7 +103,7 @@ for (const inst of ['scripts/install-kaihongos.cjs', 'packages/cli/board/install
 const rnPath = 'packages/cli/release-notes.json';
 const rn = JSON.parse(readFileSync(rnPath, 'utf8'));
 if (rn.notes.some((n) => n.v === V)) throw new Error('release-notes.json already carries ' + V);
-rn.notes.unshift({ v: V, date: DATE, note: '修复: 中文 Windows 上命令输出不再乱码(按控制台代码页读); 在 cmd 里写 cat / head / tail / wc / grep / ls / which 会翻译成等价命令照做, 引号里的 Unix 词不再误拒; 审批无人应答时如实说超时, 同一任务后续只等 30 秒; 自进化门禁两臂抽样对等、基线不可用就停、留出集否决后撤回晋级; 环境适配器带引号的命令不再被弄坏' });
+rn.notes.unshift({ v: V, date: DATE, note: '修复: 中文 Windows 上命令输出不再乱码(按控制台代码页读); 在 cmd 里写 cat / head / tail / wc / grep / ls / which 会翻译成等价命令照做, 引号里的 Unix 词不再误拒; 审批无人应答时如实说超时, 同一任务后续只等 30 秒; 自进化门禁两臂抽样对等、基线不可用就停、留出集否决后撤回晋级; 环境适配器带引号的命令不再被弄坏; 浏览器扩展的配对不再被过期的存储回答打断' });
 done.push([rnPath, JSON.stringify(rn, null, 2) + '\n']);
 // ---- all checks passed: write ----
 for (const [f, t] of done) writeFileSync(f, t, 'utf8');
