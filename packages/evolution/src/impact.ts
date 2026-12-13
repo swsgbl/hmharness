@@ -69,7 +69,8 @@ export interface ParetoEntry {
   name: string;
   parentInsights: string[];
   rejectedReason?: string;
-  scores: { train: number; holdout?: number };
+  /** absent scores mean the candidate was never benched: deferred before its bench */
+  scores: { train?: number; holdout?: number };
   metaModel: string;
   at: string;
   /** skill_md snapshot for merge-crossing and ancestor re-proposal */

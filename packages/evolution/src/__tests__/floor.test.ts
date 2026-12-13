@@ -17,6 +17,8 @@ async function seed(home: string, config?: object): Promise<void> {
 
 const neverProvider = { name: 'unused', baseUrl: 'http://x', model: 'm', apiKey: 'k' } as never;
 const noopLog = () => {};
+/** A skill is benched only for a failure mode a skill may be judged by (2026-12-14): the presets name the one that may. */
+const MODE = 'edit-target-miss';
 
 test('promotion quality floor: non-regression vs a weak baseline is not good enough (day-16 audit)', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hmh-floor-'));
@@ -30,7 +32,7 @@ test('promotion quality floor: non-regression vs a weak baseline is not good eno
       home,
       provider: neverProvider,
       runCase: async (c: BenchCase) => (c.name === 't1' || c.name === 't2' ? `OK${c.name.slice(1)}` : 'nope'),
-      presetProposals: [{ name: 'half-good', description: 'd', skill_md: '# half\nreferences not rules' }],
+      presetProposals: [{ name: 'half-good', description: 'd', skill_md: '# half\nreferences not rules', failureMode: MODE }],
       log: noopLog,
     });
     const outcomes = (report as { outcomes: ProposalOutcome[] }).outcomes;
@@ -58,7 +60,7 @@ test('promotion quality floor: above-floor candidate promotes; config override r
         if (c.name === 'toolchain-ohpm-status') return 'OK';
         return c.name === 'toolchain-report' ? 'nope' : `OK${c.name.slice(1)}`;
       },
-      presetProposals: [{ name: 'cfg-floor', description: 'd', skill_md: '# ok\nreferences not rules' }],
+      presetProposals: [{ name: 'cfg-floor', description: 'd', skill_md: '# ok\nreferences not rules', failureMode: MODE }],
       log: noopLog,
     });
     const outcomes = (report as { outcomes: ProposalOutcome[] }).outcomes;

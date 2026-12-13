@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { chat, loadConfig, readConfigObjectSafe, type ProviderConfig } from '@hmharness/kernel';
 import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
 import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
-import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
+import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, slotHolder, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
 import { appendMemory, readNotes } from './memory.ts';
 import { benchRepeats, caseSummary, describePaired, pairedVerdict, type PairedVerdict } from './paired.ts';
 import { readInsights } from './insights.ts';
@@ -37,7 +37,11 @@ export interface SkillProposal {
 
 export interface ProposalOutcome {
   name: string;
-  action: 'promoted' | 'rejected' | 'error';
+  /** `held`: names no failure mode a skill may be judged by, so it was not
+   *  benched. `deferred`: the canary slot for its failure mode was taken, so
+   *  it was not promoted (after the bench) nor benched (before it). Neither
+   *  is a judgement of the skill. */
+  action: 'promoted' | 'rejected' | 'error' | 'held' | 'deferred';
   reason: string;
   /** `cases` is every case of the arm with how many of its runs passed */
   baseline?: { passRate: number; cases: string };
@@ -306,8 +310,7 @@ export async function runEvolution(opts: {
   // loop: ONE random ancestor from the rejected-candidate pool (Pareto
   // front) feeds the prompt so evolution varies around the archive, not
   // around the single best; a complementary reject gets merged in (cross).
-  // AWM adds workflow-level induction from repeated task archetypes - a
-  // higher abstraction than per-mistake reflection (paper-verified).
+  // AWM (workflow induction) is not run - see below.
   const pool = await readParetoEntries(home, 60);
   const { ancestor, mergeWith } = sampleAncestor(pool);
   let proposals: SkillProposal[] = [];
@@ -317,18 +320,14 @@ export async function runEvolution(opts: {
     proposals = opts.presetProposals;
   } else {
     proposals = await proposeSkills(provider, signals, say, ancestor ?? undefined, mergeWith ?? undefined);
-    // AWM is ADDITIVE, not fallback-only (design intent: "higher abstraction
-    // than per-mistake reflection"). With batch-produced task archetypes
-    // repeating 100+ times/day, the workflow path must get its turn even
-    // when the meta-model also proposes - the -workflow naming + gate still
-    // decides promotion. Guard: only append when clusters are real (>=5).
-    try {
-      const { workflowProposals } = await import('./workflows.ts');
-      const wf = await workflowProposals(provider, home, say);
-      proposals = [...proposals, ...wf];
-    } catch (err) {
-      say(`  awm skipped: ${String(err).slice(0, 80)}`);
-    }
+    // AWM - workflow skills induced from repeated task archetypes, a higher
+    // abstraction than per-mistake reflection, additive to the meta-model's
+    // proposals - names no failure mode. Since 2026-12-14 a proposal that
+    // names none is held before any bench budget is spent, so nothing AWM
+    // proposed could be benched. Until an induced workflow carries the
+    // failure mode its archetype's trajectories show (stage 3.4 of the plan),
+    // the meta-call that cannot lead to a bench is not made.
+    say('  awm skipped: a workflow proposal names no failure mode, so none could be benched');
   }
   report.proposals = proposals;
 
@@ -369,10 +368,41 @@ export async function runEvolution(opts: {
         say(`  rejected by poisoning screen (${poison.slice(0, 60)})`);
         continue;
       }
+      // A skill is benched for a reason it can be judged by: the failure
+      // mode it names, and one a skill may be judged by today (stage 3.1). A
+      // proposal that names none is held before any bench budget is spent: a
+      // canary that cannot be measured never leaves its slot. Until
+      // 2026-12-14 such a proposal was benched, promoted, and judged by
+      // whether an answer came at all.
+      if (!p.failureMode || undecidableBecause(p.failureMode)) {
+        report.outcomes.push({
+          name: p.name,
+          action: 'held',
+          reason: p.failureMode
+            ? `held, not benched: it is for "${p.failureMode}" - ${decidableNote(p.failureMode, 'en')}`
+            : 'held, not benched: it names no failure mode a skill may be judged by - a canary that cannot be measured never leaves its slot',
+        });
+        say(`  held, not benched (${p.failureMode ? `"${p.failureMode}": no skill may be judged by it` : 'names no failure mode'})`);
+        continue;
+      }
+      // One canary a failure mode (skills.ts, slotHolder). A skill already in
+      // the slot for this mode means this candidate is deferred before its
+      // bench; it is remembered, so a later cycle can propose it again.
+      const heldBy = await slotHolder(home, p.failureMode, p.name);
+      if (heldBy) {
+        await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `deferred before the bench: the canary slot for ${p.failureMode} is held by ${heldBy}`, scores: {}, metaModel: provider.model, at: new Date().toISOString() });
+        report.outcomes.push({
+          name: p.name,
+          action: 'deferred',
+          reason: `deferred, not benched: the canary slot for ${p.failureMode} is held by "${heldBy}" - one canary a failure mode, until the impact loop moves it`,
+        });
+        say(`  deferred, not benched (the canary slot for ${p.failureMode} is held by ${heldBy})`);
+        continue;
+      }
       await writeDraft(home, p.name, p.skill_md);
       // what the proposal said it means to fix travels with the skill: the
       // impact loop measures it on that failure mode
-      if (p.failureMode) await writeSkillTarget(home, p.name, p.failureMode);
+      await writeSkillTarget(home, p.name, p.failureMode);
       const draftBlock = `## Draft skill under evaluation: ${p.name}\n\n${p.skill_md.slice(0, 4000)}`;
       const candidateInjection = `${skillsToPrompt(active)}\n${draftBlock}`;
       const candidateArm = await runArm(runCase, train, candidateInjection, trainRepeats);
@@ -450,6 +480,27 @@ export async function runEvolution(opts: {
           lineage: { parentInsights: insightIds, scores: { train: candRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
         });
         say(`  rejected (cost regression on ${costRegressions.join(', ')})`);
+        continue;
+      }
+      // The slot again: it was free when this candidate's bench began, and
+      // another process - a second cycle, a hand promotion - may have taken
+      // it meanwhile. The bench is kept - its scores travel with the
+      // candidate into the archive - but the holdout is not run for a skill
+      // that cannot be promoted now.
+      const takenBy = await slotHolder(home, p.failureMode, p.name);
+      if (takenBy) {
+        await deleteDraft(home, p.name);
+        await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `deferred after the bench: the canary slot for ${p.failureMode} is held by ${takenBy}`, scores: { train: candRate }, metaModel: provider.model, at: new Date().toISOString() });
+        report.outcomes.push({
+          name: p.name,
+          action: 'deferred',
+          reason: `passed the bench, but the canary slot for ${p.failureMode} is held by "${takenBy}" - deferred, not promoted`,
+          baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+          candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+          paired,
+          lineage: { parentInsights: insightIds, scores: { train: candRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
+        });
+        say(`  deferred, not promoted (the canary slot for ${p.failureMode} is held by ${takenBy})`);
         continue;
       }
       // P0 canary promotion: passing the train+holdout gates earns a
@@ -657,7 +708,7 @@ async function proposeSkills(
   provider: ProviderConfig,
   signals: Record<string, unknown>,
   say: (l: string) => void,
-  ancestor?: { name: string; rejectedReason?: string; skillMd?: string; scores: { train: number; holdout?: number } },
+  ancestor?: { name: string; rejectedReason?: string; skillMd?: string; scores: { train?: number; holdout?: number } },
   mergeWith?: { name: string; rejectedReason?: string; skillMd?: string } | null,
 ): Promise<SkillProposal[]> {
   const system = [
@@ -669,19 +720,26 @@ async function proposeSkills(
     'signals.trajectory lists what the trajectories of the recent sessions showed: each failure mode with the sessions it touched and example tasks. It is the signal to read - "outcome" only says whether an answer came. A proposal that addresses one of those failure modes says which: "failureMode": "<its id>".',
     // the list is read from the table the refusal goes by, so it cannot fall behind it
     DECIDABLE_MODES.length
-      ? `Name a failure mode only from this list: ${DECIDABLE_MODES.join(', ')}. Those are the ones a skill may be judged by - the detector of each was measured on real sessions. A proposal naming any other id is dropped before anything is spent on it.`
-      : 'No failure mode may be named today: propose without a failureMode.',
-    'When signals.trajectory.withTrajectory is 0, no record carries it yet: propose without a failureMode.',
+      ? `Name a failure mode only from this list: ${DECIDABLE_MODES.join(', ')}. Those are the ones a skill may be judged by - the detector of each was measured on real sessions. A proposal naming any other id is dropped before anything is spent on it, and one that names none is held, not benched.`
+      : 'No failure mode may be named today, so no proposal could be benched: respond with an empty array ([]).',
+    'When signals.trajectory.withTrajectory is 0, no record carries it yet and there is nothing a proposal could be judged by: respond with an empty array ([]).',
     // the list is read from the one the refusal goes by, so it cannot fall behind it
     `Never propose a skill for a failure the framework causes itself and repairs in code - ${FRAMEWORK_OWNED_MODES.join(', ')}. Such a proposal is dropped before anything is spent on it.`,
-    'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<id, or leave it out>"}] - no prose, no code fences.',
+    'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<one of the ids above>"}] - no prose, no code fences. A proposal without a failureMode is held, not benched.',
   ].join('\n');
   // GEPA ancestor context: vary around a past rejection (its reason is the
   // lesson), optionally crossing with a complementary one - steady-state
   // genetic sampling instead of always restarting from scratch.
   let lineage = '';
   if (ancestor) {
-    lineage = `\nPast rejected candidate (sampled from the archive - learn from why it failed, propose a VARIATION that fixes it):\nname: ${ancestor.name}\nrejected because: ${ancestor.rejectedReason ?? 'unknown'}\n${ancestor.skillMd ? `its content (first 1500 chars):\n${ancestor.skillMd.slice(0, 1500)}\n` : ''}`;
+    const why = ancestor.rejectedReason ?? 'unknown';
+    const content = ancestor.skillMd ? `its content (first 1500 chars):\n${ancestor.skillMd.slice(0, 1500)}\n` : '';
+    // a deferred candidate was never shown wrong: its slot was taken. To ask
+    // for a "variation that fixes it" would send the model to mend what was
+    // never judged.
+    lineage = /^deferred/.test(why)
+      ? `\nPast candidate not judged (sampled from the archive - the canary slot for its failure mode was taken; nothing in it was shown wrong, so it may be proposed again as it is):\nname: ${ancestor.name}\nnot judged because: ${why}\n${content}`
+      : `\nPast rejected candidate (sampled from the archive - learn from why it failed, propose a VARIATION that fixes it):\nname: ${ancestor.name}\nrejected because: ${why}\n${content}`;
     if (mergeWith) {
       lineage += `\nA second rejected candidate with a DIFFERENT failure mode - consider merging their complementary angles:\nname: ${mergeWith.name}\nrejected because: ${mergeWith.rejectedReason ?? 'unknown'}\n${mergeWith.skillMd ? `content (first 1000 chars):\n${mergeWith.skillMd.slice(0, 1000)}\n` : ''}`;
     }

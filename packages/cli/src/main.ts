@@ -769,7 +769,8 @@ flags:
         log: (l) => stdout.write(DIM(`  ${l}\n`)),
       });
       for (const o of report.outcomes) {
-        const tag = o.action === 'promoted' ? GREEN(t.promoted) : o.action === 'rejected' ? YELLOW(t.rejected) : YELLOW(t.errorLabel);
+        // held and deferred are not verdicts on the skill, so they are not printed as rejections
+        const tag = o.action === 'promoted' ? GREEN(t.promoted) : o.action === 'rejected' ? YELLOW(t.rejected) : o.action === 'held' ? DIM(t.held) : o.action === 'deferred' ? DIM(t.deferred) : YELLOW(t.errorLabel);
         stdout.write(`${tag} ${o.name} — ${o.reason}\n`);
       }
       if (report.memoryDistilled) stdout.write(DIM(`memory distilled: ${report.memoryDistilled}\n`));
