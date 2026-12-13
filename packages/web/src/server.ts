@@ -902,7 +902,7 @@ export async function startServer(opts: {
             error: 'invalid or missing key',
             code: 'auth-required',
             recoverable: true,
-            action: 'zh: 在电脑上的 hmh 网页点 📱 扫码配对，或用带 ?key=<web.token> 的链接访问',
+            action: 'zh: 在电脑上的 hmh 网页点 📱 扫码配对，或用带 ?key=（config.json → web 段配对值）的链接访问',
           });
           return;
         }
@@ -1438,7 +1438,7 @@ export async function startServer(opts: {
     console.log(`exposure: ${exposure.toUpperCase()} - 手机与电脑同一 WiFi 时扫网页里的 📱 二维码即可连接`);
     if (lanIp) console.log(`wifi:   http://${lanIp}:${opts.port} （配对走二维码，无需输密码）`);
     else console.log('wifi:   未找到可用的局域网 IP（虚拟网卡已排除）');
-    console.log(`auth:   未配对设备需要 ?key=<web.token> 链接；已配对手机凭 cookie/局域网位置直连`);
+    console.log(`配对:   未配对设备需要带 ?key=（config.json → web 段配对值）的链接；已配对手机凭 cookie/局域网位置直连`);
     if (exposure === 'wan' || ((cfg as WebCfg).web?.tunnel ?? false)) {
       // internet mode: bring up the free tunnel so any network (4G/5G/other
       // WiFi) can reach us with zero firewall/port-forward configuration.

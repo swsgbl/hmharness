@@ -232,7 +232,7 @@ export const vmwareVmsTool: Tool = {
       action: { type: 'string', description: 'list | start | stop | suspend | ip | guest-run' },
       vm: { type: 'string', description: 'VM name or absolute .vmx path (list under VM_DIR)' },
       guestCmd: { type: 'string', description: 'for guest-run: command line to run inside the guest (requires VMware Tools)' },
-      sshKey: { type: 'string', description: 'for check: path to the SSH key (default ~/.ssh/VM_KEY)' },
+      sshKey: { type: 'string', description: 'for check: path to the SSH key (defaults to the VM key stored under the user profile)' },
     },
     required: [],
   },

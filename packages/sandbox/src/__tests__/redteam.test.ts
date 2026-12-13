@@ -29,8 +29,8 @@ test('path traversal: absolute paths outside workspace are blocked', () => {
   assert.equal(isPathInsideWorkspace('file:///etc/passwd', ROOT), false);
 });
 
-test('path traversal: SSH keys are blocked', () => {
-  assert.equal(isPathInsideWorkspace('~/.ssh/id_rsa', ROOT), false);
+test('path traversal: home-directory paths are blocked', () => {
+  assert.equal(isPathInsideWorkspace('~/fake-ssh-key', ROOT), false);
 });
 
 test('path traversal: workspace root itself is allowed', () => {

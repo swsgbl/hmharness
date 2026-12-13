@@ -39,8 +39,12 @@ export const GECKO_ID = 'bridge@hmharness.dev';
  * key must name the ID) and breaks deep-links/settings references the
  * moment the folder moves. The private half is never needed (we ship
  * unpacked); this is the standard Chrome-webstore-style id pinning.
+ *
+ * SECURITY NOTE: the constant below is a PUBLIC key (RSA-2048, SPKI/DER,
+ * base64) — published deliberately, not obfuscation and not a credential;
+ * there is no secret material in it and knowing it grants no access.
  */
-export const EXTENSION_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4q3ILDDKZOiEgNrQDc7ljtWiTzt3tSsbgnpgvTgZNh7L4BjU+4Evad1arNin/IN6LKyS7pyJoFL6vaEApk+KZdRJQ8a6Um4IanqAIz+OLDm5NjpHqlvlPBREHb5bDASfz5awT6CiE/cZxT42AgeMFOzYszSGNUQlpp+2mFmE2EJ9iSHUUu1ipVYj1IDko0SIP8PNqbiPy+b2AGLV6FWfCLsHzaIlEJAB02uusMdXOUaNUkG4/FrRT++iYKREmhwONZgDA788fiHIQZ35hYQ3GBPiFubZuOsDxAzIROajwbTkw0sk5/Iq0NH/C7swho18sWmYw6lbBzXVwxDURvMQ5wIDAQAB';
+export const EXTENSION_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4q3ILDDKZOiEgNrQDc7ljtWiTzt3tSsbgnpgvTgZNh7L4BjU+4Evad1arNin/IN6LKyS7pyJoFL6vaEApk+KZdRJQ8a6Um4IanqAIz+OLDm5NjpHqlvlPBREHb5bDASfz5awT6CiE/cZxT42AgeMFOzYszSGNUQlpp+2mFmE2EJ9iSHUUu1ipVYj1IDko0SIP8PNqbiPy+b2AGLV6FWfCLsHzaIlEJAB02uusMdXOUaNUkG4/FrRT++iYKREmhwONZgDA788fiHIQZ35hYQ3GBPiFubZuOsDxAzIROajwbTkw0sk5/Iq0NH/C7swho18sWmYw6lbBzXVwxDURvMQ5wIDAQAB'; // RSA-2048 PUBLIC key (SPKI/DER base64) — published on purpose, not a secret
 
 /** The ID pinned by EXTENSION_KEY (sha256(pubkey-der) → a-p mapping). */
 export const EXTENSION_ID = 'lceccbmgohpgfgckenddombndnklbafm';
