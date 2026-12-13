@@ -135,6 +135,7 @@ export const BODY = `<body>
         <h3 class="sec" id="set-model-title">模型 / Providers</h3>
         <div id="prov-list"></div>
         <button id="prov-add" class="ghost sm">＋ 新增 provider</button>
+        <span id="prov-msg" role="status"></span>
         <h3 class="sec" id="set-presets-title">内置预设（一键添加）</h3>
         <div id="prov-presets" class="presetgrid"></div>
       </div>

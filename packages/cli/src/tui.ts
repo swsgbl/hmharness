@@ -464,7 +464,9 @@ export class TuiRuntime {
     | { mode: 'list'; sel: number; rows: ConfigProviderRow[]; note: string; busy: boolean }
     | { mode: 'form'; orig: string; fields: { name: string; baseUrl: string; model: string; key: string }; fi: number; note: string; busy: boolean }
     | null = null;
-  private saveProviderCb: ((name: string, patch: { baseUrl: string; model: string; apiKey?: string }) => Promise<{ ok: boolean; rows: ConfigProviderRow[]; error?: string }>) | null = null;
+  /** `routed` is set when the save made this provider the chat route (the
+   *  first one that can serve) - the list says so, since nothing else would. */
+  private saveProviderCb: ((name: string, patch: { baseUrl: string; model: string; apiKey?: string }) => Promise<{ ok: boolean; rows: ConfigProviderRow[]; error?: string; routed?: boolean }>) | null = null;
 
   /** Driver wires the real save (kernel saveProvider) + list refresh here. */
   onSaveProvider(fn: NonNullable<TuiRuntime['saveProviderCb']>): void {
@@ -682,7 +684,7 @@ export class TuiRuntime {
       : { ok: false, rows: [], error: 'save not wired' };
     const listRows = res.rows.length ? res.rows : this.configListRows;
     if (res.ok) {
-      this.configModal = { mode: 'list', sel: Math.max(0, listRows.findIndex((r) => r.name === m.fields.name.trim())), rows: listRows, note: this.t.cfgSavedOk + ' · ' + m.fields.name.trim(), busy: false };
+      this.configModal = { mode: 'list', sel: Math.max(0, listRows.findIndex((r) => r.name === m.fields.name.trim())), rows: listRows, note: this.t.cfgSavedOk + ' · ' + m.fields.name.trim() + (res.routed ? ' · ' + this.t.cfgSavedIsCurrent : ''), busy: false };
     } else {
       m.busy = false;
       m.note = res.error ?? 'save failed';
@@ -1994,13 +1996,15 @@ export async function tui(yes: boolean, noWeb = false, opts: { resumeAtStart?: b
   }
 
   // /config save channel: kernel saveProvider + refreshed rows back to the
-  // modal; blank key = keep stored (saveProvider contract)
+  // modal; blank key = keep stored (saveProvider contract). The kernel gives
+  // the chat route to the first provider that can serve; the list is told.
   rt.onSaveProvider(async (name, patch) => {
     try {
+      const before = cfg.routing?.chat;
       const fresh = await saveProvider(name, patch);
       cfg = { ...cfg, provider: fresh.provider, providers: fresh.providers, routing: fresh.routing };
       rt.setModelChoices(listProviders(cfg).map((p) => ({ name: p.name, desc: `${p.model}${p.purposes.length ? ' (' + p.purposes.join('/') + ')' : ''}` })));
-      return { ok: true, rows: configProviderRows(cfg) };
+      return { ok: true, rows: configProviderRows(cfg), routed: fresh.routing?.chat === name && before !== name };
     } catch (err) {
       return { ok: false, rows: [], error: String(err instanceof Error ? err.message : err).slice(0, 160) };
     }

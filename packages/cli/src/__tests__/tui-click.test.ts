@@ -31,7 +31,17 @@ function makeTui(): TuiHandle {
     setRawMode: stdin.setRawMode, resume: stdin.resume,
     setEncoding: stdin.setEncoding, pause: stdin.pause,
   };
-  stdout.write = () => true;
+  // The runner reports each test through process.stdout.write too, a tick
+  // after the test - inside the NEXT test's window. A stub that swallowed
+  // everything dropped six of the eight results in this file (found
+  // 2026-12-14): a failing test went red as a bare "file failed", with no
+  // name and no message. A frame of the runtime is a string that carries an
+  // escape sequence; anything else - the runner's own chunks, binary here -
+  // is let through untouched, callback included. (Looking for the escape
+  // inside a decoded binary chunk swallowed a result whenever a duration was
+  // written as a floating-point number with that byte in it: ten chunks in
+  // the 1320 of forty runs, each one a lost result.)
+  stdout.write = ((chunk: unknown, ...rest: unknown[]) => (typeof chunk === 'string' && chunk.includes('\x1b') ? true : (prev.write as (...a: unknown[]) => boolean).call(process.stdout, chunk, ...rest))) as typeof stdout.write;
   stdout.on = () => process.stdout;
   stdin.on = (_ev: string, fn: (d: string) => void) => { if (_ev === 'data') keyHandler = fn; return process.stdin; };
   stdin.setRawMode = () => process.stdin;
@@ -167,6 +177,39 @@ test('/config blank key keeps the stored one (patch omits apiKey)', async () => 
     assert.equal((captured as { apiKey?: string } | null)?.apiKey, undefined, 'blank key = apiKey omitted');
   } finally {
     h.restore();
+  }
+});
+
+test('/config: a save that made the provider the chat route says so in the list', async () => {
+  const h = await makeTui();
+  try {
+    h.rt.openConfigModal([{ name: 'glm', model: 'glm-5.3', baseUrl: 'https://x/v4', purposes: '—' }]);
+    h.keys('\r'); // open form
+    h.rt.onSaveProvider(async (name, patch) => ({ ok: true, routed: true, rows: [{ name, model: patch.model, baseUrl: patch.baseUrl, purposes: 'chat' }] }));
+    h.keys('\r'); // save
+    await new Promise((r) => setTimeout(r, 30));
+    const probe = h.rt.configProbe();
+    assert.equal(probe.mode, 'list', 'back to list');
+    assert.equal(probe.note, '✓ 已保存 · glm · 已设为当前模型，直接发消息即可', 'the route is the one thing the user could not know');
+    assert.deepEqual(probe.rows, ['glm']);
+  } finally {
+    h.restore();
+  }
+});
+
+test('/config: a save that left the route alone keeps the plain note', async () => {
+  for (const routed of [false, undefined]) {
+    const h = await makeTui();
+    try {
+      h.rt.openConfigModal([{ name: 'glm', model: 'glm-5.3', baseUrl: 'https://x/v4', purposes: 'chat' }]);
+      h.keys('\r'); // open form
+      h.rt.onSaveProvider(async (_name, _patch) => ({ ok: true, rows: [], ...(routed === undefined ? {} : { routed }) }));
+      h.keys('\r'); // save
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(h.rt.configProbe().note, '✓ 已保存 · glm', `routed: ${routed}`);
+    } finally {
+      h.restore();
+    }
   }
 });
 

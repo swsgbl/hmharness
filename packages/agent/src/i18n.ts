@@ -119,6 +119,7 @@ export interface Strings {
   cfgFormHint: string;
   cfgKeyNote: string;
   cfgSavedOk: string;
+  cfgSavedIsCurrent: string;
   cfgBackRow: string;
   cfgSaveRow: string;
   cmdProvidersListed: string;
@@ -304,6 +305,7 @@ const zh: Strings = {
   cfgFormHint: 'Enter 下一项（末项=保存） · Esc 返回 · 点击行跳转',
   cfgKeyNote: '留空 = 保留已存密钥；输入新值 = 覆盖',
   cfgSavedOk: '✓ 已保存',
+  cfgSavedIsCurrent: '已设为当前模型，直接发消息即可',
   cfgBackRow: '← 返回列表',
   cfgSaveRow: '✓ 保存并返回',
   cmdProvidersListed: '未探测到新的本地厂商(环境变量/opencode 配置)',
@@ -478,6 +480,7 @@ const en: Strings = {
   cfgFormHint: 'Enter next field (last saves) · Esc back · click a field row',
   cfgKeyNote: 'blank keeps the stored key; typing overwrites',
   cfgSavedOk: '✓ saved',
+  cfgSavedIsCurrent: 'now the current model - just send a message',
   cfgBackRow: '← back to list',
   cfgSaveRow: '✓ save & back',
   cmdProvidersListed: 'no new local providers detected (env vars / opencode config)',

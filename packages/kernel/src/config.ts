@@ -8,7 +8,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { HmhConfig } from './types.ts';
+import { resolveProvider, type HmhConfig, type ProviderConfig } from './types.ts';
 
 export const STATE_DIRS = ['sessions', 'memory', 'skills', 'insights', 'bench'] as const;
 
@@ -147,6 +147,50 @@ export async function setLocale(locale: 'zh' | 'en'): Promise<HmhConfig> {
   return loadConfig();
 }
 
+/** Does the model service run on this machine or inside the private network?
+ *  There a key is optional - the documented key-free local inference (Ollama,
+ *  LM Studio, vLLM on 127.0.0.1; a model server on the LAN). A public endpoint
+ *  is asked for one. */
+function isLocalBaseUrl(baseUrl: string): boolean {
+  let host: string;
+  try { host = new URL(baseUrl).hostname; } catch { return false; }
+  if (host.startsWith('[')) return host === '[::1]';
+  // a name without a dot (ollama:11434) only resolves inside a private network
+  if (host.endsWith('.localhost') || !host.includes('.')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]);
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/** Can a chat call go anywhere with this provider? It needs an address, and a
+ *  key unless the service is local. */
+function canServe(p: { baseUrl?: string; apiKey?: string }): boolean {
+  return !!p.baseUrl && (!!p.apiKey || isLocalBaseUrl(p.baseUrl));
+}
+
+/**
+ * The provider a user just saved becomes the chat route when a chat call had
+ * nowhere usable to go (2026-12-13). `/config` and the web settings write
+ * named providers under `providers` and never touched `routing`, so a first
+ * session kept the `provider` that `hmh init` leaves empty: "已保存", then
+ * "Failed to parse URL from /v1/chat/completions", and the way out was a
+ * second command nobody mentioned (`/model <name>`).
+ *
+ * Two limits keep working setups where they are. A route that can serve today
+ * - a key, or a local service that needs none - is never moved, whichever
+ * provider gets added. And a provider that cannot serve (a preset saved
+ * without its key) never takes the route, so it stays free for the one the
+ * key is pasted into later. `current` is the provider chat resolved to before
+ * this save; other routing keys are kept.
+ */
+function takeOverChatRoute(raw: Record<string, unknown>, name: string, saved: { baseUrl?: string; apiKey?: string }, current: ProviderConfig): void {
+  const routing = (raw.routing ?? {}) as Record<string, unknown>;
+  if (routing.chat === name) return;
+  if (canServe(current) || !canServe(saved)) return;
+  raw.routing = { ...routing, chat: name };
+}
+
 /**
  * Merge detected providers into config.json (`hmh providers --scan`).
  * Same-name entries never overwrite what is already configured; returns the
@@ -171,7 +215,8 @@ export async function addProviders(items: Array<{ name: string; baseUrl: string;
 /**
  * Insert or fully replace one provider (web settings center: "保存即生效").
  * apiKey omitted/empty keeps the existing key — the UI never round-trips
- * secrets. Returns the refreshed config; throws on bad names.
+ * secrets. Returns the refreshed config; throws on bad names. When a chat
+ * call had nowhere to go, the provider saved here becomes its route.
  */
 export async function upsertProvider(input: { name: string; baseUrl: string; model: string; apiKey?: string; purposes?: string[] }): Promise<HmhConfig> {
   const name = String(input.name ?? '').trim();
@@ -182,6 +227,8 @@ export async function upsertProvider(input: { name: string; baseUrl: string; mod
   if (!model) throw new Error('model required');
   const file = join(homeDir(), 'config.json');
   const raw = await readConfigObject(file);
+  // the provider a chat call goes to before this save (the file is still the old one)
+  const current = resolveProvider(await loadConfig(), 'chat');
   const providers = (raw.providers ?? {}) as Record<string, unknown>;
   const existing = (providers[name] ?? {}) as Record<string, unknown>;
   const next: Record<string, unknown> = {
@@ -196,6 +243,7 @@ export async function upsertProvider(input: { name: string; baseUrl: string; mod
   };
   providers[name] = next;
   raw.providers = providers;
+  takeOverChatRoute(raw, name, next, current);
   await writeFile(file, JSON.stringify(raw, null, 2) + '\n', 'utf8');
   return loadConfig();
 }
@@ -206,7 +254,8 @@ export async function upsertProvider(input: { name: string; baseUrl: string; mod
  * undefined` (form field left blank) KEEPS the existing key, while
  * `apiKey === ''` DELETES it. Optional fields (authHeader, timeoutMs,
  * contextWindow, supportsVision) are only written when provided. Returns
- * the refreshed config; throws on invalid names/baseUrl/model.
+ * the refreshed config; throws on invalid names/baseUrl/model. When a chat
+ * call had nowhere to go, the provider saved here becomes its route.
  */
 export async function saveProvider(name: string, p: { baseUrl: string; model: string; apiKey?: string; authHeader?: string; timeoutMs?: number; contextWindow?: number; supportsVision?: boolean }): Promise<HmhConfig> {
   if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('invalid provider name');
@@ -214,6 +263,8 @@ export async function saveProvider(name: string, p: { baseUrl: string; model: st
   if (!p.model) throw new Error('model must not be empty');
   const file = join(homeDir(), 'config.json');
   const raw = await readConfigObject(file);
+  // the provider a chat call goes to before this save (the file is still the old one)
+  const current = resolveProvider(await loadConfig(), 'chat');
   const providers = (raw.providers ?? {}) as Record<string, unknown>;
   const existing = (providers[name] ?? {}) as Record<string, unknown>;
   const next: Record<string, unknown> = {
@@ -231,6 +282,7 @@ export async function saveProvider(name: string, p: { baseUrl: string; model: st
   };
   providers[name] = next;
   raw.providers = providers;
+  takeOverChatRoute(raw, name, next, current);
   await writeFile(file, JSON.stringify(raw, null, 2) + '\n', 'utf8');
   return loadConfig();
 }
