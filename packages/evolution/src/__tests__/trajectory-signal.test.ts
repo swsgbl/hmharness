@@ -86,7 +86,7 @@ test('every failure mode is either the framework\'s own to repair or the agent\'
   assert.ok(!isFrameworkOwned('edit-target-miss') && !isFrameworkOwned('claimed-verified'));
 });
 
-test('proposalsFrom: a proposal keeps the failure mode it names; one for a failure the framework repairs itself is refused before anything is spent on it', () => {
+test('proposalsFrom: a proposal keeps the failure mode it names when a skill may be judged by it; every other named mode is refused before anything is spent on it', () => {
   const skill = '# do\nsteps';
   const raw = JSON.stringify([
     { name: 'read-before-edit', description: 'd', skill_md: skill, failureMode: 'edit-target-miss' },
@@ -96,10 +96,19 @@ test('proposalsFrom: a proposal keeps the failure mode it names; one for a failu
     { name: '', description: 'd', skill_md: skill, failureMode: 'repeat-loop' },
     { name: 'odd-mode', description: 'd', skill_md: skill, failureMode: 42 },
     { name: 'unknown-mode', description: 'd', skill_md: skill, failureMode: 'some-new-mode' },
+    { name: 'check-before-handover', description: 'd', skill_md: skill, failureMode: 'unverified-edit' },
+    { name: 'read-once', description: 'd', skill_md: skill, failureMode: 'reread-loop' },
+    { name: 'claim-check', description: 'd', skill_md: skill, failureMode: 'claimed-verified' },
   ]);
   const { kept, refused } = proposalsFrom(raw);
-  assert.deepEqual(kept.map((p) => [p.name, p.failureMode]), [['read-before-edit', 'edit-target-miss'], ['plain-workflow', undefined], ['odd-mode', undefined], ['unknown-mode', 'some-new-mode']]);
-  assert.deepEqual(refused, [{ name: 'gbk-reader', failureMode: 'garbled-output' }]);
+  assert.deepEqual(kept.map((p) => [p.name, p.failureMode]), [['read-before-edit', 'edit-target-miss'], ['plain-workflow', undefined], ['odd-mode', undefined]]);
+  assert.deepEqual(refused, [
+    { name: 'gbk-reader', failureMode: 'garbled-output', reason: 'framework-owned' },
+    { name: 'unknown-mode', failureMode: 'some-new-mode', reason: 'not-measured' },
+    { name: 'check-before-handover', failureMode: 'unverified-edit', reason: 'below-floor' },
+    { name: 'read-once', failureMode: 'reread-loop', reason: 'below-floor' },
+    { name: 'claim-check', failureMode: 'claimed-verified', reason: 'not-measured' },
+  ]);
   assert.deepEqual(proposalsFrom('not json at all'), { kept: [], refused: [] });
 });
 
@@ -218,6 +227,7 @@ test('one cycle, proposals from a model: one for a failure the framework repairs
           ? JSON.stringify([
             { name: 'gbk-reader', description: 'd', skill_md: '# gbk\nread output as gbk', failureMode: 'garbled-output' },
             { name: 'read-before-edit', description: 'd', skill_md: '# read\nbefore editing', failureMode: 'edit-target-miss' },
+            { name: 'check-before-handover', description: 'd', skill_md: '# check\nbefore handing over', failureMode: 'unverified-edit' },
           ])
           : 'NONE';
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -236,10 +246,13 @@ test('one cycle, proposals from a model: one for a failure the framework repairs
       assert.ok(asked.some((s) => s.startsWith('You are the evolution module')), 'precondition: the cycle asked the model for proposals; asked ' + JSON.stringify(asked));
       // what the loop was told: the failure modes are the signal to read, the framework's own are not skill material, and what the trajectories showed
       const ask = prompts.at(-1)!;
-      for (const needle of ['"failureMode": "<its id>"', 'withTrajectory is 0', 'unix-command-refused', 'approval-timeout']) assert.ok(ask.system.includes(needle), `the proposal prompt should say "${needle}"`);
+      for (const needle of ['"failureMode": "<its id>"', 'withTrajectory is 0', 'unix-command-refused', 'approval-timeout', 'Name a failure mode only from this list: edit-target-miss.']) assert.ok(ask.system.includes(needle), `the proposal prompt should say "${needle}"`);
       assert.ok(ask.user.includes('"withTrajectory": 1') && ask.user.includes('"edit-target-miss"'), 'the loop is told what the trajectories showed: ' + ask.user.slice(0, 400));
       assert.ok(said.some((l) => l.includes('proposal "gbk-reader" dropped')), said.join('\n'));
-      assert.ok(!benchSaw.some((s) => s.includes('gbk-reader')), 'nothing was spent on the dropped proposal: ' + String(benchSaw.length));
+      // named for a mode no skill may be judged by: dropped the same way, and the line says what the measurement was
+      const dropped = said.find((l) => l.includes('proposal "check-before-handover" dropped'));
+      assert.ok(dropped && dropped.includes('"unverified-edit"') && dropped.includes('measured 9 of 10, lower bound 60%, under 75%'), said.join('\n'));
+      assert.ok(!benchSaw.some((s) => s.includes('gbk-reader') || s.includes('check-before-handover')), 'nothing was spent on the dropped proposals: ' + String(benchSaw.length));
       assert.deepEqual((report as { outcomes: ProposalOutcome[] }).outcomes.map((o) => o.name), ['read-before-edit']);
       const canary = (await listCanary(home)).find((s) => s.name === 'read-before-edit');
       assert.equal(canary ? await skillTarget(canary) : 'no canary', 'edit-target-miss');

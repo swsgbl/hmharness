@@ -539,6 +539,104 @@ export function failureModes(f: TrajectoryFeatures): Partial<Record<FailureModeI
 export const FRAMEWORK_OWNED_MODES: readonly FailureModeId[] = ['unix-command-refused', 'unix-command-misrefused', 'garbled-output', 'approval-timeout', 'approval-declined-late', 'edit-call-no-path'];
 export const isFrameworkOwned = (id: string): boolean => (FRAMEWORK_OWNED_MODES as readonly string[]).includes(id);
 
+/* ----------------------- what may decide a skill ----------------------- */
+
+/** What the labelling found of a detector on real sessions:
+ *  `website/evidence/experiments/selfevo-audit-2026-12-13/` (the 243 sessions
+ *  since 2026-11-25; one AI agent, one pass, not blind to the detector - not a
+ *  person). `sampled` is every occurrence drawn for the mode and `yes` those
+ *  labelled as the failure it names; `unsure` those the excerpt did not
+ *  settle. An entry is the LAST measurement of the rule as it now stands: a
+ *  rule that changed was measured again, one that did not kept its result. A
+ *  mode with nothing left to measure is left out. */
+export interface Precision {
+  sampled: number;
+  yes: number;
+  unsure: number;
+  /** the evidence file that holds the count */
+  source: string;
+}
+export const MEASURED: Readonly<Partial<Record<FailureModeId, Precision>>> = {
+  'approval-declined-late': { sampled: 15, yes: 15, unsure: 0, source: 'precision-2026-12-13.json' },
+  'unix-command-refused': { sampled: 15, yes: 15, unsure: 0, source: 'precision-2026-12-13.json' },
+  'unix-command-misrefused': { sampled: 15, yes: 15, unsure: 0, source: 'precision-2026-12-13.json' },
+  'edit-target-miss': { sampled: 15, yes: 15, unsure: 0, source: 'precision-2026-12-13.json' },
+  'garbled-output': { sampled: 15, yes: 14, unsure: 1, source: 'precision-2026-12-13.json' },
+  'reread-loop': { sampled: 1, yes: 1, unsure: 0, source: 'precision-2026-12-13.json' },
+  'edit-call-no-path': { sampled: 15, yes: 15, unsure: 0, source: 'precision-2026-12-13-after.json' },
+  'edit-path-missing': { sampled: 2, yes: 2, unsure: 0, source: 'precision-2026-12-13-after.json' },
+  // compared result by result since the first round; the one call it then reported was not the failure
+  'repeat-loop': { sampled: 1, yes: 0, unsure: 0, source: 'precision-2026-12-13-after.json' },
+  'unverified-edit': { sampled: 10, yes: 9, unsure: 0, source: 'precision-2026-12-13-after2.json' },
+  // `claimed-verified` reported nothing in the third round (0 of 6 in the second, before its rule
+  // changed): nothing is left to measure. `approval-timeout` never occurred in that data.
+};
+
+/** The line a detector's precision must clear before a skill may be named for
+ *  its failure mode and judged by it. It is the LOWER bound of the 95%
+ *  interval: at most a quarter of what the detector reports is something
+ *  else, as far as the measurement can tell. 0.75 was drawn on 2026-12-14
+ *  after the three rounds had been read, not written down before them - with
+ *  15 labelled occurrences the bound of a flawless detector is 0.796, so a
+ *  line of 0.80 would have let nothing through until more was labelled. When
+ *  this moves, MEASURED decides everything else. */
+export const DECIDABLE_PRECISION_FLOOR = 0.75;
+
+/** Lower bound of the 95% Wilson interval of `yes` out of `sampled` - the
+ *  arithmetic of the evidence's `precision-summary.mjs`, so the two cannot
+ *  disagree. An occurrence the labeller could not settle is not a `yes` and
+ *  so counts against the bound; nothing sampled gives 0. */
+export function precisionLowerBound(p: Precision): number {
+  const n = p.sampled;
+  if (!n) return 0;
+  const z = 1.96;
+  const phat = p.yes / n;
+  const d = 1 + (z * z) / n;
+  const c = (phat + (z * z) / (2 * n)) / d;
+  const h = (z * Math.sqrt((phat * (1 - phat)) / n + (z * z) / (4 * n * n))) / d;
+  return Math.max(0, c - h);
+}
+
+/** Why a failure mode may not decide a skill. */
+export type Undecidable = 'framework-owned' | 'not-measured' | 'below-floor';
+
+/** Why `id` may not be named by a skill proposal nor judge one; `null` when
+ *  it may. A failure the framework repairs in code is never a skill's to fix,
+ *  however well its detector was measured; the rest needs a measurement whose
+ *  lower bound clears the floor. An id the audit does not know counts as not
+ *  measured. */
+export function undecidableBecause(id: string): Undecidable | null {
+  if (isFrameworkOwned(id)) return 'framework-owned';
+  const p = (MEASURED as Record<string, Precision | undefined>)[id];
+  if (!p || !p.sampled) return 'not-measured';
+  return precisionLowerBound(p) >= DECIDABLE_PRECISION_FLOOR ? null : 'below-floor';
+}
+
+/** May a skill be named for this failure mode, and judged by whether it occurred? */
+export const decidable = (id: string): boolean => undecidableBecause(id) === null;
+
+/** The failure modes a proposal may name, in the order the audit lists them. */
+export const DECIDABLE_MODES: readonly FailureModeId[] = FAILURE_MODES.filter((m) => decidable(m.id)).map((m) => m.id);
+
+/** The line of the audit report that says whether a failure mode may decide
+ *  a skill, and when it may not, why. */
+export function decidableNote(id: string, locale: 'zh' | 'en'): string {
+  const zh = locale === 'zh';
+  const floor = `${Math.round(DECIDABLE_PRECISION_FLOOR * 100)}%`;
+  switch (undecidableBecause(id)) {
+    case null: return zh ? '可以拿它给技能定去留' : 'a skill may be named for it and judged by it';
+    case 'framework-owned': return zh ? '框架自己修，不拿它判技能' : 'the framework repairs it in code; no skill is judged by it';
+    case 'not-measured': return zh ? '还没量过查准率，不拿它判技能' : 'its precision was never measured; no skill is judged by it';
+    case 'below-floor': {
+      const p = (MEASURED as Record<string, Precision>)[id];
+      const bound = `${(precisionLowerBound(p) * 100).toFixed(0)}%`;
+      return zh
+        ? `查准率量过 ${p.yes}/${p.sampled}，区间下界 ${bound}，不到 ${floor}，不拿它判技能`
+        : `measured ${p.yes} of ${p.sampled}, lower bound ${bound}, under ${floor}; no skill is judged by it`;
+    }
+  }
+}
+
 export interface FailureModeSignal {
   id: FailureModeId;
   /** sessions in which it occurred */
@@ -778,17 +876,17 @@ export function formatSessionAudit(r: SessionAuditReport, locale: AuditLocale): 
   lines.push(zh ? `结束方式：${endList}` : `how they ended: ${endList}`);
   if (r.skipped) lines.push(zh ? `读不出或没有起始记录的文件：${r.skipped}` : `files unreadable or without a start record: ${r.skipped}`);
 
-  const head = zh ? ['失败模式', '次数', '会话数', '占会话'] : ['failure mode', 'occurrences', 'sessions', 'of sessions'];
+  const head = zh ? ['失败模式', '次数', '会话数', '占会话', '判定'] : ['failure mode', 'occurrences', 'sessions', 'of sessions', 'decides'];
   const width = Math.max(displayWidth(head[0]), ...FAILURE_MODES.map((m) => displayWidth(pick(m.label, locale))));
   lines.push('');
-  lines.push(`${pad(head[0], width)}  ${pad(head[1], 11)}${pad(head[2], 9)}${head[3]}`);
+  lines.push(`${pad(head[0], width)}  ${pad(head[1], 11)}${pad(head[2], 9)}${pad(head[3], 10)}${head[4]}`);
   for (const m of FAILURE_MODES) {
     let occurrences = 0, sessions = 0;
     for (const s of r.sessions) { const c = s.modes[m.id]; if (c) { occurrences += c; sessions++; } }
-    lines.push(`${pad(pick(m.label, locale), width)}  ${pad(group(occurrences), 11)}${pad(group(sessions), 9)}${pct(n ? sessions / n : 0)}`);
+    lines.push(`${pad(pick(m.label, locale), width)}  ${pad(group(occurrences), 11)}${pad(group(sessions), 9)}${pad(pct(n ? sessions / n : 0), 10)}${decidable(m.id) ? (zh ? '可' : 'yes') : '—'}`);
   }
   lines.push('');
-  for (const m of FAILURE_MODES) lines.push(`  ${m.id}: ${pick(m.what, locale)}`);
+  for (const m of FAILURE_MODES) lines.push(`  ${m.id}: ${pick(m.what, locale)} · ${decidableNote(m.id, locale)}`);
 
   const a = r.approval;
   lines.push('');
@@ -815,7 +913,7 @@ export function formatSessionAudit(r: SessionAuditReport, locale: AuditLocale): 
 
   lines.push('');
   lines.push(zh
-    ? '怎么读：按会话的起始时间筛选；次数是发生了几次，会话数是涉及多少个会话。「改了没验证」是上限——界面和文档类任务本地本没有测试可跑；没有以最终答复结束的会话也算在里面。审批的等待从动作被请求时量起，含时限之后的一点开销。'
-    : 'how to read it: sessions are picked by their start time; occurrences is how many times it happened, sessions how many it touched. "edited without a check" is an upper bound - interface and document tasks have no local test to run, and a session cut off before its final answer counts too. An approval wait is measured from the moment the action was asked for, with a little overhead after the limit.');
+    ? '怎么读：按会话的起始时间筛选；次数是发生了几次，会话数是涉及多少个会话。「改了没验证」是上限——界面和文档类任务本地本没有测试可跑；没有以最终答复结束的会话也算在里面。审批的等待从动作被请求时量起，含时限之后的一点开销。「判定」一栏：查准率在真实会话上量过、区间下界过线的失败模式，才拿得来给技能定去留；不可以的，每行下面写了原因。'
+    : 'how to read it: sessions are picked by their start time; occurrences is how many times it happened, sessions how many it touched. "edited without a check" is an upper bound - interface and document tasks have no local test to run, and a session cut off before its final answer counts too. An approval wait is measured from the moment the action was asked for, with a little overhead after the limit. The "decides" column: only a failure mode whose precision was measured on real sessions, with the lower bound of its interval over the line, may decide a skill; under each mode that may not, the line says why.');
   return lines.join('\n');
 }

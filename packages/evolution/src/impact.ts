@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { readConfigObjectSafe } from '@hmharness/kernel';
 import { readFailureModes, type Insight } from './insights.ts';
 import { skillTarget } from './skills.ts';
+import { undecidableBecause, type Undecidable } from './session-audit.ts';
 
 /* ---------------- evolution budget gate ---------------- */
 
@@ -142,6 +143,11 @@ export interface ImpactRow {
    *  that mode occurred in the sessions it was injected into, against the
    *  others, among the records that say what their trajectory showed. */
   target?: { failureMode: string; exposed: ModeSide; control: ModeSide };
+  /** why the failure mode the skill named decides nothing here: it is one no
+   *  skill may be judged by (never measured, not well enough, or the
+   *  framework's own to repair). The verdict is then `insufficient-data`
+   *  whatever the counts, and more sessions will not change it. */
+  undecidable?: Undecidable;
   /** which signal the verdict rests on: the failure mode the skill named, or
    *  - for a skill that names none - whether an answer came */
   decidedBy: 'failure-mode' | 'final-answer';
@@ -215,13 +221,18 @@ export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; a
     const okRate = (arr: Insight[]) => arr.length ? arr.filter((i) => i.outcome === 'ok').length / arr.length : 0;
     let verdict: ImpactRow['verdict'] = 'insufficient-data';
     let target: ImpactRow['target'];
+    let undecidable: Undecidable | undefined;
     // A skill that names the failure mode it was proposed for is judged on
     // that mode, and only on it. The others - written before a proposal could
     // name one - keep the rule they were promoted under.
     const failureMode = await skillTarget(skill);
     if (failureMode) {
       target = { failureMode, exposed: modeSide(exposed, failureMode), control: modeSide(control, failureMode) };
-      verdict = verdictByFailureMode(target.exposed, target.control);
+      // A failure mode no skill may be judged by decides nothing, and the old
+      // signal is not fallen back on either (plan principle 13). A skill named
+      // for one before this rule existed stays a canary that decides nothing.
+      undecidable = undecidableBecause(failureMode) ?? undefined;
+      verdict = undecidable ? 'insufficient-data' : verdictByFailureMode(target.exposed, target.control);
     } else if (exposed.length >= IMPACT_MIN_SESSIONS && control.length >= IMPACT_MIN_SESSIONS) {
       const e = okRate(exposed), c = okRate(control);
       if (e >= c + 0.10) verdict = 'promote';
@@ -231,7 +242,7 @@ export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; a
     rows.push({
       skill: skill.name, window: 'canary-period',
       exposed: { sessions: exposed.length, okRate: okRate(exposed) }, control: { sessions: control.length, okRate: okRate(control) },
-      verdict, decidedBy: failureMode ? 'failure-mode' : 'final-answer', ...(target ? { target } : {}),
+      verdict, decidedBy: failureMode ? 'failure-mode' : 'final-answer', ...(target ? { target } : {}), ...(undecidable ? { undecidable } : {}),
     });
   }
 
