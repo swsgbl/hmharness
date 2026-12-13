@@ -1,0 +1,381 @@
+{
+ "note": "Counts only. For each case of one home's training bench: how many gate runs saw it, and in how many of them the baseline arm passed it. No case name is in this file; the rows are sorted by frequency, so a row cannot be tied back to a case.",
+ "since": "2026-11-25",
+ "countedAt": "2026-12-14",
+ "gateRuns": {
+  "before": 92,
+  "from": 2,
+  "splitAt": "2026-12-13",
+  "outagesLeftOut": 17
+ },
+ "cases": [
+  {
+   "runs": 94,
+   "passed": 0
+  },
+  {
+   "runs": 94,
+   "passed": 0
+  },
+  {
+   "runs": 94,
+   "passed": 0
+  },
+  {
+   "runs": 94,
+   "passed": 2
+  },
+  {
+   "runs": 94,
+   "passed": 2
+  },
+  {
+   "runs": 94,
+   "passed": 4
+  },
+  {
+   "runs": 94,
+   "passed": 12
+  },
+  {
+   "runs": 94,
+   "passed": 34
+  },
+  {
+   "runs": 94,
+   "passed": 36
+  },
+  {
+   "runs": 94,
+   "passed": 45
+  },
+  {
+   "runs": 94,
+   "passed": 52
+  },
+  {
+   "runs": 94,
+   "passed": 79
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 84
+  },
+  {
+   "runs": 94,
+   "passed": 86
+  },
+  {
+   "runs": 94,
+   "passed": 86
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 88
+  },
+  {
+   "runs": 94,
+   "passed": 90
+  },
+  {
+   "runs": 94,
+   "passed": 90
+  },
+  {
+   "runs": 94,
+   "passed": 90
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 92
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  },
+  {
+   "runs": 94,
+   "passed": 94
+  }
+ ]
+}

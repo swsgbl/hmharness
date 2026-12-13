@@ -20,6 +20,7 @@ import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
 import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
 import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
 import { appendMemory, readNotes } from './memory.ts';
+import { benchRepeats, caseSummary, describePaired, pairedVerdict, type PairedVerdict } from './paired.ts';
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
 import { FRAMEWORK_OWNED_MODES, DECIDABLE_MODES, decidableNote, undecidableBecause, trajectorySignals, type FailureModeId, type Undecidable } from './session-audit.ts';
@@ -38,9 +39,14 @@ export interface ProposalOutcome {
   name: string;
   action: 'promoted' | 'rejected' | 'error';
   reason: string;
+  /** `cases` is every case of the arm with how many of its runs passed */
   baseline?: { passRate: number; cases: string };
   candidate?: { passRate: number; cases: string };
-  holdout?: { baselineRate: number; candidateRate: number };
+  holdout?: { baselineRate: number; candidateRate: number; paired?: PairedVerdict };
+  /** the paired decision behind the verdict on the train bench: how many
+   *  pairs went against the candidate, how many for it, and the one-sided
+   *  probability of that or worse if the candidate were no worse (paired.ts) */
+  paired?: PairedVerdict;
   /** P0 lineage ledger: what fed this decision (provenance for impact
    *  attribution - which insights produced which skill, with which scores).
    *  Evolution-artifact genealogy is the GEPA/DGM archive lesson: decisions
@@ -70,8 +76,11 @@ export interface EvolveReport {
   impact?: { rows: Array<{ skill: string; exposed: string; control: string; verdict: string }>; applied: string[] };
   /** P1 lifecycle: skills moved to dormant this cycle */
   decayed?: string[];
-  /** the baseline bench run of this cycle: later cycles compare against it */
-  baseline?: { passRate: number; cases: number; threw: number };
+  /** the baseline bench run of this cycle: later cycles compare against it.
+   *  `repeats` is how many times a case was run in each arm (2026-12-14 on;
+   *  absent in older entries, which ran a case once for the baseline until
+   *  2026-12-13 and twice after) */
+  baseline?: { passRate: number; cases: number; threw: number; repeats?: { train: number; holdout: number } };
   /** set when the baseline could not be used to judge candidates: nothing
    *  was proposed and no candidate was judged */
   baselineOutage?: string;
@@ -93,17 +102,61 @@ async function runAndAssert(runCase: CaseRunner, c: BenchCase, injection: string
   return { pass: matchCase(output, c).pass, output };
 }
 
-/** One case for one arm of the gate: TWO independent runs, passing only if
- *  both pass, at the cost of the larger run. EVERY arm is sampled this way.
- *  Until 2026-12-13 the baseline was run once and a candidate twice: for a
- *  case with pass rate p the baseline scored p and the candidate p², so a
- *  candidate identical to the baseline looked worse by construction - and so
- *  did its cost, the larger of two runs against a single one. */
-async function sampled(runCase: CaseRunner, c: BenchCase, injection: string): Promise<{ pass: boolean; cost: number }> {
-  const first = await runAndAssert(runCase, c, injection);
-  if (!first.pass) return { pass: false, cost: estTokens(first.output) };
-  const second = await runAndAssert(runCase, c, injection);
-  return { pass: second.pass, cost: Math.max(estTokens(first.output), estTokens(second.output)) };
+/** One case for one arm of the gate: `repeats` independent runs - the record
+ *  of each run, which is what the regression gate decides on (paired.ts) and
+ *  from which the arm's pass rate is read (a case passes only if every run
+ *  passed) - at the cost of the largest run. EVERY arm is sampled this way,
+ *  with the same number of runs. Until 2026-12-13 the baseline was run once
+ *  and a candidate twice: for a case with pass rate p the baseline scored p
+ *  and the candidate p², so a candidate identical to the baseline looked worse
+ *  by construction - and so did its cost, the larger of two runs against a
+ *  single one. A failed run does not end the case (it did until 2026-12-14,
+ *  when one failure settled a case): the runs after it are pairs too, and on
+ *  a case the baseline itself often fails they carry the most. */
+async function sampled(runCase: CaseRunner, c: BenchCase, injection: string, repeats: number): Promise<{ passes: boolean[]; cost: number }> {
+  let cost = 0;
+  const passes: boolean[] = [];
+  for (let j = 0; j < repeats; j++) {
+    const { pass, output } = await runAndAssert(runCase, c, injection);
+    passes.push(pass);
+    cost = Math.max(cost, estTokens(output));
+  }
+  return { passes, cost };
+}
+
+const passedEvery = (passes: readonly boolean[]): boolean => passes.length > 0 && passes.every(Boolean);
+
+/** An arm's pass rate: the share of its cases that passed every run. */
+function armRate(runs: Readonly<Record<string, readonly boolean[]>>): number {
+  const all = Object.values(runs);
+  return all.length === 0 ? 0 : all.filter(passedEvery).length / all.length;
+}
+
+/** One arm of the bench - the baseline's or a candidate's: every case sampled
+ *  `repeats` times, by case the record of each run and the cost of its largest
+ *  run, and how many cases threw. A case whose runner threw counts as failing
+ *  every run, the ones it made before the throw included: a broken case is not
+ *  a pass, its runs are not pairs left out of the decision, and a candidate
+ *  that breaks the runner is not let through for it. The same holds for the
+ *  baseline, so chance falls on both arms alike. When enough cases throw the
+ *  whole arm is "not a measurement" instead (runInterrupted), and no verdict
+ *  is made at all. */
+async function runArm(runCase: CaseRunner, cases: readonly BenchCase[], injection: string, repeats: number, onThrow?: (name: string, err: unknown) => void): Promise<{ runs: Record<string, boolean[]>; cost: Record<string, number>; threw: number }> {
+  const runs: Record<string, boolean[]> = {};
+  const cost: Record<string, number> = {};
+  let threw = 0;
+  for (const c of cases) {
+    try {
+      const r = await sampled(runCase, c, injection, repeats);
+      runs[c.name] = r.passes;
+      cost[c.name] = r.cost;
+    } catch (err) {
+      threw++;
+      runs[c.name] = Array.from({ length: repeats }, () => false);
+      onThrow?.(c.name, err);
+    }
+  }
+  return { runs, cost, threw };
 }
 
 /** Rough token estimate, language-aware: ASCII runs ~4 chars/token, CJK
@@ -220,36 +273,29 @@ export async function runEvolution(opts: {
   // a candidate that passes only by RAMBLING (cost > baseline x cost-cap)
   // gets vetoed even at a green pass rate.
   say(`baseline bench: ${train.length} train + ${holdout.length} holdout cases`);
-  const baseResults: Array<{ name: string; pass: boolean }> = [];
-  const baseCost: Record<string, number> = {};
-  let baselineThrew = 0;
-  for (const c of train) {
-    try {
-      const r = await sampled(runCase, c, skillsToPrompt(active));
-      baseResults.push({ name: c.name, pass: r.pass });
-      baseCost[c.name] = r.cost;
-    } catch (err) {
-      baselineThrew++;
-      baseResults.push({ name: c.name, pass: false });
-      say(`  case ${c.name} threw: ${String(err).slice(0, 100)}`);
-    }
-  }
-  const baseRate = baseResults.filter((r) => r.pass).length / baseResults.length;
-  const holdoutBase: Array<{ name: string; pass: boolean }> = [];
-  for (const c of holdout) {
-    try {
-      holdoutBase.push({ name: c.name, pass: (await sampled(runCase, c, skillsToPrompt(active))).pass });
-    } catch {
-      holdoutBase.push({ name: c.name, pass: false });
-    }
-  }
-  const holdoutBaseRate = holdoutBase.length === 0 ? 1 : holdoutBase.filter((r) => r.pass).length / holdoutBase.length;
+  // The evolution settings of this home, read through the kernel's reader: a
+  // config.json with a BOM used to fail this read and leave the quality floor
+  // at its default without a word. Read here, before the baseline: how many
+  // times a case is run in each arm comes from it (evolution.benchRepeats;
+  // otherwise as many as it takes to give the gate its pairs, paired.ts).
+  const evolutionCfg = (await readConfigObjectSafe(join(home, 'config.json'))) as { evolution?: { minPassRate?: number; benchRepeats?: unknown } };
+  const trainRepeats = benchRepeats(train.length, evolutionCfg.evolution?.benchRepeats);
+  const holdoutRepeats = benchRepeats(holdout.length, evolutionCfg.evolution?.benchRepeats);
+  const baselineArm = await runArm(runCase, train, skillsToPrompt(active), trainRepeats, (name, err) => say(`  case ${name} threw: ${String(err).slice(0, 100)}`));
+  const baseRuns = baselineArm.runs;
+  const baseCost = baselineArm.cost;
+  const baselineThrew = baselineArm.threw;
+  const baseRate = armRate(baseRuns);
+  const holdoutArm = await runArm(runCase, holdout, skillsToPrompt(active), holdoutRepeats);
+  const holdoutBaseRuns = holdoutArm.runs;
+  const holdoutBaseRate = holdout.length === 0 ? 1 : armRate(holdoutBaseRuns);
   say(`baseline: train ${(baseRate * 100).toFixed(0)}%, holdout ${(holdoutBaseRate * 100).toFixed(0)}%`);
+  say(`  ${trainRepeats} runs a train case, ${holdout.length ? `${holdoutRepeats} a holdout case` : 'no holdout case'}: ${train.length * trainRepeats} and ${holdout.length * holdoutRepeats} pairs for the gate`);
 
   // An interrupted or collapsed baseline is not a measurement: nothing is
   // proposed and no candidate is judged against it (the rest of the cycle
   // runs as usual). Of the 105 gate runs after 2026-11-25, 15 were like this.
-  report.baseline = { passRate: baseRate, cases: train.length, threw: baselineThrew };
+  report.baseline = { passRate: baseRate, cases: train.length, threw: baselineThrew, repeats: { train: trainRepeats, holdout: holdoutRepeats } };
   const outage = baselineOutage(report.baseline, await readBaselineHistory(home));
   if (outage) {
     report.baselineOutage = outage;
@@ -292,9 +338,6 @@ export async function runEvolution(opts: {
   // minimum train pass rate closes that hole. Configurable via
   // config.json evolution.minPassRate (default 0.6).
   let minPassRate = 0.6;
-  // through the kernel's reader: a config.json with a BOM used to fail this
-  // read and leave the floor at its default without a word
-  const evolutionCfg = (await readConfigObjectSafe(join(home, 'config.json'))) as { evolution?: { minPassRate?: number } };
   if (typeof evolutionCfg.evolution?.minPassRate === 'number' && evolutionCfg.evolution.minPassRate >= 0 && evolutionCfg.evolution.minPassRate <= 1) {
     minPassRate = evolutionCfg.evolution.minPassRate;
   }
@@ -332,28 +375,23 @@ export async function runEvolution(opts: {
       if (p.failureMode) await writeSkillTarget(home, p.name, p.failureMode);
       const draftBlock = `## Draft skill under evaluation: ${p.name}\n\n${p.skill_md.slice(0, 4000)}`;
       const candidateInjection = `${skillsToPrompt(active)}\n${draftBlock}`;
-      const candResults: Array<{ name: string; pass: boolean }> = [];
-      const candCost: Record<string, number> = {};
-      let candThrew = 0;
-      for (const c of train) {
-        try {
-          const r = await sampled(runCase, c, candidateInjection);
-          candResults.push({ name: c.name, pass: r.pass });
-          candCost[c.name] = r.cost;
-        } catch {
-          candThrew++;
-          candResults.push({ name: c.name, pass: false });
-        }
-      }
-      const candRate = candResults.filter((r) => r.pass).length / candResults.length;
-      const regression = baseResults.some((b) => b.pass && !candResults.find((c) => c.name === b.name)?.pass);
+      const candidateArm = await runArm(runCase, train, candidateInjection, trainRepeats);
+      const candRuns = candidateArm.runs;
+      const candCost = candidateArm.cost;
+      const candRate = armRate(candRuns);
+      // The regression gate is the paired decision (paired.ts): run j of every
+      // case under the candidate against run j under the baseline, and an exact
+      // one-sided test on the pairs that differed, at an error rate written
+      // down before the first candidate was judged by it. Until 2026-12-14 ONE
+      // case passing under the baseline and failing under the candidate - or
+      // any lower pass rate - was a rejection.
+      const paired = pairedVerdict(baseRuns, candRuns);
       // dual-metric veto: a passing case that costs > cost-cap x its
       // baseline counts as a cost regression (the candidate passed by
       // rambling); isCostRegression carries the absolute-slack floor that
       // keeps microscopic-output cases from hair-triggering
       const costRegressions = costRegressionNames(train, baseCost, candCost);
-      const summary = (rs: Array<{ name: string; pass: boolean }>) => rs.map((r) => `${r.name}:${r.pass ? 'pass' : 'FAIL'}`).join(' ');
-      const interrupted = runInterrupted({ passRate: candRate, threw: candThrew, cases: train.length });
+      const interrupted = runInterrupted({ passRate: candRate, threw: candidateArm.threw, cases: train.length });
       if (interrupted) {
         // the run broke, not the skill: it is not judged, and it is not
         // entered in the archive as a rejection (a thrown case reads as "failed")
@@ -362,26 +400,28 @@ export async function runEvolution(opts: {
           name: p.name,
           action: 'error',
           reason: `candidate bench not a measurement: ${interrupted} - not judged`,
-          baseline: { passRate: baseRate, cases: summary(baseResults) },
-          candidate: { passRate: candRate, cases: summary(candResults) },
+          baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+          candidate: { passRate: candRate, cases: caseSummary(candRuns) },
         });
         say(`  not judged: ${interrupted}`);
         continue;
       }
-      if (regression || candRate < baseRate) {
+      if (paired.regression) {
         await deleteDraft(home, p.name);
-        await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: regression ? 'bench regression' : `pass rate ${candRate.toFixed(2)} < baseline ${baseRate.toFixed(2)}`, scores: { train: candRate }, metaModel: provider.model, at: new Date().toISOString() });
+        await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `bench regression (${describePaired(paired)})`, scores: { train: candRate }, metaModel: provider.model, at: new Date().toISOString() });
         report.outcomes.push({
           name: p.name,
           action: 'rejected',
-          reason: regression ? 'bench regression on a previously passing case' : `pass rate ${candRate} < baseline ${baseRate}`,
-          baseline: { passRate: baseRate, cases: summary(baseResults) },
-          candidate: { passRate: candRate, cases: summary(candResults) },
+          reason: `bench regression: ${describePaired(paired)}`,
+          baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+          candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+          paired,
           lineage: { parentInsights: insightIds, scores: { train: candRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
         });
-        say(`  rejected (${regression ? 'regression' : 'lower pass rate'})`);
+        say(`  rejected (bench regression: ${describePaired(paired)})`);
         continue;
       }
+      say(`  no regression (${describePaired(paired)}${paired.weak ? `; ${paired.weak}` : ''})`);
       if (candRate < minPassRate) {
         await deleteDraft(home, p.name);
         await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `below quality floor (${candRate.toFixed(2)} < ${minPassRate})`, scores: { train: candRate }, metaModel: provider.model, at: new Date().toISOString() });
@@ -389,8 +429,9 @@ export async function runEvolution(opts: {
           name: p.name,
           action: 'rejected',
           reason: `below quality floor: pass rate ${candRate} < min ${minPassRate} (non-regression vs a weak baseline ${baseRate} is not good enough)`,
-          baseline: { passRate: baseRate, cases: summary(baseResults) },
-          candidate: { passRate: candRate, cases: summary(candResults) },
+          baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+          candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+          paired,
           lineage: { parentInsights: insightIds, scores: { train: candRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
         });
         say(`  rejected (below quality floor ${minPassRate})`);
@@ -403,8 +444,9 @@ export async function runEvolution(opts: {
           name: p.name,
           action: 'rejected',
           reason: `passed the bench but by rambling: output cost exceeded the baseline cap on ${costRegressions.join(', ')}`,
-          baseline: { passRate: baseRate, cases: summary(baseResults) },
-          candidate: { passRate: candRate, cases: summary(candResults) },
+          baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+          candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+          paired,
           lineage: { parentInsights: insightIds, scores: { train: candRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
         });
         say(`  rejected (cost regression on ${costRegressions.join(', ')})`);
@@ -418,22 +460,15 @@ export async function runEvolution(opts: {
       // never trust only the metric the evolution system can see.
       const { archivedPrevious } = await promoteSkill(home, p.name, { canary: true });
       // Holdout re-verification (GDPevo anti-memorization): the gate saw the
-      // train cases; holdout cases check the skill generalizes. Regression
-      // here rolls the promotion back.
+      // train cases; holdout cases check the skill generalizes. The same
+      // paired decision, on the holdout's own runs. Regression here rolls the
+      // promotion back.
       let holdoutRate = 1;
+      let holdoutPaired: PairedVerdict | undefined;
       if (holdout.length > 0) {
-        const holdoutCand: Array<{ name: string; pass: boolean }> = [];
-        let holdoutThrew = 0;
-        for (const c of holdout) {
-          try {
-            holdoutCand.push({ name: c.name, pass: (await sampled(runCase, c, candidateInjection)).pass });
-          } catch {
-            holdoutThrew++;
-            holdoutCand.push({ name: c.name, pass: false });
-          }
-        }
-        holdoutRate = holdoutCand.filter((r) => r.pass).length / holdoutCand.length;
-        const holdoutCut = runInterrupted({ passRate: holdoutRate, threw: holdoutThrew, cases: holdout.length });
+        const holdoutCandArm = await runArm(runCase, holdout, candidateInjection, holdoutRepeats);
+        holdoutRate = armRate(holdoutCandArm.runs);
+        const holdoutCut = runInterrupted({ passRate: holdoutRate, threw: holdoutCandArm.threw, cases: holdout.length });
         if (holdoutCut) {
           // the verification broke, the skill is not shown to regress: the
           // promotion is taken back, but nothing is entered as a rejection
@@ -447,40 +482,48 @@ export async function runEvolution(opts: {
           say(`  rolled back, not judged: ${holdoutCut}`);
           continue;
         }
-        if (holdoutRate < holdoutBaseRate) {
+        holdoutPaired = pairedVerdict(holdoutBaseRuns, holdoutCandArm.runs);
+        if (holdoutPaired.regression) {
           // The promotion is taken back: this version leaves the canary slot,
           // and the version it replaced returns to the slot it was in (there
           // is none to bring back after a first promotion). Until 2026-12-13
           // this looked only in skills/active, so a first promotion that
           // failed here stayed in canary, where the sample of sessions reads.
           await withdrawPromotion(home, p.name);
-          await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `holdout regression (${holdoutRate.toFixed(2)} < ${holdoutBaseRate.toFixed(2)})`, scores: { train: candRate, holdout: holdoutRate }, metaModel: provider.model, at: new Date().toISOString() });
+          await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `holdout regression (${describePaired(holdoutPaired)})`, scores: { train: candRate, holdout: holdoutRate }, metaModel: provider.model, at: new Date().toISOString() });
           report.outcomes.push({
             name: p.name,
             action: 'rejected',
-            reason: `holdout regression after promotion (train ${candRate} vs ${baseRate}, holdout ${holdoutRate} vs ${holdoutBaseRate}) - rolled back`,
-            baseline: { passRate: baseRate, cases: summary(baseResults) },
-            candidate: { passRate: candRate, cases: summary(candResults) },
-            holdout: { baselineRate: holdoutBaseRate, candidateRate: holdoutRate },
+            reason: `holdout regression after promotion (train ${candRate} vs ${baseRate}, holdout ${holdoutRate} vs ${holdoutBaseRate}; ${describePaired(holdoutPaired)}) - rolled back`,
+            baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+            candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+            holdout: { baselineRate: holdoutBaseRate, candidateRate: holdoutRate, paired: holdoutPaired },
+            paired,
             lineage: { parentInsights: insightIds, scores: { train: candRate, holdout: holdoutRate }, metaModel: provider.model, decidedAt: new Date().toISOString() },
           });
-          say(`  rolled back (holdout regression: ${(holdoutRate * 100).toFixed(0)}% < ${(holdoutBaseRate * 100).toFixed(0)}%)`);
+          say(`  rolled back (holdout regression: ${describePaired(holdoutPaired)})`);
           continue;
         }
       }
       // A promotion without any holdout case is a WEAK gate (behavior-only
-      // signal); surfaced in the log so weakly-gated skills are auditable.
-      const weakGate = holdout.length === 0;
+      // signal); so is one the gate had fewer pairs for than it is registered
+      // with. Surfaced in the log so weakly-gated skills are auditable.
+      const weakGates = [
+        ...(holdout.length === 0 ? ['no holdout cases defined'] : []),
+        ...(paired.weak ? [`train: ${paired.weak}`] : []),
+        ...(holdoutPaired?.weak ? [`holdout: ${holdoutPaired.weak}`] : []),
+      ];
       report.outcomes.push({
         name: p.name,
         action: 'promoted',
-        reason: `no regression (train ${(candRate * 100).toFixed(0)}% vs ${(baseRate * 100).toFixed(0)}%${holdout.length ? `, holdout ${(holdoutRate * 100).toFixed(0)}%` : ''}; floor ≥${(minPassRate * 100).toFixed(0)}%) - promoted to CANARY (20% sessions, impact-gated full promotion)${archivedPrevious ? '; previous version archived' : ''}${weakGate ? ' [WEAK GATE: no holdout cases defined]' : ''}`,
-        baseline: { passRate: baseRate, cases: summary(baseResults) },
-        candidate: { passRate: candRate, cases: summary(candResults) },
-        ...(holdout.length ? { holdout: { baselineRate: holdoutBaseRate, candidateRate: holdoutRate } } : {}),
+        reason: `no regression (train ${(candRate * 100).toFixed(0)}% vs ${(baseRate * 100).toFixed(0)}%${holdout.length ? `, holdout ${(holdoutRate * 100).toFixed(0)}%` : ''}; floor ≥${(minPassRate * 100).toFixed(0)}%) - promoted to CANARY (20% sessions, impact-gated full promotion)${archivedPrevious ? '; previous version archived' : ''}${weakGates.length ? ` [WEAK GATE: ${weakGates.join('; ')}]` : ''}`,
+        baseline: { passRate: baseRate, cases: caseSummary(baseRuns) },
+        candidate: { passRate: candRate, cases: caseSummary(candRuns) },
+        paired,
+        ...(holdout.length ? { holdout: { baselineRate: holdoutBaseRate, candidateRate: holdoutRate, paired: holdoutPaired } } : {}),
         lineage: { parentInsights: insightIds, scores: { train: candRate, holdout: holdout.length ? holdoutRate : undefined }, metaModel: provider.model, decidedAt: new Date().toISOString() },
       });
-      say(`  promoted to canary${holdout.length ? ` (holdout ${(holdoutRate * 100).toFixed(0)}%)` : ' [weak gate: no holdout]'}`);
+      say(`  promoted to canary${holdout.length ? ` (holdout ${(holdoutRate * 100).toFixed(0)}%; ${describePaired(holdoutPaired!)}${holdoutPaired?.weak ? `; ${holdoutPaired.weak}` : ''})` : ' [weak gate: no holdout]'}`);
       // AWM workflows are versioned artifacts: a promoted *-workflow skill is
       // ALSO recorded under evolution/workflows/<name>.json - the readiness
       // "version-provenance" condition scans that dir (it was permanently
