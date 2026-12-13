@@ -676,9 +676,12 @@ export async function runEvolution(opts: {
           verdict: r.verdict, decidedBy: r.decidedBy,
           ...(r.target ? { target: describeTarget(r.target) } : {}),
           ...(r.undecidable ? { undecidable: r.undecidable } : {}),
+          ...(r.trial ? { trial: r.trial.state, look: r.trial.look, reason: r.trial.reason } : {}),
         })),
         applied: impact.applied,
       };
+      // a trial still waiting is in no applied line: the log says where it stands
+      for (const r of impact.rows) if (r.trial?.state === 'wait') say(`  canary trial: ${r.skill} - ${r.trial.reason}`);
       for (const a of impact.applied) say(`  impact: ${a}`);
     }
     const decayed = await decayUnusedSkills(home);
@@ -736,8 +739,11 @@ async function proposeSkills(
     const content = ancestor.skillMd ? `its content (first 1500 chars):\n${ancestor.skillMd.slice(0, 1500)}\n` : '';
     // a deferred candidate was never shown wrong: its slot was taken. To ask
     // for a "variation that fixes it" would send the model to mend what was
-    // never judged.
-    lineage = /^deferred/.test(why)
+    // never judged. The same for one whose canary trial ended unjudged: this
+    // home showed its failure mode too rarely, or no skill may be judged by it.
+    lineage = /^canary trial over, unjudged/.test(why)
+      ? `\nPast candidate not judged (sampled from the archive - its canary trial ended without a verdict; nothing in it was shown wrong, and nothing showed it helps either):\nname: ${ancestor.name}\nnot judged because: ${why}\n${content}`
+      : /^deferred/.test(why)
       ? `\nPast candidate not judged (sampled from the archive - the canary slot for its failure mode was taken; nothing in it was shown wrong, so it may be proposed again as it is):\nname: ${ancestor.name}\nnot judged because: ${why}\n${content}`
       : `\nPast rejected candidate (sampled from the archive - learn from why it failed, propose a VARIATION that fixes it):\nname: ${ancestor.name}\nrejected because: ${why}\n${content}`;
     if (mergeWith) {

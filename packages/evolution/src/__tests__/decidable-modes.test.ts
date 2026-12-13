@@ -21,7 +21,7 @@ import {
   decidable, decidableNote, precisionLowerBound, undecidableBecause,
   type Precision, type SessionAuditReport,
 } from '../session-audit.ts';
-import { listCanary, promoteSkill, writeDraft, writeSkillTarget } from '../skills.ts';
+import { listCanary, listDrafts, promoteSkill, writeDraft, writeSkillTarget } from '../skills.ts';
 
 const EVIDENCE = 'website/evidence/experiments/selfevo-audit-2026-12-13';
 const ROUNDS = ['precision-2026-12-13.json', 'precision-2026-12-13-after.json', 'precision-2026-12-13-after2.json'];
@@ -139,14 +139,16 @@ test('the audit report has a column that says which failure mode may decide a sk
   }
 });
 
-test('a skill named for a failure mode no skill may be judged by decides nothing, however much data there is, and the row says why', async () => {
+test('a skill named for a failure mode no skill may be judged by decides nothing, however much data there is: its trial is over at once, it leaves the slot, and the row says why', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hmh-undecidable-'));
   try {
     await writeDraft(home, 'verify-after-edit', '---\nname: verify-after-edit\ndescription: run a check after the edit\n---\nsteps');
     await writeSkillTarget(home, 'verify-after-edit', 'unverified-edit');
     await promoteSkill(home, 'verify-after-edit', { canary: true });
+    // written after the skill was seated: a trial reads the records since then
+    const now = new Date().toISOString();
     const line = (n: number, injected: string[], modes: Insight['failureModes']): string => JSON.stringify({
-      time: '2026-12-14T00:00:00.000Z', session: `s${n}`, task: `task ${n}`, outcome: 'ok', turns: 1, toolUses: 1, toolsUsed: [], skillsInjected: injected, failureModes: modes,
+      time: now, session: `s${n}`, task: `task ${n}`, outcome: 'ok', turns: 1, toolUses: 1, toolsUsed: [], skillsInjected: injected, failureModes: modes,
     } satisfies Insight);
     const rows: string[] = [];
     // 40 with the skill, 4 with the mode; 40 without, 20 with it. On the counts alone this promotes at once.
@@ -156,10 +158,12 @@ test('a skill named for a failure mode no skill may be judged by decides nothing
     await writeFile(join(home, 'insights', 'insights.jsonl'), rows.join('\n') + '\n', 'utf8');
     const { rows: report, applied } = await impactReport(home);
     const row = report[0]!;
-    assert.deepEqual([row.verdict, row.decidedBy, row.undecidable], ['insufficient-data', 'failure-mode', 'below-floor']);
+    assert.deepEqual([row.verdict, row.decidedBy, row.undecidable, row.trial?.state], ['insufficient-data', 'failure-mode', 'below-floor', 'unjudged']);
     assert.deepEqual([row.target?.failureMode, row.target?.exposed, row.target?.control], ['unverified-edit', { sessions: 40, withMode: 4, rate: 0.1 }, { sessions: 40, withMode: 20, rate: 0.5 }], 'the counts are still shown');
-    assert.deepEqual(applied, [], 'nothing is done to the skill');
-    assert.deepEqual((await listCanary(home)).map((s) => s.name), ['verify-after-edit'], 'it stays a canary');
+    // nothing was decided - and more sessions would change nothing, so the trial is over and the slot is not held for good
+    assert.deepEqual(applied, ['trial over (unjudged): verify-after-edit leaves the canary slot for the draft - no skill may be judged by "unverified-edit" today, so no number of sessions would settle it']);
+    assert.deepEqual((await listCanary(home)).map((s) => s.name), [], 'it left the slot');
+    assert.ok((await listDrafts(home)).some((s) => s.name === 'verify-after-edit'), 'for the draft: nothing is deleted');
   } finally {
     await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }

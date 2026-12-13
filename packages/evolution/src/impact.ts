@@ -22,7 +22,8 @@ import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/prom
 import { join } from 'node:path';
 import { readConfigObjectSafe } from '@hmharness/kernel';
 import { readFailureModes, type Insight } from './insights.ts';
-import { skillTarget } from './skills.ts';
+import { skillSeatedAt, skillTarget, type SkillEntry } from './skills.ts';
+import { assessTrial, daysAgo, readTrial, writeTrial, type TrialVerdict } from './trial.ts';
 import { undecidableBecause, type Undecidable } from './session-audit.ts';
 
 /* ---------------- evolution budget gate ---------------- */
@@ -69,7 +70,8 @@ export interface ParetoEntry {
   name: string;
   parentInsights: string[];
   rejectedReason?: string;
-  /** absent scores mean the candidate was never benched: deferred before its bench */
+  /** absent scores: no score was kept for this entry - a candidate deferred
+   *  before its bench, or one judged by its canary trial */
   scores: { train?: number; holdout?: number };
   metaModel: string;
   at: string;
@@ -147,8 +149,14 @@ export interface ImpactRow {
   /** why the failure mode the skill named decides nothing here: it is one no
    *  skill may be judged by (never measured, not well enough, or the
    *  framework's own to repair). The verdict is then `insufficient-data`
-   *  whatever the counts, and more sessions will not change it. */
+   *  whatever the counts, and more sessions will not change it; the trial
+   *  is over all the same, and the skill leaves its slot. */
   undecidable?: Undecidable;
+  /** The trial for a skill that names its failure mode (trial.ts): what it
+   *  says at this run of the loop. `verdict` follows its state, except that
+   *  a trial still waiting, and one over without a verdict, both read
+   *  `insufficient-data`: nothing was decided. */
+  trial?: TrialVerdict;
   /** which signal the verdict rests on: the failure mode the skill named, or
    *  - for a skill that names none - whether an answer came */
   decidedBy: 'failure-mode' | 'final-answer';
@@ -175,19 +183,9 @@ export function modeSide(arr: readonly Insight[], mode: string): ModeSide {
   return { sessions, withMode, rate: sessions ? withMode / sessions : 0 };
 }
 
-/** Records with a trajectory on each side before a failure mode decides anything. */
+/** Records with a trajectory on each side before the rule for a skill that
+ *  names no failure mode decides anything. */
 export const IMPACT_MIN_SESSIONS = 8;
-
-/** The verdict for a skill that names its failure mode, from that mode's rate
- *  on both sides. Below IMPACT_MIN_SESSIONS on a side nothing is decided, and
- *  the old signal is not fallen back on: whether an answer came was true for
- *  95.9% of 2440 run records and says nothing (plan principle 13). */
-export function verdictByFailureMode(exposed: ModeSide, control: ModeSide, min = IMPACT_MIN_SESSIONS): ImpactRow['verdict'] {
-  if (exposed.sessions < min || control.sessions < min) return 'insufficient-data';
-  if (control.rate - exposed.rate >= 0.10) return 'promote';
-  if (exposed.rate - control.rate >= 0.10) return 'retire';
-  return exposed.sessions >= 30 ? 'keep' : 'insufficient-data';
-}
 
 /** A skill's failure-mode comparison as one line: the mode, then each side's
  *  sessions with it out of those that carry a trajectory. */
@@ -199,8 +197,11 @@ export function describeTarget(target: NonNullable<ImpactRow['target']>): string
 /**
  * The impact loop: for each canary skill, compare sessions where it was
  * injected (Insight.skillsInjected contains it) against sessions where it
- * was not. Promote on evidence, retire on harm, and say so honestly when
- * the data is too thin (never let a small sample auto-graduate anything).
+ * was not. A skill that names its failure mode is judged by its trial
+ * (trial.ts): promoted when the mode is shown rarer with it, retired when
+ * more frequent, and out of the slot when the trial ends otherwise. A skill
+ * that names none keeps the older rule. Say so honestly when the data is too
+ * thin (never let a small sample auto-graduate anything).
  * This is the attribution loop that makes "越用越聪明" falsifiable.
  */
 export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; applied: string[] }> {
@@ -217,23 +218,32 @@ export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; a
   } catch { /* no insights yet */ }
 
   for (const skill of canarySkills) {
-    const exposed = insights.filter((i) => (i.skillsInjected ?? []).includes(skill.name));
-    const control = insights.filter((i) => !(i.skillsInjected ?? []).includes(skill.name));
+    const failureMode = await skillTarget(skill);
+    // A skill that names the failure mode it was proposed for is on trial
+    // from the day it was seated, on the records of both sides written since
+    // (trial.ts): an earlier version of the same name leaves it no records.
+    // The others - written before a proposal could name one - keep the rule
+    // they were promoted under, on every record.
+    const seatedAt = failureMode ? await skillSeatedAt(skill) : null;
+    const inTrial = (arr: Insight[]): Insight[] => (seatedAt === null ? arr : arr.filter((i) => Date.parse(i.time) >= seatedAt));
+    const exposed = inTrial(insights.filter((i) => (i.skillsInjected ?? []).includes(skill.name)));
+    const control = inTrial(insights.filter((i) => !(i.skillsInjected ?? []).includes(skill.name)));
     const okRate = (arr: Insight[]) => arr.length ? arr.filter((i) => i.outcome === 'ok').length / arr.length : 0;
     let verdict: ImpactRow['verdict'] = 'insufficient-data';
     let target: ImpactRow['target'];
     let undecidable: Undecidable | undefined;
-    // A skill that names the failure mode it was proposed for is judged on
-    // that mode, and only on it. The others - written before a proposal could
-    // name one - keep the rule they were promoted under.
-    const failureMode = await skillTarget(skill);
+    let trial: TrialVerdict | undefined;
     if (failureMode) {
       target = { failureMode, exposed: modeSide(exposed, failureMode), control: modeSide(control, failureMode) };
       // A failure mode no skill may be judged by decides nothing, and the old
-      // signal is not fallen back on either (plan principle 13). A skill named
-      // for one before this rule existed stays a canary that decides nothing.
+      // signal is not fallen back on either (plan principle 13).
       undecidable = undecidableBecause(failureMode) ?? undefined;
-      verdict = undecidable ? 'insufficient-data' : verdictByFailureMode(target.exposed, target.control);
+      // A look is taken here once and kept, whatever brings the loop back.
+      const looks = await readTrial(skill.file, seatedAt);
+      const run = assessTrial({ failureMode, exposed: target.exposed, control: target.control, looks, seatedDaysAgo: daysAgo(seatedAt), undecidable });
+      trial = run.verdict;
+      if (run.taken) await writeTrial(skill.file, seatedAt, [...looks, run.taken]);
+      verdict = trial.state === 'wait' || trial.state === 'unjudged' ? 'insufficient-data' : trial.state;
     } else if (exposed.length >= IMPACT_MIN_SESSIONS && control.length >= IMPACT_MIN_SESSIONS) {
       const e = okRate(exposed), c = okRate(control);
       if (e >= c + 0.10) verdict = 'promote';
@@ -244,19 +254,60 @@ export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; a
       skill: skill.name, window: 'canary-period',
       exposed: { sessions: exposed.length, okRate: okRate(exposed) }, control: { sessions: control.length, okRate: okRate(control) },
       verdict, decidedBy: failureMode ? 'failure-mode' : 'final-answer', ...(target ? { target } : {}), ...(undecidable ? { undecidable } : {}),
+      ...(trial ? { trial } : {}),
     });
   }
 
   // Apply the verdicts (the loop's decision, not the gate's).
-  const { promoteCanary, retireCanary } = await import('./skills.ts');
+  const { promoteCanary, retireCanary, isPinned } = await import('./skills.ts');
   for (const row of rows) {
+    const skill = canarySkills.find((s) => s.name === row.skill)!;
+    const trial = row.trial;
+    // a trial over without a verdict leaves the slot the same way
+    const over = trial?.state === 'keep' || trial?.state === 'unjudged';
+    if (row.verdict === 'insufficient-data' && !over) continue;
+    // what the user pinned, evolution never moves: the verdict is said, nothing is done
+    if (await isPinned(skill.file)) {
+      applied.push(`pinned, not moved: ${row.skill} stays where the user put it (${trial ? trial.reason : row.verdict})`);
+      continue;
+    }
     if (row.verdict === 'promote') {
-      if (await promoteCanary(home, row.skill)) applied.push(`promoted to active: ${row.skill}`);
+      if (await promoteCanary(home, row.skill)) applied.push(trial ? `promoted to active: ${row.skill} (${trial.reason})` : `promoted to active: ${row.skill}`);
     } else if (row.verdict === 'retire') {
-      if (await retireCanary(home, row.skill)) applied.push(`retired to draft: ${row.skill} (harmful in canary)`);
+      // read before the skill moves: a trial's end goes into the archive
+      const skillMd = trial ? await skillText(skill.file) : undefined;
+      if (await retireCanary(home, row.skill)) {
+        applied.push(trial ? `retired to draft: ${row.skill} (${trial.reason})` : `retired to draft: ${row.skill} (harmful in canary)`);
+        if (trial) await recordTrialEnd(home, skill, trial, skillMd);
+      }
+    } else if (trial && over) {
+      // The trial is over and showed nothing, or nothing here could judge
+      // it: the slot goes to the next candidate.
+      const skillMd = await skillText(skill.file);
+      if (await retireCanary(home, row.skill)) {
+        applied.push(`trial over (${trial.state}): ${row.skill} leaves the canary slot for the draft - ${trial.reason}`);
+        await recordTrialEnd(home, skill, trial, skillMd);
+      }
     }
   }
   return { rows, applied };
+}
+
+async function skillText(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+const TRIAL_END = { keep: 'canary trial over, no effect shown', unjudged: 'canary trial over, unjudged', retire: 'canary trial over, harmful' } as const;
+
+/** A trial that ended against the skill, or without a verdict, goes into the
+ *  archive: the next proposal may learn from it - a variation of one that
+ *  showed no effect, or one this home could not judge. */
+async function recordTrialEnd(home: string, skill: SkillEntry, trial: TrialVerdict, skillMd: string | undefined): Promise<void> {
+  await recordParetoEntry(home, { name: skill.name, parentInsights: [], rejectedReason: `${TRIAL_END[trial.state as keyof typeof TRIAL_END]}: ${trial.reason}`, scores: {}, metaModel: '', at: new Date().toISOString(), ...(skillMd !== undefined ? { skillMd } : {}) });
 }
 
 /* ---------------- decay (30 days unused) ---------------- */

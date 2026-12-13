@@ -720,29 +720,34 @@ flags:
   }
   if (cmd === 'bench') {
     await initHome();
-    // `hmh bench --impact`: the canary A/B report - which experimental
-    // skills earned full activation on evidence, which retired, which
-    // need more data. The observability half of self-evolution (P0).
+    // `hmh bench --impact`: the canary report - which experimental skills
+    // earned full activation on evidence, which retired, which are still on
+    // trial. The observability half of self-evolution (P0).
     if (rest.includes('--impact')) {
-      const { impactReport, describeTarget, decidableNote, IMPACT_MIN_SESSIONS } = await import('@hmharness/evolution');
+      const { impactReport, decidableNote } = await import('@hmharness/evolution');
       const { rows, applied } = await impactReport(homeDir());
       if (rows.length === 0) {
         stdout.write(DIM('no canary skills under evaluation\n'));
         return;
       }
       for (const r of rows) {
-        const badge = r.verdict === 'promote' ? GREEN('PROMOTE') : r.verdict === 'retire' ? YELLOW('RETIRE') : r.verdict === 'keep' ? GREEN('KEEP') : DIM('needs data');
+        // a skill that names its failure mode is judged by its trial: the
+        // badge names what happens to its slot. "NO EFFECT" and "UNJUDGED"
+        // mean the trial is over and the skill left the slot for the draft.
+        const t = r.trial;
+        const badge = t
+          ? { promote: GREEN('PROMOTE'), retire: YELLOW('RETIRE'), keep: DIM('NO EFFECT'), unjudged: DIM('UNJUDGED'), wait: DIM('IN TRIAL') }[t.state]
+          : r.verdict === 'promote' ? GREEN('PROMOTE') : r.verdict === 'retire' ? YELLOW('RETIRE') : r.verdict === 'keep' ? GREEN('KEEP') : DIM('needs data');
         stdout.write(`${badge.padEnd(10)} ${r.skill} — exposed ${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}% vs control ${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%\n`);
-        // a skill that names the failure mode it was proposed for is judged on that mode
-        if (r.target) {
-          // a mode no skill may be judged by needs no more sessions: the line says why it decides nothing
-          const why = r.undecidable
-            ? ` — this failure mode decides nothing: ${decidableNote(r.target.failureMode, 'en')}`
-            : r.verdict === 'insufficient-data' ? ` — needs ${IMPACT_MIN_SESSIONS} sessions with a trajectory on each side` : '';
-          stdout.write(DIM(`           ${describeTarget(r.target)}${why}\n`));
+        // the trial's line carries the mode and both sides; a mode no skill
+        // may be judged by also says why it decides nothing
+        if (t) {
+          const why = t.state === 'unjudged' && r.undecidable ? ` - ${decidableNote(r.target!.failureMode, 'en')}` : '';
+          stdout.write(DIM(`           ${t.reason}${why}\n`));
         }
       }
-      if (applied.length) stdout.write('\n' + applied.map((a) => CYAN('✓ ') + a).join('\n') + '\n');
+      // a pinned skill is not moved: that line says what was decided, not what was done
+      if (applied.length) stdout.write('\n' + applied.map((a) => (a.startsWith('pinned, not moved: ') ? DIM('• ') : CYAN('✓ ')) + a).join('\n') + '\n');
       else stdout.write(DIM('\n(no verdicts strong enough to act on - honesty over noise)\n'));
       return;
     }
