@@ -25,6 +25,16 @@
 
   /** @type {{port?: number, token?: string}} persisted bridge binding */
   let binding = {};
+  // Bumped by every change made in memory (setToken / setPort), and counted
+  // while a change is still being written. storage.local.get
+  // answers in its own time, and the worker asks more than once while it
+  // starts (its own boot, onStartup, onInstalled): an answer that was read
+  // before a change, or while one was being written, describes the past.
+  // Applied, it wiped a token that had just been granted (v0.23.62 release
+  // run, Edge: the boot had paired, onStartup's load answered 300 ms later
+  // with "no token", and the extension sat unpaired until the next alarm).
+  let bindingRev = 0;
+  let savesPending = 0;
   let stream = null;          // active AbortController while attached
   let reconnectTimer = null;
   let backoff = RECONNECT_MIN_MS;
@@ -35,25 +45,38 @@
   // ------------------------------------------------------------ persistence
 
   async function loadBinding() {
+    const rev = bindingRev;
+    const stale = () => rev !== bindingRev || savesPending > 0;
     try {
-      if (!api.storage?.local?.get) { dbg('storage API UNAVAILABLE'); binding = { tokenMemOnly: true }; return binding; }
+      if (!api.storage?.local?.get) { dbg('storage API UNAVAILABLE'); return adoptBinding({ tokenMemOnly: true }); }
       const got = await api.storage.local.get(['port', 'token']);
-      binding = { port: got.port, token: got.token };
-    } catch (e) { dbg('load ERR ' + e); binding = {}; }
-    return binding;
+      if (stale()) { dbg('load stale — the in-memory binding is newer'); return binding; }
+      return adoptBinding({ port: got.port, token: got.token });
+    } catch (e) { dbg('load ERR ' + e); return stale() ? binding : adoptBinding({}); }
   }
+  /** The ways the binding changes in memory. Nothing else writes it, and
+   *  nothing else writes storage, so loadBinding can tell a stored answer from
+   *  a newer in-memory one. Adopting a stored answer is not a change of this
+   *  kind: two answers read in the same epoch carry the same state. */
+  function adoptBinding(next) { binding = next; return binding; }
+  function setToken(token) { binding.token = token; bindingRev++; }
+  function setPort(port) { binding.port = port; bindingRev++; }
   async function saveBinding() {
     // RACE, not await (round 59): a hung storage.set froze the SW between
     // announce and attach (field: announce every 30s, attach never) — the
     // in-memory token is enough to attach; persistence catches up or not.
+    const saved = binding.token;
+    savesPending++;
     let write;
     try {
       write = api.storage.local.set({ port: binding.port, token: binding.token })
-        .then(() => dbg('save ok token=' + (binding.token ? binding.token.slice(0, 8) : 'none')))
-        .catch((e) => dbg('save ERR ' + e));
-    } catch (e) { dbg('set SYNC-THROW ' + e); return; }
-    const timer = new Promise((r) => setTimeout(() => { dbg('save HUNG — proceeding with in-memory token'); r(); }, 3000));
-    await Promise.race([write, timer]);
+        .then(() => dbg('save ok token=' + (saved ? saved.slice(0, 8) : 'none')))
+        .catch((e) => dbg('save ERR ' + e))
+        .finally(() => { savesPending--; });
+    } catch (e) { savesPending--; dbg('set SYNC-THROW ' + e); return; }
+    let timerId = null;
+    const timer = new Promise((r) => { timerId = setTimeout(() => { timerId = null; dbg('save HUNG — proceeding with in-memory token'); r(); }, 3000); });
+    try { await Promise.race([write, timer]); } finally { if (timerId) clearTimeout(timerId); }
   }
 
   // ------------------------------------------------------------------ badge
@@ -85,7 +108,7 @@
       // token revoked server-side: drop it and SELF-HEAL via auto-pair
       // (the throw alone used to strand the worker unpaired until the
       // 30s alarm — which never fires on some suspended workers)
-      binding.token = undefined;
+      setToken(undefined);
       await saveBinding();
       badge('unpaired');
       void announceAndAutoPair();
@@ -120,7 +143,7 @@
         body: JSON.stringify({ extBaseUrl: api.runtime.getURL(''), browser: detectBrowser(), extVersion: api.runtime.getManifest().version }),
       })).json();
       if (j.token) {
-        binding.token = j.token;
+        setToken(j.token);
         await saveBinding();
         try {
           const rb = await api.storage.local.get(['token', 'port']);
@@ -171,7 +194,7 @@
         // no token returns immediately; recovery then depended on the 30s
         // alarm, which never fires on some engines' suspended workers).
         dbg('attach 401 — self-heal');
-        binding.token = undefined;
+        setToken(undefined);
         await saveBinding();
         badge('unpaired');
         void announceAndAutoPair();
@@ -454,7 +477,7 @@
       if (msg && msg.type === 'hmh-setport') {
         // custom bridge port (default 7789); re-announce immediately —
         // auto-pair works against any port the bridge runs on
-        binding.port = Number(msg.port) || DEFAULT_PORT;
+        setPort(Number(msg.port) || DEFAULT_PORT);
         await saveBinding();
         void announceAndAutoPair();
         return { ok: true };
@@ -466,7 +489,7 @@
         return { ok: true };
       }
       if (msg && msg.type === 'hmh-disconnect') {
-        binding.token = undefined;
+        setToken(undefined);
         await saveBinding();
         if (stream) { stream.abort(); stream = null; }
         badge('unpaired');
