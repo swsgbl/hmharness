@@ -2,13 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0B1E3A">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#070F1E">
 <title>hmharness 鸿蒙模拟器全链路证明：scaffold 到 uninstall 的设备回路</title>
 <meta name="description" content="hmharness 模拟器设备回路证据页：公开记录 scaffold、schema_check、build、install、launch、hilog 回读 EntryAbility onCreate、uninstall 七步，并链接公开 e2e-device.mts、ROADMAP 与 DEVLOG。">
 <link rel="canonical" href="https://swsgbl.github.io/hmharness/device-loop-proof.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="hmharness">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://swsgbl.github.io/hmharness/device-loop-proof.html">
+<meta property="og:title" content="hmharness 鸿蒙模拟器全链路证明：scaffold 到 uninstall 的设备回路">
+<meta property="og:description" content="hmharness 模拟器设备回路证据页：公开记录 scaffold、schema_check、build、install、launch、hilog 回读 EntryAbility onCreate、uninstall 七步，并链接公开 e2e-device.mts、ROADMAP 与 DEVLOG。">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B1E3A'/><circle cx='32' cy='18' r='9' fill='%234FD8EB'/><text x='32' y='52' font-size='26' font-weight='bold' text-anchor='middle' fill='white' font-family='monospace'>hm</text></svg>">
+<script>(function(){try{var s=localStorage.getItem('hmh-theme');document.documentElement.dataset.theme=s==='light'||s==='dark'?s:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}})();</script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -45,76 +53,35 @@
   ]
 }
 </script>
-<style>
-:root{--navy:#0B1E3A;--cyan:#4FD8EB;--ice:#EAF4FA;--text:#DCE8F2;--dim:#8FA8C0;--card:rgba(13,32,58,.72);--line:rgba(79,216,235,.22);--maxw:920px;color-scheme:dark;}
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--navy);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.72}
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
-a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
-nav{position:sticky;top:0;z-index:10;background:rgba(9,22,42,.88);border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
-nav .wrap{display:flex;justify-content:space-between;align-items:center;min-height:60px;flex-wrap:wrap;gap:8px 16px;padding-top:8px;padding-bottom:8px;font-size:0.90625rem}
-.logo{font-weight:700;color:#fff}.logo span{color:var(--cyan)}
-header{padding:64px 0 34px}
-.eyebrow{color:var(--cyan);font-size:0.8125rem;font-weight:700;letter-spacing:1px}
-h1{margin:10px 0 14px;font-size:clamp(1.75rem,4.5vw,2.625rem);line-height:1.22;color:#fff}
-.summary{max-width:720px;color:var(--dim)}
-.answer{margin:24px 0;border-left:3px solid var(--cyan);background:rgba(79,216,235,.08);padding:16px 18px;color:var(--ice)}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
-.btn{display:inline-block;padding:10px 18px;border-radius:999px;border:1px solid var(--line);color:var(--ice);font-weight:650}
-.btn-primary{background:linear-gradient(135deg,var(--cyan),#2FA8D8);color:#04121F;border-color:transparent}
-section{padding:32px 0}
-h2{font-size:1.5rem;color:#fff;margin-bottom:14px}
-p{color:var(--dim)}.summary,.answer{font-size:1rem}
-.steps{display:grid;gap:12px;margin-top:18px}
-.step{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:start;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:16px}
-.num{min-width:34px;height:34px;border-radius:50%;background:rgba(79,216,235,.14);color:var(--cyan);display:flex;align-items:center;justify-content:center;font-weight:800}
-.step h3{font-size:1rem;color:#fff;margin-bottom:4px}.step p{font-size:0.90625rem}
-code,pre{font-family:Consolas,"Cascadia Code",monospace}
-code{color:var(--cyan);background:rgba(79,216,235,.09);padding:1px 5px;border-radius:4px}
-pre{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:rgba(5,14,28,.82);color:var(--ice);overflow-x:auto;white-space:pre}
-.sources{margin-top:16px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.sources div{display:grid;grid-template-columns:190px 1fr;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line);background:var(--card)}
-.sources div:last-child{border-bottom:0}.sources b{color:#fff}.sources span{font-size:0.90625rem}
-.boundary{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:18px}
-.boundary li{margin:8px 0 0 20px;color:var(--dim)}
-footer{border-top:1px solid var(--line);padding:36px 0 48px;color:var(--dim);font-size:0.8125rem;text-align:center}
-footer .legal{max-width:760px;margin:16px auto 0;line-height:1.8}
-@media(max-width:620px){.step{grid-template-columns:1fr}.sources div{grid-template-columns:1fr}}
-/* long unbreakable tokens and URLs wrap instead of widening the page */
-body{overflow-wrap:break-word}
-/* skip link: off-screen until it has the keyboard focus, then fixed over the nav */
-.skip{position:fixed;left:16px;top:-64px;z-index:60;padding:10px 16px;background:var(--cyan);color:#04121F;font-weight:600;border-radius:0 0 10px 10px}
-.skip:focus{top:0}
-/* anchor targets (the skip link, the FAQ's Q-links) land clear of the sticky nav */
-html{scroll-padding-top:76px}
-/* headings wrap as a block and body text avoids a lone last word (ignored where unsupported) */
-h1,h2{text-wrap:balance}
-p,li{text-wrap:pretty}
-pre:focus-visible,.table-wrap:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-/* print: light text on a dark page would print as near-white on white paper */
-@media print{
-  :root{--navy:#fff;--text:#000;--dim:#222;--ice:#000;--cyan:#00335c;--card:#fff;--line:#999}
-  body{background:#fff}
-  nav,.skip{display:none}
-  a{color:#00335c;text-decoration:underline}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere}
-  .table-wrap{overflow:visible}
-  table{min-width:0}
-}
-pre code{background:none;padding:0;color:inherit;border-radius:0}
-</style>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
-<nav><div class="wrap">
-  <div class="logo"><span>hm</span> hmharness</div>
-  <div><a href="./">首页</a> · <a href="evidence/">证据页</a> · <a href="https://github.com/swsgbl/hmharness">GitHub</a></div>
-</div></nav>
 
-<main>
-<header><div class="wrap">
-  <div class="eyebrow">设备回路证据索引 · <span lang="en">EVIDENCE DATE 2026-09-05</span></div>
-  <h1 id="main" tabindex="-1">hmharness 鸿蒙模拟器全链路证明：scaffold 到 uninstall</h1>
+<header class="site-head"><nav class="site-nav wrap" aria-label="站点导航">
+  <a class="brand" href="./" aria-label="hmharness 首页"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#0B1E3A"/><circle cx="32" cy="18" r="9" fill="#4FD8EB"/><text x="32" y="52" font-size="26" font-weight="bold" text-anchor="middle" fill="#fff" font-family="Consolas,monospace">hm</text></svg><span>hm</span><span class="brand-sub">hmharness</span></a>
+  <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="菜单"><i data-icon="menu" aria-hidden="true"></i></button>
+  <div class="nav-menu" id="site-menu">
+    <ul class="nav-links">
+      <li><a href="./#download">下载</a></li>
+      <li><a href="./#install">快速开始</a></li>
+      <li><a href="./#features">特性</a></li>
+      <li><a href="./#cognitive">认知层</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="evidence/">证据</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换到浅色"><i data-icon="sun" aria-hidden="true"></i></button>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub<i data-icon="external" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</nav></header>
+<main id="main" class="evidence" data-toc data-nav="evidence/" tabindex="-1">
+<header class="page-head"><div class="wrap">
+  <div class="crumbs"><a href="./">首页</a> › 设备回路证明</div>
+<div class="eyebrow">设备回路证据索引 · <span lang="en">EVIDENCE DATE 2026-09-05</span></div>
+  <h1>hmharness 鸿蒙模拟器全链路证明：scaffold 到 uninstall</h1>
   <p class="summary">本页回答一个具体问题：AI 生成的鸿蒙工程是否真的进了模拟器、启动了 Ability、打出了自己的日志，并在验证后清理？下面每一步都指向公开脚本或公开开发记录，不做口头承诺。</p>
   <div class="answer">可以。公开记录显示，hmharness 以 <code>127.0.0.1:5555</code> 模拟器为 hdc 目标，一次跑通 <code>scaffold → schema_check → build → install → launch → hilog → uninstall</code>，hilog 回读到应用自身的 <code>EntryAbility onCreate</code>，全链零人工介入。当前公开脚本仍可用来在你自己的 SDK 与模拟器环境中复现实验。</div>
   <div class="actions">
@@ -124,17 +91,21 @@ pre code{background:none;padding:0;color:inherit;border-radius:0}
   </div>
 </div></header>
 
+<div class="wrap layout-toc">
+  <aside class="toc" aria-label="本页目录"><p class="toc-title">本页目录</p></aside>
+  <div>
+    <details class="toc-mobile"><summary>本页目录</summary><nav aria-label="本页目录"></nav></details>
 <section id="seven-steps"><div class="wrap">
   <h2>七步链路与公开证据</h2>
   <p>下列结果来自 2026-09-05 已公开的 ROADMAP 与 DEVLOG 记录；实验脚本在仓库 <code>scripts/e2e-device.mts</code> 中公开。页面本身不把历史记录冒充为当前运行结果。</p>
-  <div class="steps">
-    <div class="step" data-step="scaffold"><div class="num">1</div><div><h3>scaffold：生成工程</h3><p><code>scaffoldProject</code> 创建 <code>DevE2E</code> 工程与 <code>com.example.deve2e</code>；公开记录生成 19 个文件。</p></div></div>
-    <div class="step" data-step="schema_check"><div class="num">2</div><div><h3>schema_check：构建前门禁</h3><p>校验工程配置结构；公开记录 3 个配置全部通过，错误在进入构建前暴露。</p></div></div>
-    <div class="step" data-step="build"><div class="num">3</div><div><h3>build：真实 hvigor 构建</h3><p><code>harmony_build</code> 调用本机工具链；公开记录输出 <code>BUILD SUCCESSFUL</code>。</p></div></div>
-    <div class="step" data-step="install"><div class="num">4</div><div><h3>install：安装到模拟器</h3><p>通过 hdc 写入 <code>127.0.0.1:5555</code>；公开记录 <code>bundle installed</code>。</p></div></div>
-    <div class="step" data-step="launch"><div class="num">5</div><div><h3>launch：启动 Ability</h3><p>启动应用 Ability；公开记录 <code>start ability successfully</code>。</p></div></div>
-    <div class="step" data-step="logs"><div class="num">6</div><div><h3>logs：回读 hilog 生命周期证据</h3><p>等待日志落盘后回读并筛选应用日志；公开记录命中 <code>EntryAbility onCreate</code>，证明应用确在模拟器上运行。</p></div></div>
-    <div class="step" data-step="uninstall"><div class="num">7</div><div><h3>uninstall：清理设备</h3><p>按 bundle 卸载测试应用；公开记录 <code>clean</code>，避免把验证残留留给下一个实验。</p></div></div>
+  <div class="loop-steps">
+    <div class="loop-step" data-step="scaffold"><div class="loop-num">1</div><div><h3>scaffold：生成工程</h3><p><code>scaffoldProject</code> 创建 <code>DevE2E</code> 工程与 <code>com.example.deve2e</code>；公开记录生成 19 个文件。</p></div></div>
+    <div class="loop-step" data-step="schema_check"><div class="loop-num">2</div><div><h3>schema_check：构建前门禁</h3><p>校验工程配置结构；公开记录 3 个配置全部通过，错误在进入构建前暴露。</p></div></div>
+    <div class="loop-step" data-step="build"><div class="loop-num">3</div><div><h3>build：真实 hvigor 构建</h3><p><code>harmony_build</code> 调用本机工具链；公开记录输出 <code>BUILD SUCCESSFUL</code>。</p></div></div>
+    <div class="loop-step" data-step="install"><div class="loop-num">4</div><div><h3>install：安装到模拟器</h3><p>通过 hdc 写入 <code>127.0.0.1:5555</code>；公开记录 <code>bundle installed</code>。</p></div></div>
+    <div class="loop-step" data-step="launch"><div class="loop-num">5</div><div><h3>launch：启动 Ability</h3><p>启动应用 Ability；公开记录 <code>start ability successfully</code>。</p></div></div>
+    <div class="loop-step" data-step="logs"><div class="loop-num">6</div><div><h3>logs：回读 hilog 生命周期证据</h3><p>等待日志落盘后回读并筛选应用日志；公开记录命中 <code>EntryAbility onCreate</code>，证明应用确在模拟器上运行。</p></div></div>
+    <div class="loop-step" data-step="uninstall"><div class="loop-num">7</div><div><h3>uninstall：清理设备</h3><p>按 bundle 卸载测试应用；公开记录 <code>clean</code>，避免把验证残留留给下一个实验。</p></div></div>
   </div>
 </div></section>
 
@@ -169,12 +140,34 @@ npx tsx scripts/e2e-device.mts 127.0.0.1:5555</code></pre>
     </ul>
   </div>
 </div></section>
-
+  </div>
+</div>
 </main>
 
-<footer><div class="wrap">
-  <a href="./">hmharness 官网</a> · <a href="faq.html">FAQ</a> · <a href="evidence/">证据页</a> · <a href="llms.txt">llms.txt</a>
-  <div class="legal">HarmonyOS、鸿蒙、OpenHarmony、DevEco Studio 与 hdc 等名称归各自权利人所有，此处仅为描述性合理使用。页面证据来自公开仓库文档与可复现脚本。© 2026 hmharness contributors · MIT License</div>
+<footer class="site-foot"><div class="wrap">
+  <div class="cols">
+    <div><h3>hmharness</h3><ul>
+      <li><a href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub 仓库</a></li>
+      <li><a href="https://www.npmjs.com/package/@hmharness/cli" target="_blank" rel="noopener">npm 包 @hmharness/cli</a></li>
+      <li><a href="https://github.com/swsgbl/hmh-desktop" target="_blank" rel="noopener">桌面版仓库</a></li>
+    </ul></div>
+    <div><h3>文档</h3><ul>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.md" target="_blank" rel="noopener">README（中文）</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.en.md" target="_blank" rel="noopener">README（English）</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">参与贡献</a></li>
+      <li><a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a></li>
+    </ul></div>
+    <div><h3>指南与证据</h3><ul>
+      <li><a href="./#download">下载中心</a></li>
+      <li><a href="quickstart-matrix.html">快速开始验证矩阵</a></li>
+      <li><a href="device-loop-proof.html">设备回路证明</a></li>
+      <li><a href="ecosystem-radar.html">生态雷达防过时指南</a></li>
+      <li><a href="prompt-injection-guardrails.html">Prompt Injection 安全边界</a></li>
+      <li><a href="evidence-provenance.html">证据血缘索引</a> · <a href="evidence/">证据页</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/discussions/4" target="_blank" rel="noopener">环境反馈</a></li>
+    </ul></div>
+  </div>
+  <div class="legal"><b>非官方声明：</b>hmharness 是独立社区开源项目（MIT），与华为（Huawei）、开放原子开源基金会均无隶属、合作或背书关系。"HarmonyOS"、"鸿蒙"、"OpenHarmony"、"DevEco Studio" 等名称与标志归各自权利人所有，此处仅为描述性合理使用。<br>© 2026 hmharness contributors · MIT License</div>
 </div></footer>
 </body>
 </html>
