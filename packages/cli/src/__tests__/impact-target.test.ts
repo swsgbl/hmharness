@@ -52,3 +52,31 @@ test('hmh bench --impact: a skill that names its failure mode shows how that mod
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test('hmh bench --impact: a skill named for a failure mode no skill may be judged by is told so - not that it needs more sessions', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-impact-undecidable-'));
+  try {
+    await writeDraft(home, 'verify-after-edit', '---\nname: verify-after-edit\ndescription: d\n---\nsteps');
+    await writeSkillTarget(home, 'verify-after-edit', 'unverified-edit');
+    await promoteSkill(home, 'verify-after-edit', { canary: true });
+    const base = { time: '2026-12-14T00:00:00.000Z', outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] };
+    const line = (n: number, injected: string[], failureModes: Record<string, number>) => JSON.stringify({ ...base, session: `s${n}`, task: `task ${n}`, skillsInjected: injected, failureModes });
+    // plenty on both sides, and the mode far less frequent with the skill: on the counts alone this promotes
+    const rows: string[] = [];
+    for (let i = 0; i < 10; i++) rows.push(line(i, ['verify-after-edit'], i < 2 ? { 'unverified-edit': 1 } : {}));
+    for (let i = 10; i < 20; i++) rows.push(line(i, [], i < 16 ? { 'unverified-edit': 1 } : {}));
+    await mkdir(join(home, 'insights'), { recursive: true });
+    await writeFile(join(home, 'insights', 'insights.jsonl'), rows.join('\n') + '\n', 'utf8');
+    const r = await cli(['bench', '--impact'], home);
+    assert.equal(r.code, 0, r.err);
+    const row = r.out.split('\n').find((l) => l.includes('verify-after-edit')) ?? '';
+    assert.ok(row.includes('needs data'), 'nothing is decided on a mode no skill may be judged by: ' + r.out);
+    const under = r.out.split('\n').find((l) => l.includes('unverified-edit: exposed')) ?? '';
+    assert.ok(under.includes('unverified-edit: exposed 2/10 (20%), control 6/10 (60%)'), r.out);
+    assert.ok(under.includes('this failure mode decides nothing: measured 9 of 10, lower bound 60%, under 75%; no skill is judged by it'), 'the reason is the measurement, not the count: ' + r.out);
+    assert.ok(!under.includes('needs 8 sessions'), 'more sessions would change nothing: ' + r.out);
+    assert.ok(!r.out.includes('promoted to active'), r.out);
+  } finally {
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

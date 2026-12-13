@@ -22,7 +22,7 @@ import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsTo
 import { appendMemory, readNotes } from './memory.ts';
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
-import { FRAMEWORK_OWNED_MODES, isFrameworkOwned, trajectorySignals, type FailureModeId } from './session-audit.ts';
+import { FRAMEWORK_OWNED_MODES, DECIDABLE_MODES, decidableNote, undecidableBecause, trajectorySignals, type FailureModeId, type Undecidable } from './session-audit.ts';
 
 export interface SkillProposal {
   name: string;
@@ -581,6 +581,7 @@ export async function runEvolution(opts: {
           exposed: `${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}%`, control: `${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%`,
           verdict: r.verdict, decidedBy: r.decidedBy,
           ...(r.target ? { target: describeTarget(r.target) } : {}),
+          ...(r.undecidable ? { undecidable: r.undecidable } : {}),
         })),
         applied: impact.applied,
       };
@@ -622,7 +623,12 @@ async function proposeSkills(
     'A skill is a markdown how-to document the agent reads on demand. Topics must be limited to: HarmonyOS toolchain usage (hdc/hvigorw/ohpm/DevEco), this framework\'s tools (list_dir/read_file/write_file/run_command/remember/harmony_*), and reusable task workflows observed in the signals.',
     'Rules: name is kebab-case; description is one line; skill_md is at most 60 lines with concrete steps and example commands; do NOT propose skills about security config, approval policy, or anything outside the topics; if nothing is genuinely reusable, return an empty array.',
     'COST GATE (learned from repeated rejections): every candidate runs against an output-cost cap - a skill whose text makes the agent MORE verbose on exact-output cases (it restates, adds preambles, or explains around the answer) is auto-rejected even when correctness improves. Write TERSE imperative steps (target under 25 lines): checklists and example commands only; never instruct the agent to add explanations, context, or restatements; the skill itself must teach doing LESS talking, not more.',
-    'signals.trajectory lists what the trajectories of the recent sessions showed: each failure mode with the sessions it touched and example tasks. It is the signal to read - "outcome" only says whether an answer came. A proposal that addresses one of those failure modes says which: "failureMode": "<its id>". When signals.trajectory.withTrajectory is 0, no record carries it yet: propose without a failureMode.',
+    'signals.trajectory lists what the trajectories of the recent sessions showed: each failure mode with the sessions it touched and example tasks. It is the signal to read - "outcome" only says whether an answer came. A proposal that addresses one of those failure modes says which: "failureMode": "<its id>".',
+    // the list is read from the table the refusal goes by, so it cannot fall behind it
+    DECIDABLE_MODES.length
+      ? `Name a failure mode only from this list: ${DECIDABLE_MODES.join(', ')}. Those are the ones a skill may be judged by - the detector of each was measured on real sessions. A proposal naming any other id is dropped before anything is spent on it.`
+      : 'No failure mode may be named today: propose without a failureMode.',
+    'When signals.trajectory.withTrajectory is 0, no record carries it yet: propose without a failureMode.',
     // the list is read from the one the refusal goes by, so it cannot fall behind it
     `Never propose a skill for a failure the framework causes itself and repairs in code - ${FRAMEWORK_OWNED_MODES.join(', ')}. Such a proposal is dropped before anything is spent on it.`,
     'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<id, or leave it out>"}] - no prose, no code fences.',
@@ -643,24 +649,30 @@ async function proposeSkills(
     { role: 'user', content: user },
   ]);
   const { kept: out, refused } = proposalsFrom(r.message.content ?? '[]');
-  for (const x of refused) say(`proposal "${x.name}" dropped: it is for "${x.failureMode}", a failure the framework repairs in code - not a skill's job`);
+  for (const x of refused) say(`proposal "${x.name}" dropped: it is for "${x.failureMode}", ${x.reason === 'framework-owned' ? 'a failure the framework repairs in code - not a skill\'s job' : `a failure mode no skill may be judged by - ${decidableNote(x.failureMode, 'en')}`}`);
   say(`proposals: ${out.length ? out.map((p) => p.name).join(', ') : '(none)'}${ancestor ? ` (ancestor: ${ancestor.name})` : ''}`);
   return out;
 }
 
-/** The proposals in a model's answer, and those refused on sight: one that
+/** The proposals in a model's answer, and those refused on sight. One that
  *  names a failure the framework causes itself is not a skill's job (plan
- *  principle 11 - `windows-command-compatibility` was written for one of those
- *  and was read in none of 2449 sessions). Refused here, before any bench
- *  budget is spent on it. */
-export function proposalsFrom(raw: string): { kept: SkillProposal[]; refused: Array<{ name: string; failureMode: string }> } {
+ *  principle 11 - `windows-command-compatibility` was written for one of
+ *  those and was read in none of 2449 sessions). One that names a mode no
+ *  skill may be judged by - its detector was never measured, or not well
+ *  enough - could only be judged on whether an answer came, which says
+ *  nothing (principle 13). Both are refused here, before any bench budget is
+ *  spent on them. */
+export function proposalsFrom(raw: string): { kept: SkillProposal[]; refused: Array<{ name: string; failureMode: string; reason: Undecidable }> } {
   const kept: SkillProposal[] = [];
-  const refused: Array<{ name: string; failureMode: string }> = [];
+  const refused: Array<{ name: string; failureMode: string; reason: Undecidable }> = [];
   for (const item of parseJsonArray(raw)) {
     const o = item as Record<string, unknown>;
     if (typeof o.name !== 'string' || typeof o.skill_md !== 'string' || !o.name || !o.skill_md) continue;
     const failureMode = typeof o.failureMode === 'string' && o.failureMode ? o.failureMode : undefined;
-    if (failureMode && isFrameworkOwned(failureMode)) { refused.push({ name: o.name, failureMode }); continue; }
+    if (failureMode) {
+      const why = undecidableBecause(failureMode);
+      if (why) { refused.push({ name: o.name, failureMode, reason: why }); continue; }
+    }
     kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}) });
   }
   return { kept, refused };
