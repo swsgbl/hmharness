@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { controlsVerdict, checkTask, checkTaskSet, type ControlReadings } from '../agentic-controls.ts';
-import { judgeWorkspace, materializeWorkspace, parseTestLog, runTestFiles, strip, verdictFromLog, type JudgeOutcome, type JudgeReason, type JudgeResult, type RunTests } from '../agentic-judge.ts';
+import { judgeWorkspace, materializeWorkspace, parseTestLog, runTestFiles, strip, testRunnerArgs, verdictFromLog, type JudgeOutcome, type JudgeReason, type JudgeResult, type RunTests } from '../agentic-judge.ts';
 import { isWorkspacePath, listAgenticTasks, loadAgenticTask, type AgenticTaskMeta } from '../agentic-task.ts';
 
 const line = (name: string, ok: boolean): string => `${ok ? '✔' : '✖'} ${name} (${ok ? '1.2' : '3.4'}ms)`;
@@ -298,4 +298,7 @@ test('the controls on a real task with the real runner, outside the repository',
   // a log straight from the runner reads clean
   const run = runTestFiles(ws, ['sum.test.mjs']);
   assert.deepEqual([run.timedOut, /\x1b/.test(run.log)], [false, false]);
+  // and the runner names its reporter: node 22's default is TAP, which the reader does not know
+  const args = testRunnerArgs(['sum.test.mjs']);
+  assert.deepEqual([args[0], args[2], args[3], args[4]], ['--import', '--test', '--test-reporter=spec', 'sum.test.mjs']);
 }));

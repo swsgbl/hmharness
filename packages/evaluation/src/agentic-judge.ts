@@ -79,6 +79,12 @@ const TSX: string = (() => {
   try { return import.meta.resolve('tsx'); } catch { return 'tsx'; }
 })();
 
+/** What the runner asks node for. The reporter is named: node 22 prints TAP
+ *  when its output is not a terminal, and the reader of a log knows only
+ *  spec - on node 22 (the oldest this package takes) an unnamed reporter left
+ *  every log unread. */
+export const testRunnerArgs = (files: readonly string[]): string[] => ['--import', TSX, '--test', '--test-reporter=spec', ...files];
+
 /** node's test runner on `files`, run from `cwd`. The node that runs this process is the node that runs them. */
 export const runTestFiles: RunTests = (cwd, files) => {
   // node's own test runner marks the files it runs with NODE_TEST_CONTEXT. Left in the
@@ -86,7 +92,7 @@ export const runTestFiles: RunTests = (cwd, files) => {
   // the controls were first run from inside this package's test suite).
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, ['--import', TSX, '--test', ...files], { cwd, env, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 << 20, windowsHide: true });
+  const r = spawnSync(process.execPath, testRunnerArgs(files), { cwd, env, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 << 20, windowsHide: true });
   return { log: strip((r.stdout || '') + (r.stderr || '')), exit: r.status, timedOut: (r.error as { code?: string } | undefined)?.code === 'ETIMEDOUT' };
 };
 
