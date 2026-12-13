@@ -104,6 +104,27 @@ export function sanitizeToolCalls<T extends { function: { arguments: string } }>
   });
 }
 
+/** The arguments a tool's schema requires and the call leaves out - absent, or
+ *  a blank string. Read before anything else happens to a call: the action
+ *  gate, an approval card and the tool itself all come after it. Until
+ *  2026-12 an `edit_file` call without `path` was approved first and then
+ *  opened a file called "undefined" - 77 of the 79 "path missing" failures in
+ *  243 real sessions were that. */
+export function missingArguments(tool: { parameters?: { required?: string[] } }, args: Record<string, unknown>): string[] {
+  return (tool.parameters?.required ?? []).filter((k) => {
+    const v = args[k];
+    return v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+  });
+}
+
+/** What the model is told: which arguments are missing and which are
+ *  required, so that the next call can be the right one. */
+export function missingArgumentsNote(name: string, tool: { parameters?: { required?: string[] } }, missing: string[]): string {
+  const quoted = (list: string[]) => list.map((k) => `\`${k}\``).join(', ');
+  return `${name} was not run: the call is missing ${missing.length === 1 ? 'the argument' : 'the arguments'} ${quoted(missing)} `
+    + `(required: ${quoted(tool.parameters?.required ?? [])}). Repeat the call with ${missing.length === 1 ? 'it' : 'them'}.`;
+}
+
 /** Appended to a final answer the output cap severed (finish_reason 'length'):
  *  the one place the user learns the reply is not whole. */
 export const TRUNCATED_TAIL = '\n\n[Reply truncated: the model hit its output length limit. Send "continue" to have it pick up where it stopped.]';
@@ -415,6 +436,7 @@ export async function runLoop(opts: {
       }
       events?.onToolCall?.(name, args);
       const tool = registry.get(name);
+      const missing = tool ? missingArguments(tool, args) : [];
       const p: Planned = { call, name, args, output: '', isError: false, skip: false };
       if (!tool) {
         p.output = `unknown tool: ${name}`;
@@ -426,6 +448,12 @@ export async function runLoop(opts: {
           : rawArgs
             ? `unparseable tool arguments for ${name} (arguments must be valid JSON — repeat the call with complete JSON): ${rawArgs.slice(0, 200)}`
             : `empty tool arguments for ${name} (arguments must be valid JSON — repeat the call with complete JSON)`;
+        p.isError = true;
+        p.skip = true;
+      } else if (missing.length) {
+        // a call that leaves out a required argument can never run: no gate,
+        // no approval card, no execution - the model is told what is missing
+        p.output = missingArgumentsNote(name, tool, missing);
         p.isError = true;
         p.skip = true;
       } else {
