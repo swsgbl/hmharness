@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runEvolution, type ProposalOutcome } from '../evolve.ts';
+import { runEvolution, type ProposalOutcome, type SkillProposal } from '../evolve.ts';
 import type { BenchCase } from '../bench.ts';
 
 const PASS = 'hdc hvigorw ohpm HMH-OK OK1 OK2'; // passes every case of the seeded set and of t1 / t2
@@ -30,7 +30,9 @@ const PASS = 'hdc hvigorw ohpm HMH-OK OK1 OK2'; // passes every case of the seed
 const wordy = (tokens: number) => PASS.padEnd(tokens * 4, 'x');
 const neverProvider = { name: 'unused', baseUrl: 'http://x', model: 'm', apiKey: 'k' } as never;
 const noopLog = () => {};
-const SKILL = { name: 'even-keel', description: 'd', skill_md: '# even\nreferences not rules' };
+/** The preset names the failure mode a skill may be judged by today: since 2026-12-14 a proposal that names none is held, not benched (canary-slots.test.ts). */
+const MODE = 'edit-target-miss';
+const SKILL: SkillProposal = { name: 'even-keel', description: 'd', skill_md: '# even\nreferences not rules', failureMode: MODE };
 const TRAIN = ['toolchain-report', 'reply-determinism', 't1', 't2'];
 const RUNS = 6; // benchRepeats(4) and benchRepeats(1): as many runs as a case ever gets
 /** What the gate says about this bench: 24 train pairs against the 60 it is registered for (measured: such a gate lets one through 3 times in 5). */

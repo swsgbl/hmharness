@@ -20,7 +20,10 @@ import { detectRewardHacking } from '@hmharness/cognitive';
 
 export interface EvolutionOutcomeLike {
   name: string;
-  action: 'promoted' | 'rejected' | 'error';
+  /** held and deferred (2026-12-14) are not judgements of the skill: one
+   *  names no failure mode a skill may be judged by, the other found the
+   *  canary slot for its mode taken */
+  action: 'promoted' | 'rejected' | 'error' | 'held' | 'deferred';
   reason: string;
   baseline?: { passRate: number };
   candidate?: { passRate: number };
@@ -49,7 +52,7 @@ export function parseSkillContract(skillMd: string): SkillContract | null {
 
 export interface AuditEvent {
   at: string;
-  event: 'promoted' | 'rejected' | 'error' | 'rolled-back' | 'contract-rejected';
+  event: 'promoted' | 'rejected' | 'error' | 'rolled-back' | 'contract-rejected' | 'held' | 'deferred';
   candidateId: string;
   target: string;
   hypothesis: string;
@@ -62,7 +65,8 @@ export async function auditEvolutionOutcome(home: string, outcome: EvolutionOutc
     const contract = skillMd ? parseSkillContract(skillMd) : null;
     const event: AuditEvent = {
       at: outcome.lineage?.decidedAt ?? new Date().toISOString(),
-      event: outcome.action === 'promoted' ? 'promoted' : outcome.action === 'rejected' ? /rolled back/i.test(outcome.reason) ? 'rolled-back' : 'rejected' : 'error',
+      // every action is its own event; only a rejection is told apart by its reason
+      event: outcome.action === 'rejected' ? (/rolled back/i.test(outcome.reason) ? 'rolled-back' : 'rejected') : outcome.action,
       candidateId: outcome.name,
       target: 'skill',
       hypothesis: contract?.hypothesis ?? '(undeclared draft — no Hypothesis/Regression header)',

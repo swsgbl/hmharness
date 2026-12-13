@@ -228,6 +228,22 @@ export async function skillTarget(entry: SkillEntry): Promise<string | null> {
   }
 }
 
+/** The canary that holds the slot for a failure mode, other than `name`
+ *  itself, or null when the slot is free. Canaries are injected into a
+ *  session as one block (runner.ts), so two skills named for the same mode
+ *  would share one exposed group and one control: the impact loop could not
+ *  tell their effects apart and would give both the same verdict. One slot a
+ *  mode. A canary of the candidate's own name is its earlier version, not an
+ *  occupant - promoting replaces it. A canary that names no mode holds no
+ *  slot: nothing measures it, so nothing can tell when it should leave. */
+export async function slotHolder(home: string, failureMode: string, name: string): Promise<string | null> {
+  for (const canary of await listCanary(home)) {
+    if (canary.name === name) continue;
+    if ((await skillTarget(canary)) === failureMode) return canary.name;
+  }
+  return null;
+}
+
 /**
  * Promote a draft. Default target is `canary` (P0: bench-passing skills
  * earn a canary slot first; full activation happens through the impact

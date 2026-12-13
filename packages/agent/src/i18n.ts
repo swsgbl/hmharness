@@ -23,6 +23,10 @@ export interface Strings {
   promoted: string;
   rejected: string;
   errorLabel: string;
+  /** an evolution proposal that names no failure mode a skill may be judged by: not benched */
+  held: string;
+  /** one that found the canary slot for its failure mode taken */
+  deferred: string;
   evolveCycle: (model: string, n: number) => string;
   nextCycleIn: (min: number) => string;
   // web page
@@ -228,6 +232,8 @@ const zh: Strings = {
   promoted: '已晋升',
   rejected: '已拒绝',
   errorLabel: '错误',
+  held: '未评测',
+  deferred: '候位',
   evolveCycle: (model, n) => `evolve · 模型 ${model} · 第 ${n} 轮`,
   nextCycleIn: (min) => `下一轮将在 ${min} 分钟后( Ctrl-C 停止)`,
   webTitle: 'hmh web',
@@ -403,6 +409,8 @@ const en: Strings = {
   promoted: 'PROMOTED',
   rejected: 'REJECTED',
   errorLabel: 'ERROR',
+  held: 'HELD',
+  deferred: 'DEFERRED',
   evolveCycle: (model, n) => `evolve · model ${model} · cycle ${n}`,
   nextCycleIn: (min) => `next cycle in ${min} min (Ctrl-C to stop)`,
   webTitle: 'hmh web',
