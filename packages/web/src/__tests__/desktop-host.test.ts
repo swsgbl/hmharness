@@ -209,13 +209,17 @@ test('/api/diff:git 工作区返回只读变更,非 git 返回 git:false(M4 Diff
 test('单实例(P0-C):同 HMH_HOME 第二实例拒启(exit 3)不杀首实例;退出释放锁;陈旧锁回收', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hmh-desktop-host-'));
   await mkdir(join(home, 'sessions'), { recursive: true });
-  const spawnHost = () =>
-    spawn(process.execPath, ['--import', 'tsx', hostTs], {
+  const spawned: ReturnType<typeof spawn>[] = [];
+  const spawnHost = () => {
+    const child = spawn(process.execPath, ['--import', 'tsx', hostTs], {
       cwd: here,
       env: { ...process.env, HMH_HOME: home, HMH_DESKTOP_TOKEN: TOKEN },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
+    spawned.push(child); // stopped in the end whether or not an assertion held
+    return child;
+  };
   const waitReady = (child: ReturnType<typeof spawn>) =>
     new Promise<number | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), 30_000);
@@ -230,46 +234,72 @@ test('单实例(P0-C):同 HMH_HOME 第二实例拒启(exit 3)不杀首实例;退
       });
       child.on('exit', () => { clearTimeout(timer); resolve(null); });
     });
+  // The host prints its ready line and only then rewrites its claim with the
+  // port. Read the finished claim, not whatever is there at that instant: one
+  // read lost that race on CI (run 49049776069) - and because the assertion sat
+  // before the cleanup, the host it had started was never stopped and the run
+  // hung until it was cancelled.
+  const readClaim = (port: number) =>
+    new Promise<{ pid: number; port: number } | null>((resolve) => {
+      let done = false;
+      const finish = (value: { pid: number; port: number } | null) => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
+      const timer = setTimeout(() => finish(null), 10_000);
+      const poll = async () => {
+        if (done) return;
+        let claim: { pid?: unknown; port?: unknown } | null = null;
+        try { claim = JSON.parse(await readFile(join(home, 'desktop-host.lock'), 'utf8')); } catch { /* not written yet */ }
+        if (done) return;
+        if (claim && claim.port === port && typeof claim.pid === 'number') { finish(claim as { pid: number; port: number }); return; }
+        setTimeout(poll, 20);
+      };
+      void poll();
+    });
 
-  // 1) 首实例正常起
-  const first = spawnHost();
-  const port1 = await waitReady(first);
-  assert.notEqual(port1, null, '首实例启动');
+  try {
+    // 1) 首实例正常起
+    const first = spawnHost();
+    const port1 = await waitReady(first);
+    assert.notEqual(port1, null, '首实例启动');
 
-  // 2) 同 home 第二实例 → exit 3 + 拒绝语义说明(绝不杀既有实例)
-  const second = spawnHost();
-  let stderr2 = '';
-  second.stderr!.on('data', (d: Buffer) => { stderr2 += d.toString(); });
-  const code2 = await new Promise<number | null>((resolve) => {
-    const timer = setTimeout(() => resolve(null), 20_000);
-    second.on('exit', (c) => { clearTimeout(timer); resolve(c); });
-  });
-  assert.equal(code2, 3, '第二实例拒启 exit 3');
-  assert.match(stderr2, /another desktop-host/);
+    // 2) 同 home 第二实例 → exit 3 + 拒绝语义说明(绝不杀既有实例)
+    const second = spawnHost();
+    let stderr2 = '';
+    second.stderr!.on('data', (d: Buffer) => { stderr2 += d.toString(); });
+    const code2 = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 20_000);
+      second.on('exit', (c) => { clearTimeout(timer); resolve(c); });
+    });
+    assert.equal(code2, 3, '第二实例拒启 exit 3');
+    assert.match(stderr2, /another desktop-host/);
 
-  // 3) 首实例未受任何影响,照常服务
-  const still = await fetch(`http://127.0.0.1:${port1}/api/state`, { headers: { 'x-hmh-key': TOKEN } });
-  assert.equal(still.status, 200, '首实例未被触碰(不误杀是 P0-C 契约)');
+    // 3) 首实例未受任何影响,照常服务
+    const still = await fetch(`http://127.0.0.1:${port1}/api/state`, { headers: { 'x-hmh-key': TOKEN } });
+    assert.equal(still.status, 200, '首实例未被触碰(不误杀是 P0-C 契约)');
 
-  // 4) 优雅退出后锁释放
-  const sd = await fetch(`http://127.0.0.1:${port1}/api/desktop/shutdown`, { method: 'POST', headers: { 'x-hmh-key': TOKEN } });
-  assert.equal(sd.status, 200);
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, 10_000);
-    first.on('exit', () => { clearTimeout(timer); resolve(); });
-  });
-  const lockAfter = await readFile(join(home, 'desktop-host.lock'), 'utf8').catch(() => '');
-  assert.equal(lockAfter, '', '退出后锁已释放');
+    // 4) 优雅退出后锁释放
+    const sd = await fetch(`http://127.0.0.1:${port1}/api/desktop/shutdown`, { method: 'POST', headers: { 'x-hmh-key': TOKEN } });
+    assert.equal(sd.status, 200);
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 10_000);
+      first.on('exit', () => { clearTimeout(timer); resolve(); });
+    });
+    const lockAfter = await readFile(join(home, 'desktop-host.lock'), 'utf8').catch(() => '');
+    assert.equal(lockAfter, '', '退出后锁已释放');
 
-  // 5) 陈旧锁(持有者已死)自动回收,新实例照常启动且锁记实际端口
-  await writeFile(join(home, 'desktop-host.lock'), JSON.stringify({ pid: 999999, port: 1234 }) + '\n');
-  const third = spawnHost();
-  const port3 = await waitReady(third);
-  assert.notEqual(port3, null, '陈旧锁被回收,新实例启动');
-  const lock3 = JSON.parse(await readFile(join(home, 'desktop-host.lock'), 'utf8')) as { pid: number; port: number };
-  assert.equal(lock3.port, port3, '锁内端口=实际绑定端口');
-  assert.equal(lock3.pid, third.pid, '锁内 pid=当前实例');
-  third.kill();
-  await new Promise((r) => setTimeout(r, 300));
-  await rm(home, { recursive: true, force: true });
+    // 5) 陈旧锁(持有者已死)自动回收,新实例照常启动且锁记实际端口
+    await writeFile(join(home, 'desktop-host.lock'), JSON.stringify({ pid: 999999, port: 1234 }) + '\n');
+    const third = spawnHost();
+    const port3 = await waitReady(third);
+    assert.notEqual(port3, null, '陈旧锁被回收,新实例启动');
+    const claim3 = await readClaim(port3!);
+    assert.ok(claim3, '锁文件在 10 秒内写入了实际端口');
+    assert.equal(claim3.port, port3, '锁内端口=实际绑定端口');
+    assert.equal(claim3.pid, third.pid, '锁内 pid=当前实例');
+  } finally {
+    // every host this test started is stopped here, whether or not an assertion
+    // held: a host left running keeps the test process alive for good
+    for (const child of spawned) if (child.exitCode === null && child.signalCode === null) child.kill();
+    await new Promise((r) => setTimeout(r, 300));
+    await rm(home, { recursive: true, force: true });
+  }
 });

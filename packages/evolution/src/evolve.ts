@@ -17,7 +17,8 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chat, loadConfig, readConfigObjectSafe, type ProviderConfig } from '@hmharness/kernel';
 import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
-import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, rollbackSkill, skillsToPrompt, unpromoteSkill, writeDraft } from './skills.ts';
+import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
+import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsToPrompt, withdrawPromotion, writeDraft } from './skills.ts';
 import { appendMemory, readNotes } from './memory.ts';
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills } from './impact.ts';
@@ -64,6 +65,11 @@ export interface EvolveReport {
   impact?: { rows: Array<{ skill: string; exposed: string; control: string; verdict: string }>; applied: string[] };
   /** P1 lifecycle: skills moved to dormant this cycle */
   decayed?: string[];
+  /** the baseline bench run of this cycle: later cycles compare against it */
+  baseline?: { passRate: number; cases: number; threw: number };
+  /** set when the baseline could not be used to judge candidates: nothing
+   *  was proposed and no candidate was judged */
+  baselineOutage?: string;
   /** budget state at cycle start (observability) */
   budget?: { cyclesToday: number; maxCyclesPerDay?: number };
   /** chars/4 estimate of this cycle's meta-call traffic; feeds the daily
@@ -80,6 +86,19 @@ export type CaseRunner = (c: BenchCase, skillsPrompt: string) => Promise<string>
 async function runAndAssert(runCase: CaseRunner, c: BenchCase, injection: string): Promise<{ pass: boolean; output: string }> {
   const output = await runCase(c, injection);
   return { pass: matchCase(output, c).pass, output };
+}
+
+/** One case for one arm of the gate: TWO independent runs, passing only if
+ *  both pass, at the cost of the larger run. EVERY arm is sampled this way.
+ *  Until 2026-12-13 the baseline was run once and a candidate twice: for a
+ *  case with pass rate p the baseline scored p and the candidate p², so a
+ *  candidate identical to the baseline looked worse by construction - and so
+ *  did its cost, the larger of two runs against a single one. */
+async function sampled(runCase: CaseRunner, c: BenchCase, injection: string): Promise<{ pass: boolean; cost: number }> {
+  const first = await runAndAssert(runCase, c, injection);
+  if (!first.pass) return { pass: false, cost: estTokens(first.output) };
+  const second = await runAndAssert(runCase, c, injection);
+  return { pass: second.pass, cost: Math.max(estTokens(first.output), estTokens(second.output)) };
 }
 
 /** Rough token estimate, language-aware: ASCII runs ~4 chars/token, CJK
@@ -194,12 +213,14 @@ export async function runEvolution(opts: {
   say(`baseline bench: ${train.length} train + ${holdout.length} holdout cases`);
   const baseResults: Array<{ name: string; pass: boolean }> = [];
   const baseCost: Record<string, number> = {};
+  let baselineThrew = 0;
   for (const c of train) {
     try {
-      const r = await runAndAssert(runCase, c, skillsToPrompt(active));
+      const r = await sampled(runCase, c, skillsToPrompt(active));
       baseResults.push({ name: c.name, pass: r.pass });
-      baseCost[c.name] = estTokens(r.output);
+      baseCost[c.name] = r.cost;
     } catch (err) {
+      baselineThrew++;
       baseResults.push({ name: c.name, pass: false });
       say(`  case ${c.name} threw: ${String(err).slice(0, 100)}`);
     }
@@ -208,13 +229,23 @@ export async function runEvolution(opts: {
   const holdoutBase: Array<{ name: string; pass: boolean }> = [];
   for (const c of holdout) {
     try {
-      holdoutBase.push({ name: c.name, pass: (await runAndAssert(runCase, c, skillsToPrompt(active))).pass });
+      holdoutBase.push({ name: c.name, pass: (await sampled(runCase, c, skillsToPrompt(active))).pass });
     } catch {
       holdoutBase.push({ name: c.name, pass: false });
     }
   }
   const holdoutBaseRate = holdoutBase.length === 0 ? 1 : holdoutBase.filter((r) => r.pass).length / holdoutBase.length;
   say(`baseline: train ${(baseRate * 100).toFixed(0)}%, holdout ${(holdoutBaseRate * 100).toFixed(0)}%`);
+
+  // An interrupted or collapsed baseline is not a measurement: nothing is
+  // proposed and no candidate is judged against it (the rest of the cycle
+  // runs as usual). Of the 105 gate runs after 2026-11-25, 15 were like this.
+  report.baseline = { passRate: baseRate, cases: train.length, threw: baselineThrew };
+  const outage = baselineOutage(report.baseline, await readBaselineHistory(home));
+  if (outage) {
+    report.baselineOutage = outage;
+    say(`baseline not usable - ${outage}; no candidate is judged this cycle`);
+  }
 
   // 4. Proposals: preset (tests/UI) or meta-model call. The GEPA population
   // loop: ONE random ancestor from the rejected-candidate pool (Pareto
@@ -224,8 +255,10 @@ export async function runEvolution(opts: {
   // higher abstraction than per-mistake reflection (paper-verified).
   const pool = await readParetoEntries(home, 60);
   const { ancestor, mergeWith } = sampleAncestor(pool);
-  let proposals: SkillProposal[];
-  if (opts.presetProposals) {
+  let proposals: SkillProposal[] = [];
+  if (outage) {
+    proposals = []; // a baseline that is not a measurement judges nothing
+  } else if (opts.presetProposals) {
     proposals = opts.presetProposals;
   } else {
     proposals = await proposeSkills(provider, signals, say, ancestor ?? undefined, mergeWith ?? undefined);
@@ -289,15 +322,14 @@ export async function runEvolution(opts: {
       const candidateInjection = `${skillsToPrompt(active)}\n${draftBlock}`;
       const candResults: Array<{ name: string; pass: boolean }> = [];
       const candCost: Record<string, number> = {};
+      let candThrew = 0;
       for (const c of train) {
         try {
-          // two independent samples: a candidate passes only if it passes
-          // BOTH runs - a single lucky output must not clear the gate
-          const a = await runAndAssert(runCase, c, candidateInjection);
-          const b = a.pass ? await runAndAssert(runCase, c, candidateInjection) : { pass: false, output: '' };
-          candResults.push({ name: c.name, pass: a.pass && b.pass });
-          candCost[c.name] = Math.max(estTokens(a.output), estTokens(b.output));
+          const r = await sampled(runCase, c, candidateInjection);
+          candResults.push({ name: c.name, pass: r.pass });
+          candCost[c.name] = r.cost;
         } catch {
+          candThrew++;
           candResults.push({ name: c.name, pass: false });
         }
       }
@@ -309,6 +341,21 @@ export async function runEvolution(opts: {
       // keeps microscopic-output cases from hair-triggering
       const costRegressions = costRegressionNames(train, baseCost, candCost);
       const summary = (rs: Array<{ name: string; pass: boolean }>) => rs.map((r) => `${r.name}:${r.pass ? 'pass' : 'FAIL'}`).join(' ');
+      const interrupted = runInterrupted({ passRate: candRate, threw: candThrew, cases: train.length });
+      if (interrupted) {
+        // the run broke, not the skill: it is not judged, and it is not
+        // entered in the archive as a rejection (a thrown case reads as "failed")
+        await deleteDraft(home, p.name);
+        report.outcomes.push({
+          name: p.name,
+          action: 'error',
+          reason: `candidate bench not a measurement: ${interrupted} - not judged`,
+          baseline: { passRate: baseRate, cases: summary(baseResults) },
+          candidate: { passRate: candRate, cases: summary(candResults) },
+        });
+        say(`  not judged: ${interrupted}`);
+        continue;
+      }
       if (regression || candRate < baseRate) {
         await deleteDraft(home, p.name);
         await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: regression ? 'bench regression' : `pass rate ${candRate.toFixed(2)} < baseline ${baseRate.toFixed(2)}`, scores: { train: candRate }, metaModel: provider.model, at: new Date().toISOString() });
@@ -364,25 +411,37 @@ export async function runEvolution(opts: {
       let holdoutRate = 1;
       if (holdout.length > 0) {
         const holdoutCand: Array<{ name: string; pass: boolean }> = [];
+        let holdoutThrew = 0;
         for (const c of holdout) {
           try {
-            // same double-sample rule as the training gate
-            const a = await runAndAssert(runCase, c, candidateInjection);
-            const b = a.pass ? await runAndAssert(runCase, c, candidateInjection) : { pass: false, output: '' };
-            holdoutCand.push({ name: c.name, pass: a.pass && b.pass });
+            holdoutCand.push({ name: c.name, pass: (await sampled(runCase, c, candidateInjection)).pass });
           } catch {
+            holdoutThrew++;
             holdoutCand.push({ name: c.name, pass: false });
           }
         }
         holdoutRate = holdoutCand.filter((r) => r.pass).length / holdoutCand.length;
+        const holdoutCut = runInterrupted({ passRate: holdoutRate, threw: holdoutThrew, cases: holdout.length });
+        if (holdoutCut) {
+          // the verification broke, the skill is not shown to regress: the
+          // promotion is taken back, but nothing is entered as a rejection
+          await withdrawPromotion(home, p.name);
+          report.outcomes.push({
+            name: p.name,
+            action: 'error',
+            reason: `holdout bench not a measurement: ${holdoutCut} - promotion rolled back, not judged`,
+            holdout: { baselineRate: holdoutBaseRate, candidateRate: holdoutRate },
+          });
+          say(`  rolled back, not judged: ${holdoutCut}`);
+          continue;
+        }
         if (holdoutRate < holdoutBaseRate) {
-          // Restore the previous version; when there is none (first-time
-          // promotion), demote the new skill back out of active and delete.
-          const restored = await rollbackSkill(home, p.name);
-          if (!restored) {
-            await unpromoteSkill(home, p.name);
-            await deleteDraft(home, p.name);
-          }
+          // The promotion is taken back: this version leaves the canary slot,
+          // and the version it replaced returns to the slot it was in (there
+          // is none to bring back after a first promotion). Until 2026-12-13
+          // this looked only in skills/active, so a first promotion that
+          // failed here stayed in canary, where the sample of sessions reads.
+          await withdrawPromotion(home, p.name);
           await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `holdout regression (${holdoutRate.toFixed(2)} < ${holdoutBaseRate.toFixed(2)})`, scores: { train: candRate, holdout: holdoutRate }, metaModel: provider.model, at: new Date().toISOString() });
           report.outcomes.push({
             name: p.name,
@@ -453,7 +512,9 @@ export async function runEvolution(opts: {
   // even then it only ever touches the repo the evolution runs in, with
   // human-reviewed sandbox benches before any merge.
   const cfg = await loadConfig();
-  if (cfg.evolution?.autoPatch !== true) {
+  if (outage) {
+    say('  code-evolution skipped: the baseline is not a measurement this cycle');
+  } else if (cfg.evolution?.autoPatch !== true) {
     if (insights.length > 0 || notes.length > 0) {
       say('  code-evolution: off (set evolution.autoPatch=true in config.json to enable)');
     }

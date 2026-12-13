@@ -83,7 +83,9 @@ async function main(): Promise<void> {
 
   // steering channel: stdin lines are drained into the runner's inject poll
   const injectQueue: Array<{ text: string }> = [];
-  const approvals = new Map<number, (granted: boolean) => void>();
+  // a decision is the user's answer, or - when nobody gave one in time - an object saying so
+  type Decision = boolean | { granted: false; timedOut: true };
+  const approvals = new Map<number, (decision: Decision) => void>();
   let approvalSeq = 0;
   const abort = new AbortController();
 
@@ -91,10 +93,10 @@ async function main(): Promise<void> {
   steering.on('line', (line) => {
     if (!line.trim()) return;
     try {
-      const msg = JSON.parse(line) as { type?: string; text?: string; granted?: boolean; id?: number };
+      const msg = JSON.parse(line) as { type?: string; text?: string; granted?: boolean; timedOut?: boolean; id?: number };
       if (msg.type === 'inject' && typeof msg.text === 'string') injectQueue.push({ text: msg.text });
       else if (msg.type === 'abort') abort.abort();
-      else if (msg.type === 'approval' && typeof msg.id === 'number') approvals.get(msg.id)?.(msg.granted === true);
+      else if (msg.type === 'approval' && typeof msg.id === 'number') approvals.get(msg.id)?.(msg.timedOut === true ? { granted: false, timedOut: true } : msg.granted === true);
     } catch { /* malformed line: ignore */ }
   });
   steering.on('close', () => { /* daemon gone: no more steering, run continues */ });
@@ -118,7 +120,7 @@ async function main(): Promise<void> {
     inject: { poll: () => { const n = injectQueue.shift(); return n ? [n] : []; } },
     goal: payload.goal,
     ctx: { cwd: payload.cwd, home: payload.home },
-    approvalAsk: unattended ? undefined : (name, args) => new Promise<boolean>((resolve) => {
+    approvalAsk: unattended ? undefined : (name, args) => new Promise<Decision>((resolve) => {
       const id = ++approvalSeq;
       approvals.set(id, resolve);
       emit({ kind: 'approvalReq', id, name, args });

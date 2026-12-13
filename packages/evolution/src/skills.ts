@@ -2,14 +2,17 @@
  * @hmharness/evolution - skills
  * The skill library with a three-state lifecycle:
  *   skills/draft/<name>/    drafted by the evolution loop, never injected
+ *   skills/canary/<name>/   passed the bench gate; injected into a sample of sessions
  *   skills/active/<name>/   promoted skills, injected into the system prompt
  *   skills/archive/<ts>_<name>/  snapshots taken before each promotion
+ *   skills/archive/rejected-<ts>_<name>/  versions a gate took back out of a slot
  * Root-level skills/<name>/ from Phase 0 still counts as active (compat).
  * Promotion is move-based and each promote snapshots the incumbent so a
  * bench regression can roll back - the DGM/GDPevo lesson: no promotion
- * without a gate, no gate without a rollback path.
+ * without a gate, no gate without a rollback path. The rollback path has to
+ * reach the slot the promotion went to, or the gate's "no" changes nothing.
  */
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
@@ -221,13 +224,17 @@ export async function promoteSkill(home: string, name: string, opts: { canary?: 
   if (opts.canary !== false) await mkdir(join(home, 'skills', 'canary'), { recursive: true });
 
   let archivedPrevious = false;
-  // archive incumbents at both destinations: active/legacy AND an existing
+  // archive incumbents at every destination: active/legacy AND an existing
   // canary slot (re-promoting a canary skill must not rename onto an
-  // occupied directory - that is EPERM on Windows)
-  for (const existing of [activeDir, legacyDir, join(home, 'skills', 'canary', safe)]) {
+  // occupied directory - that is EPERM on Windows). A snapshot taken from
+  // the canary slot says so, so that a rollback puts the skill back there
+  // and not into full active.
+  for (const [existing, fromCanary] of [[activeDir, false], [legacyDir, false], [canaryDir, true]] as const) {
     try {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      await rename(existing, join(home, 'skills', 'archive', `${stamp}_${safe}`));
+      const snapshot = join(home, 'skills', 'archive', `${stamp}_${safe}`);
+      await rename(existing, snapshot);
+      if (fromCanary) await writeFile(join(snapshot, FROM_CANARY), '', 'utf8');
       archivedPrevious = true;
     } catch {
       /* nothing at this path */
@@ -264,32 +271,82 @@ export async function retireCanary(home: string, name: string): Promise<boolean>
   }
 }
 
-/** Restore the most recent archived snapshot of a skill back to active. */
-export async function rollbackSkill(home: string, name: string): Promise<boolean> {
-  const safe = sanitize(name);
+/** Marks a snapshot that was taken from the canary slot. */
+const FROM_CANARY = '.from-canary';
+
+/** Every slot a version of the skill may sit in: canary, active, the Phase 0 root layout. */
+function slotsOf(home: string, safe: string): string[] {
+  return [join(home, 'skills', 'canary', safe), join(home, 'skills', 'active', safe), join(home, 'skills', safe)];
+}
+
+/**
+ * Move every copy of the skill that sits in a slot into the archive as a
+ * rejected snapshot. Nothing is deleted. True when there was a copy.
+ */
+async function setAside(home: string, safe: string): Promise<boolean> {
   const archiveRoot = join(home, 'skills', 'archive');
-  let snapshots: string[];
-  try {
-    snapshots = (await readdir(archiveRoot)).filter((d) => d.endsWith(`_${safe}`)).sort();
-  } catch {
-    return false;
-  }
-  const latest = snapshots.pop();
-  if (!latest) return false;
-  await mkdir(join(home, 'skills', 'active'), { recursive: true });
-  // Move the regressed incumbent out of the way first (rename onto an
-  // existing directory fails on Windows), keeping it as a rejected snapshot.
-  for (const cur of [join(home, 'skills', 'active', safe), join(home, 'skills', safe)]) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  let moved = false;
+  for (const cur of slotsOf(home, safe)) {
     try {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      await rename(cur, join(archiveRoot, `rejected-${stamp}_${safe}`));
-      break;
+      await mkdir(archiveRoot, { recursive: true });
+      let name = `rejected-${stamp}_${safe}`;
+      for (let n = 2; ; n++) {
+        try { await access(join(archiveRoot, name)); name = `rejected-${stamp}-${n}_${safe}`; } catch { break; } // free: take it
+      }
+      await rename(cur, join(archiveRoot, name));
+      moved = true;
     } catch {
       /* nothing at this path */
     }
   }
-  await rename(join(archiveRoot, latest), join(home, 'skills', 'active', safe));
+  return moved;
+}
+
+/**
+ * Restore the most recent archived snapshot of a skill to the slot it was
+ * in before its promotion: active, or the canary slot when that is where it
+ * came from. A version that sits in a slot now is set aside as a rejected
+ * snapshot. False when there is no snapshot to go back to; nothing is
+ * moved then.
+ */
+export async function rollbackSkill(home: string, name: string): Promise<boolean> {
+  const safe = sanitize(name);
+  const archiveRoot = join(home, 'skills', 'archive');
+  let entries: string[];
+  try {
+    entries = await readdir(archiveRoot);
+  } catch {
+    return false;
+  }
+  // a rejected version is history, not a version to go back to. It sorts
+  // after every dated snapshot, so "the latest" used to be one.
+  const latest = entries.filter((d) => d.endsWith(`_${safe}`) && !d.startsWith('rejected-')).sort().pop();
+  if (!latest) return false;
+  const fromCanary = await exists(join(archiveRoot, latest, FROM_CANARY));
+  await setAside(home, safe);
+  const dest = fromCanary ? join(home, 'skills', 'canary', safe) : join(home, 'skills', 'active', safe);
+  await mkdir(dirname(dest), { recursive: true });
+  await rename(join(archiveRoot, latest), dest);
   return true;
+}
+
+/**
+ * Take back a promotion that failed its verification. The promoted version
+ * leaves the slot the promotion put it in - kept as a rejected snapshot -
+ * whether or not there is an earlier version; an earlier version returns to
+ * the slot it was in.
+ *
+ * Until 2026-12-13 a first promotion that failed the holdout stayed in the
+ * canary slot: the rollback only looked in skills/active, so the gate's "no"
+ * never reached the slot that the sample of sessions reads. One real
+ * candidate sat there for two days after its "rollback" (the impact ledger
+ * happened to record no session exposed to it in that time).
+ */
+export async function withdrawPromotion(home: string, name: string): Promise<{ withdrawn: boolean; restored: boolean }> {
+  const safe = sanitize(name);
+  const withdrawn = await setAside(home, safe);
+  return { withdrawn, restored: await rollbackSkill(home, name) };
 }
 
 /** Demote an active skill back to draft without deleting anything. */
