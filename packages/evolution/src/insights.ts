@@ -114,13 +114,76 @@ export function redactSecrets(text: string, known: readonly string[] = []): stri
   let out = text;
   for (const k of known) if (k.length >= 12) out = out.split(k).join(CONFIGURED_LABEL);
   for (const p of SECRET_PATTERNS) out = out.replace(p.re, p.label);
+  return redactKeyStarts(out, known);
+}
+
+/** The shortest start of a configured credential that is removed on its own.
+ *  Text is sometimes shortened before anyone looks at it - a task to its first
+ *  120 characters, a shape to its first 90 - and a key cut in the middle
+ *  matches neither the whole value nor any key shape. Twelve characters is
+ *  past every ordinary word and short of every key. */
+export const KEY_START_MIN = 12;
+/** A start is key material when a digit is among its first characters, or
+ *  when it is this long: a key whose first characters happen to be all
+ *  letters still goes once there are enough of them to be no word. */
+export const KEY_START_LONG = 20;
+
+const looksLikeKeyStart = (start: string): boolean =>
+  !/[\\/.:\s]/.test(start) && (/\d/.test(start) || start.length >= KEY_START_LONG);
+
+/**
+ * `text` with the start of every configured credential replaced - the part of
+ * a key that survives when the key was cut in the middle. Only a start that
+ * cannot be ordinary text is taken: KEY_START_MIN characters or more, key
+ * material by the rule above, and without a slash, a backslash, a dot or a
+ * colon - those name a path, an address or a sentence, and no key here has
+ * one that early (a key that does, a web token in three dot-separated parts,
+ * is left to the order rule: shorten only after redacting).
+ */
+export function redactKeyStarts(text: string, known: readonly string[] = []): string {
+  let out = text;
+  for (const k of known) {
+    if (k.length <= KEY_START_MIN) continue;
+    const anchor = k.slice(0, 8);
+    let from = 0, at;
+    while ((at = out.indexOf(anchor, from)) !== -1) {
+      let n = 0;
+      while (n < k.length && out[at + n] === k[n]) n++;
+      from = at + n;
+      if (n < KEY_START_MIN || n >= k.length || !looksLikeKeyStart(k.slice(0, n))) continue;
+      out = out.slice(0, at) + CONFIGURED_LABEL + out.slice(at + n);
+      from = at + CONFIGURED_LABEL.length;
+    }
+  }
   return out;
+}
+
+/** How much of a task the archive keeps. */
+export const INSIGHT_TASK_CHARS = 120;
+
+/** The first INSIGHT_TASK_CHARS characters of a redacted task. When the cut
+ *  falls inside a redaction label, the whole label is kept: a few characters
+ *  over the limit read better than `[REDACTED:ke`. */
+function keepTask(text: string): string {
+  const kept = text.slice(0, INSIGHT_TASK_CHARS);
+  if (kept.length === text.length) return kept;
+  const open = kept.lastIndexOf('[');
+  if (open >= 0 && kept.length - open < 20 && !kept.slice(open).includes(']')) {
+    const close = text.indexOf(']', kept.length);
+    if (close >= 0 && close - open < 24) return text.slice(0, close + 1);
+  }
+  return kept;
 }
 
 export async function recordInsight(home: string, insight: Insight): Promise<void> {
   const dir = join(home, 'insights');
   await mkdir(dir, { recursive: true });
-  const clean = { ...insight, task: redactSecrets(insight.task, await loadConfiguredSecrets(home)) };
+  // redact the WHOLE task and shorten it afterwards. Shortened first (until
+  // 2026-12-13, by the caller), a key that straddled the cut had lost its
+  // tail before the redaction ever saw it, and the tail that was left was too
+  // short for any rule to recognise: starts of configured keys were found in
+  // the archive a few lines below the records that hold the whole key.
+  const clean = { ...insight, task: keepTask(redactSecrets(insight.task, await loadConfiguredSecrets(home))) };
   await appendFile(join(dir, 'insights.jsonl'), JSON.stringify(clean) + '\n', 'utf8');
 }
 

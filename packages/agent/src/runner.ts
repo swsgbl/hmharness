@@ -740,7 +740,9 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   await recordInsight(ctx.home, {
     time: new Date().toISOString(),
     session: session.id,
-    task: opts.task.slice(0, 120),
+    // the whole task: recordInsight redacts it and only then shortens it
+    // (a task shortened here first left the start of a pasted key in the archive)
+    task: opts.task,
     // 2026-11-25: use the kernel's own stop reason (the same signal the
     // observability trajectory, the cognitive recorder and the routing
     // backfill already consume above) instead of re-deriving a two-valued
