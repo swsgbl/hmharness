@@ -560,6 +560,9 @@ usage:
   hmh mcp                  show configured MCP servers and their tools
   hmh evolve [--every=N]   self-evolution cycle (or resident loop)
   hmh bench [--impact]     run the evolution bench / canary A/B report
+  hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
+                           failure modes of past sessions, counted from their
+                             transcripts (reads the home, writes nothing)
   hmh skills [--promote|--rollback|--unpromote <name>]
   hmh skills add <git-url-or-local-dir>   install skills (multi-skill packs supported)
   hmh state backup [--full] | restore [id] | remove <id|--all> | list
@@ -698,6 +701,21 @@ flags:
     stdout.write(active.length ? active.map((s) => `  ${s.name} — ${s.description}`).join('\n') + '\n' : '  (none)\n');
     stdout.write(CYAN(`drafts (${drafts.length})\n`));
     stdout.write(drafts.length ? drafts.map((s) => `  ${s.name} — ${s.description}`).join('\n') + '\n' : '  (none)\n');
+    return;
+  }
+  if (cmd === 'session') {
+    // `hmh session audit`: the failure modes of real sessions, counted from
+    // their transcripts (2026-12-13, stage 2 of the self-evolution plan - the
+    // product form of that audit). It reads the home and writes nothing to
+    // it, so it does not create one either: no initHome() here.
+    const { runSessionAudit, SESSION_AUDIT_USAGE } = await import('./session-audit-cmd.ts');
+    if (rest[0] !== 'audit') {
+      process.stderr.write(`hmh: unknown session command "${rest[0] ?? ''}"\n  ${SESSION_AUDIT_USAGE}\n`);
+      process.exitCode = 2;
+      return;
+    }
+    const cfg = await loadConfig();
+    process.exitCode = await runSessionAudit(rest.slice(1), homeDir(), (cfg.locale ?? 'zh') as Locale, (s) => stdout.write(s), (s) => process.stderr.write(s));
     return;
   }
   if (cmd === 'bench') {
