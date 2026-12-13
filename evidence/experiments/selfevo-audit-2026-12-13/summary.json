@@ -1,0 +1,113 @@
+{
+  "title": "自进化环审计：门禁、送达、结果信号与真实会话的失败模式",
+  "date": "2026-12-13",
+  "question": "自进化环在三个半月的生产运行里到底产出了什么，因果链断在哪几环，真实会话里排在前面的失败模式是什么？",
+  "scope": {
+    "machine": "一台维护者机器；只读；只发布计数",
+    "evolutionLog": "evolution/log.jsonl，701 轮，2026-08-26 至 2026-12-12",
+    "runRecords": "runs/*/summary.json，2440 条",
+    "insights": "insights/*.jsonl，2773 行",
+    "sessions": "2026-11-25 以来 243 个会话转录（派发会话 195、其它 48），21,220 次工具调用"
+  },
+  "evolutionLoop": {
+    "cycles": 701,
+    "cyclesWithProposal": 380,
+    "proposals": 801,
+    "outcomes": { "promoted": 195, "rejected": 473, "error": 313 },
+    "canarySkills": 149,
+    "latestVerdictPerSkill": { "retire": 108, "promote": 27, "keep": 13, "insufficient-data": 1 },
+    "impactRows": 8102,
+    "note": "已执行的判定里至少 33 个记为“金丝雀里有害”"
+  },
+  "gate": {
+    "window": "2026-11-25 门禁修复之后",
+    "candidates": 105,
+    "promoted": 0,
+    "rejectionReasons": { "bench regression on a previously passing case": 97, "cost cap with no case lost": 7, "holdout rollback": 1 },
+    "baselinePassRate": { "min": 0.087, "median": 0.891, "max": 0.924, "runsPassingEveryCase": 0 },
+    "gateRunsUsed": 90,
+    "outageRunsLeftOut": 15,
+    "casesPerRun": 92,
+    "casesAlwaysPassingBothArms": 13,
+    "casesEverTurnedByACandidate": 51,
+    "candidateVsBaseline": { "better": 25, "same": 18, "worse": 62, "meanNetCases": 0.94 },
+    "doNothingCandidate": { "expectedCasesLostPerRun": 3.69, "probabilityOfLosingNone": 0.0161 },
+    "cause": "evolve.ts：基线每题 1 次抽样，候选每题 2 次都过才算过，任何一题翻掉就拒，成本取两次较大值对基线一次"
+  },
+  "skillDelivery": {
+    "sessionsWithSkillsInjected": 2449,
+    "allTime": { "readAnySkillFile": 43, "sharePercent": 1.8, "readFileCallsOnSkillFile": 77, "failed": 23 },
+    "beforeCutoff": { "sessions": 2228, "readAnySkillFile": 43 },
+    "afterCutoff": { "window": "2026-11-26 至 2026-12-09", "sessions": 221, "readAnySkillFile": 0, "skillNamesListed": 24284, "briefSessions": 178, "otherSessions": 43 },
+    "skillNamesNeverReadInTheirSession": 228,
+    "caveat": "修复后的会话以任务文本自带说明的派发会话为主，不是受控对照"
+  },
+  "runRecords": {
+    "all": { "runs": 2440, "success": 2339, "successPercent": 95.9, "failures": { "error": 79, "interrupted": 21, "token-valve": 1 } },
+    "sinceCutoff": { "runs": 281, "success": 249, "failed": 32, "quotaExhausted": 15, "networkUnreachable": 6, "invalidKey": 3 },
+    "successfulRunSinceCutoff": { "turnsMedian": 67, "turnsMax": 261, "promptTokensMedian": 4246082, "promptTokensP90": 13257037 },
+    "note": "成功的定义是以一条最终答复收尾；全部失败都是供应商层故障"
+  },
+  "sessions": {
+    "toolCalls": 21220,
+    "errors": 2167,
+    "errorPercent": 10.2,
+    "runCommand": { "calls": 15661, "errors": 1871 },
+    "editFile": { "calls": 720, "errors": 164, "oldStringNotFound": 80, "pathMissing": 79 },
+    "unixCommandRefusals": {
+      "grep": 125, "head": 100, "tail": 31, "ls": 16, "cat": 11, "wc": 4, "sed": 3, "which": 2, "constructor": 2, "total": 294,
+      "replayAgainstTranslatorOf20261213": { "translated": 175, "neverAHostPipeline": 114, "stillRefused": 5, "translatedByWord": { "tail": 90, "grep": 88, "head": 85, "wc": 5 } },
+      "note": "从来不是宿主机管道的 114 条：被拒的 Unix 词在双引号里，是另一条命令的参数（hdc shell \"ls …\"）；ls 的 16 条与 cat 的 11 条全部属于这一类。constructor 的 2 条来自旧预检用普通对象查表"
+    },
+    "garbledOutputs": { "withReplacementChar": 907, "runCommand": 901, "sessions": 179, "byFirstWord": { "powershell": 375, "node": 197, "findstr": 136, "dir": 80 } },
+    "approvalTimeouts": { "sessions": 9, "declinedResults": 51, "minutesWaited": 213, "sessionsWhereNoApprovalWasEverGranted": 6, "longestWaitMinutesOneSession": 56.4 },
+    "edits": { "sessionsWithEdits": 194, "noCommandAfterLastEdit": 20, "noTestLikeCheckAfterLastEdit": 109, "ofThoseFinalAnswerSaysVerified": 36 },
+    "exactRepeats": 482,
+    "dedupHits": 0,
+    "toolBatchesOverFiveMinutes": 24,
+    "minutesInsideToolBatches": 855
+  },
+  "canaryRollback": {
+    "cycles": 702,
+    "outcomesRolledBackAfterHoldoutFailure": 1,
+    "dates": ["2026-12-11"],
+    "stillInCanarySlot": 1,
+    "canarySlotSize": 14,
+    "sessionsTheLedgerRecordedExposedAfterwards": 0,
+    "latestVerdictSince": "insufficient-data",
+    "cause": "回滚只看 skills/active，而晋级把候选放进 skills/canary",
+    "notShown": "这台机器上没有查到哪个会话真的收到过它：账本里它之后的暴露数一直是 0。会被注入是代码路径的推论，不是测出来的事"
+  },
+  "instrument": {
+    "redactionSelfTest": "构造样本、账户名、地址被清掉；普通文字与结构化编号保留",
+    "knownAnswerChecks": 44,
+    "syntheticTranscripts": 5,
+    "mutationRun": { "mutantsKilled": 29, "equivalentMutantsDocumented": 2 },
+    "crossCheck": "三个标记另用原始字节搜索独立计数，一致",
+    "refusedCommandScanner": { "knownAnswers": 13, "mutantsKilled": 4, "agreementWithProduct": "294 条里 293 条一致；不一致的一条是 hdc rport ls，ls 是 hdc 的参数，产品判得对" },
+    "rollbackScript": { "knownAnswers": 16, "mutantsKilled": 6, "twoWays": "主计数与反向交叉核对一致（14 个金丝雀技能里的 1 个）" },
+    "instrumentFailuresOfThisAudit": [
+      "回滚脚本的交叉核对漏了导入，错误被静默的 catch 吞掉，打印了“0 of 0”（槽位里其实有 14 个）：两把尺子互相矛盾才发现",
+      "回滚脚本的已知答案里没有“提到 holdout 但不是回滚”的反例（晋级的结果也提 holdout）：放宽正则的突变存活，补了反例",
+      "产品的突变对照有一组带着一条红色测试在跑（我加了断言后没重跑）：现在运行器先在未改动的代码上跑一遍，不全绿就拒绝进入"
+    ],
+    "publishedCopiesRerun": "从本目录重跑，数字与审计时一致"
+  },
+  "plan": "docs/research/self-evolution-plan-rewrite-2026-12-13.md",
+  "reproduce": [
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/lib.mjs --selftest",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/det-mutate.mjs",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/session-mine.mjs --since 2026-11-25 --xcheck",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/refused-cmds.mjs --selftest",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/refused-cmds.mjs",
+    "node --import tsx website/evidence/experiments/selfevo-audit-2026-12-13/refused-cmds.mjs --with-product",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/holdout-rollback.mjs --selftest",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/holdout-rollback.mjs",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/evolution-gate.mjs --cases",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/impact-tally.mjs",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/skill-reach.mjs",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/run-records.mjs --errors",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/slow-batches.mjs",
+    "node website/evidence/experiments/selfevo-audit-2026-12-13/declines.mjs"
+  ]
+}
