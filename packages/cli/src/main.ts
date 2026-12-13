@@ -724,7 +724,7 @@ flags:
     // skills earned full activation on evidence, which retired, which
     // need more data. The observability half of self-evolution (P0).
     if (rest.includes('--impact')) {
-      const { impactReport } = await import('@hmharness/evolution');
+      const { impactReport, describeTarget, IMPACT_MIN_SESSIONS } = await import('@hmharness/evolution');
       const { rows, applied } = await impactReport(homeDir());
       if (rows.length === 0) {
         stdout.write(DIM('no canary skills under evaluation\n'));
@@ -733,6 +733,10 @@ flags:
       for (const r of rows) {
         const badge = r.verdict === 'promote' ? GREEN('PROMOTE') : r.verdict === 'retire' ? YELLOW('RETIRE') : r.verdict === 'keep' ? GREEN('KEEP') : DIM('needs data');
         stdout.write(`${badge.padEnd(10)} ${r.skill} — exposed ${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}% vs control ${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%\n`);
+        // a skill that names the failure mode it was proposed for is judged on that mode
+        if (r.target) {
+          stdout.write(DIM(`           ${describeTarget(r.target)}${r.verdict === 'insufficient-data' ? ` — needs ${IMPACT_MIN_SESSIONS} sessions with a trajectory on each side` : ''}\n`));
+        }
       }
       if (applied.length) stdout.write('\n' + applied.map((a) => CYAN('✓ ') + a).join('\n') + '\n');
       else stdout.write(DIM('\n(no verdicts strong enough to act on - honesty over noise)\n'));

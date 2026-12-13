@@ -34,6 +34,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { extractFeatures, routeDecision, recordRoutingOutcome } from '@hmharness/kernel';
 import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, type EmbeddingProvider } from '@hmharness/evolution';
+import { sessionFailureModes, transcriptSize } from './session-modes.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { opsTools } from '@hmharness/domain-ops';
 import { discoverServers, lspTools } from '@hmharness/lsp';
@@ -433,6 +434,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   // to a fresh session so a renamed-away file never breaks the conversation
   const resumed = opts.sessionId ? await Session.resume(ctx.home, opts.sessionId) : null;
   const session = resumed ?? Session.create(ctx.home, ctx.cwd, cfg.provider.model, opts.forkFrom ? { forkedFrom: opts.forkFrom } : {});
+  // a resumed session appends to one file: what is read back at the end is this run's part of it
+  const transcriptFrom = resumed ? await transcriptSize(session.file) : 0;
   // session-level goal: explicit opts.goal wins; otherwise the persisted
   // goal (HMH_HOME/goals.json) carries over into resumed/forked sessions
   const goal = opts.goal ?? (await getGoal(ctx.home, session.id));
@@ -737,6 +740,12 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   }
 
   await session.final(result.text, result.turns, result.toolUses);
+  // what the run's own trajectory showed (stage 2 of the self-evolution plan,
+  // 2026-12-13): `outcome` says only whether an answer came, and it was `ok`
+  // for 95.9% of 2440 run records. The transcript is complete here - the
+  // session's writes are chained and the last one was awaited.
+  let trajectory: Awaited<ReturnType<typeof sessionFailureModes>>;
+  try { trajectory = await sessionFailureModes(session.file, transcriptFrom); } catch { /* the record is written without it */ }
   await recordInsight(ctx.home, {
     time: new Date().toISOString(),
     session: session.id,
@@ -757,6 +766,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     turns: result.turns,
     toolUses: result.toolUses,
     toolsUsed: [...new Set(toolsUsed)],
+    ...(trajectory ? { failureModes: trajectory } : {}),
     skillsInjected: pack.skillsInjected,
     // plan C (2026-09-27): provenance for cross-project experience - a
     // lesson learned in project A stays retrievable everywhere (plan A

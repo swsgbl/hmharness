@@ -7,6 +7,7 @@
  */
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { FailureModeId } from './session-audit.ts';
 
 export interface Insight {
   time: string;
@@ -21,6 +22,14 @@ export interface Insight {
    *  NOTE: `ok` is "finished with an answer", not "the answer is correct" -
    *  correctness is not observable from inside the loop. */
   outcome: 'ok' | 'turn-budget' | 'error' | 'turn-valve' | 'token-valve' | 'idle' | 'interrupted';
+  /** What the session's own trajectory showed (2026-12-13, stage 2 of the
+   *  self-evolution plan): how many times each failure mode occurred, by the
+   *  id `hmh session audit` counts (`edit-target-miss: 3`). `outcome` only
+   *  says whether an answer came - it was `ok` for 95.9% of 2440 run records,
+   *  and every failure in it was a provider fault. `{}` says the session was
+   *  looked at and had nothing to report; an absent field says the record was
+   *  written before anyone looked. */
+  failureModes?: Partial<Record<FailureModeId, number>>;
   turns: number;
   toolUses: number;
   toolsUsed: string[];
@@ -187,6 +196,23 @@ export async function recordInsight(home: string, insight: Insight): Promise<voi
   await appendFile(join(dir, 'insights.jsonl'), JSON.stringify(clean) + '\n', 'utf8');
 }
 
+/** A record's `failureModes` as the rest of the code may use it: only a
+ *  positive count under an id survives. An empty object is kept as it is - it
+ *  says "this session was looked at and had nothing to report", where an
+ *  absent field says the record was written before anyone looked. Anything
+ *  else - an older schema, a torn write - is nothing. Used by every reader,
+ *  including the ones that parse the archive themselves. */
+export function readFailureModes(v: unknown): Insight['failureModes'] {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length === 0) return {};
+  const out: Record<string, number> = {};
+  for (const [id, n] of entries) {
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[id] = n;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** A record off disk as the rest of the code may use it. A line that parses
  *  but carries something else - an older schema without `toolsUsed`, a torn
  *  write - is put into shape HERE: it used to pass through as typed, and one
@@ -205,6 +231,7 @@ function asInsight(raw: unknown): Insight | null {
     turns: typeof o.turns === 'number' ? o.turns : 0,
     toolUses: typeof o.toolUses === 'number' ? o.toolUses : 0,
     toolsUsed: Array.isArray(o.toolsUsed) ? o.toolsUsed.filter((t): t is string => typeof t === 'string') : [],
+    failureModes: readFailureModes(o.failureModes),
   } as Insight;
 }
 

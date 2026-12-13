@@ -18,15 +18,20 @@ import { join } from 'node:path';
 import { chat, loadConfig, readConfigObjectSafe, type ProviderConfig } from '@hmharness/kernel';
 import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
 import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
-import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsToPrompt, withdrawPromotion, writeDraft } from './skills.ts';
+import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
 import { appendMemory, readNotes } from './memory.ts';
 import { readInsights } from './insights.ts';
-import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills } from './impact.ts';
+import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
+import { isFrameworkOwned, trajectorySignals, type FailureModeId } from './session-audit.ts';
 
 export interface SkillProposal {
   name: string;
   description: string;
   skill_md: string;
+  /** The failure mode the skill was proposed for, when it names one: the id
+   *  `hmh session audit` counts. Its impact is then measured on that mode
+   *  (plan principle 15), not on whether an answer came. */
+  failureMode?: FailureModeId;
 }
 
 export interface ProposalOutcome {
@@ -198,6 +203,10 @@ export async function runEvolution(opts: {
   const signals = {
     sessions: insights.length,
     failures: insights.filter((i) => i.outcome !== 'ok').map((i) => ({ task: i.task, outcome: i.outcome })),
+    // what the trajectories showed, not only how the loop stopped: `outcome`
+    // was 'ok' for 95.9% of 2440 run records and every failure in it was a
+    // provider fault (2026-12-13). Records that carry nothing are counted apart.
+    trajectory: trajectorySignals(insights),
     toolUsage: toolCounts,
     activeSkills: active.map((s) => s.name),
     canarySkills: canary.map((s: { name: string }) => s.name),
@@ -318,6 +327,9 @@ export async function runEvolution(opts: {
         continue;
       }
       await writeDraft(home, p.name, p.skill_md);
+      // what the proposal said it means to fix travels with the skill: the
+      // impact loop measures it on that failure mode
+      if (p.failureMode) await writeSkillTarget(home, p.name, p.failureMode);
       const draftBlock = `## Draft skill under evaluation: ${p.name}\n\n${p.skill_md.slice(0, 4000)}`;
       const candidateInjection = `${skillsToPrompt(active)}\n${draftBlock}`;
       const candResults: Array<{ name: string; pass: boolean }> = [];
@@ -564,7 +576,12 @@ export async function runEvolution(opts: {
     const impact = await impactReport(home);
     if (impact.rows.length > 0) {
       report.impact = {
-        rows: impact.rows.map((r) => ({ skill: r.skill, exposed: `${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}%`, control: `${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%`, verdict: r.verdict })),
+        rows: impact.rows.map((r) => ({
+          skill: r.skill,
+          exposed: `${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}%`, control: `${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%`,
+          verdict: r.verdict, decidedBy: r.decidedBy,
+          ...(r.target ? { target: describeTarget(r.target) } : {}),
+        })),
         applied: impact.applied,
       };
       for (const a of impact.applied) say(`  impact: ${a}`);
@@ -605,7 +622,9 @@ async function proposeSkills(
     'A skill is a markdown how-to document the agent reads on demand. Topics must be limited to: HarmonyOS toolchain usage (hdc/hvigorw/ohpm/DevEco), this framework\'s tools (list_dir/read_file/write_file/run_command/remember/harmony_*), and reusable task workflows observed in the signals.',
     'Rules: name is kebab-case; description is one line; skill_md is at most 60 lines with concrete steps and example commands; do NOT propose skills about security config, approval policy, or anything outside the topics; if nothing is genuinely reusable, return an empty array.',
     'COST GATE (learned from repeated rejections): every candidate runs against an output-cost cap - a skill whose text makes the agent MORE verbose on exact-output cases (it restates, adds preambles, or explains around the answer) is auto-rejected even when correctness improves. Write TERSE imperative steps (target under 25 lines): checklists and example commands only; never instruct the agent to add explanations, context, or restatements; the skill itself must teach doing LESS talking, not more.',
-    'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"..."}] - no prose, no code fences.',
+    'signals.trajectory lists what the trajectories of the recent sessions showed: each failure mode with the sessions it touched and example tasks. It is the signal to read - "outcome" only says whether an answer came. A proposal that addresses one of those failure modes says which: "failureMode": "<its id>". When signals.trajectory.withTrajectory is 0, no record carries it yet: propose without a failureMode.',
+    'Never propose a skill for a failure the framework causes itself and repairs in code - unix-command-refused, unix-command-misrefused, garbled-output, approval-timeout, approval-declined-late. Such a proposal is dropped before anything is spent on it.',
+    'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<id, or leave it out>"}] - no prose, no code fences.',
   ].join('\n');
   // GEPA ancestor context: vary around a past rejection (its reason is the
   // lesson), optionally crossing with a complementary one - steady-state
@@ -622,17 +641,28 @@ async function proposeSkills(
     { role: 'system', content: system },
     { role: 'user', content: user },
   ]);
-  const raw = r.message.content ?? '[]';
-  const parsed = parseJsonArray(raw);
-  const out: SkillProposal[] = [];
-  for (const item of parsed) {
-    const o = item as Record<string, unknown>;
-    if (typeof o.name === 'string' && typeof o.skill_md === 'string' && o.name && o.skill_md) {
-      out.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md });
-    }
-  }
+  const { kept: out, refused } = proposalsFrom(r.message.content ?? '[]');
+  for (const x of refused) say(`proposal "${x.name}" dropped: it is for "${x.failureMode}", a failure the framework repairs in code - not a skill's job`);
   say(`proposals: ${out.length ? out.map((p) => p.name).join(', ') : '(none)'}${ancestor ? ` (ancestor: ${ancestor.name})` : ''}`);
   return out;
+}
+
+/** The proposals in a model's answer, and those refused on sight: one that
+ *  names a failure the framework causes itself is not a skill's job (plan
+ *  principle 11 - `windows-command-compatibility` was written for one of those
+ *  and was read in none of 2449 sessions). Refused here, before any bench
+ *  budget is spent on it. */
+export function proposalsFrom(raw: string): { kept: SkillProposal[]; refused: Array<{ name: string; failureMode: string }> } {
+  const kept: SkillProposal[] = [];
+  const refused: Array<{ name: string; failureMode: string }> = [];
+  for (const item of parseJsonArray(raw)) {
+    const o = item as Record<string, unknown>;
+    if (typeof o.name !== 'string' || typeof o.skill_md !== 'string' || !o.name || !o.skill_md) continue;
+    const failureMode = typeof o.failureMode === 'string' && o.failureMode ? o.failureMode : undefined;
+    if (failureMode && isFrameworkOwned(failureMode)) { refused.push({ name: o.name, failureMode }); continue; }
+    kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}) });
+  }
+  return { kept, refused };
 }
 
 async function distillMemory(provider: ProviderConfig, recentNotes: string[], say: (l: string) => void): Promise<string | null> {

@@ -21,7 +21,8 @@
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readConfigObjectSafe } from '@hmharness/kernel';
-import type { Insight } from './insights.ts';
+import { readFailureModes, type Insight } from './insights.ts';
+import { skillTarget } from './skills.ts';
 
 /* ---------------- evolution budget gate ---------------- */
 
@@ -136,7 +137,56 @@ export interface ImpactRow {
   window: 'canary-period';
   exposed: { sessions: number; okRate: number };
   control: { sessions: number; okRate: number };
-  verdict: 'insufficient-data' | 'keep' | 'promote' | 'retire';
+  verdict: 'insufficient-data' | 'promote' | 'keep' | 'retire';
+  /** For a skill that names the failure mode it was proposed for: how often
+   *  that mode occurred in the sessions it was injected into, against the
+   *  others, among the records that say what their trajectory showed. */
+  target?: { failureMode: string; exposed: ModeSide; control: ModeSide };
+  /** which signal the verdict rests on: the failure mode the skill named, or
+   *  - for a skill that names none - whether an answer came */
+  decidedBy: 'failure-mode' | 'final-answer';
+}
+
+export interface ModeSide {
+  /** records that say what their session showed */
+  sessions: number;
+  /** of those, the sessions in which the mode occurred */
+  withMode: number;
+  /** withMode / sessions; 0 when there are none */
+  rate: number;
+}
+
+/** How often `mode` occurred among the records of `arr` that carry failure modes. */
+export function modeSide(arr: readonly Insight[], mode: string): ModeSide {
+  let sessions = 0, withMode = 0;
+  for (const i of arr) {
+    const modes = readFailureModes(i.failureModes);
+    if (!modes) continue;
+    sessions++;
+    if ((modes as Record<string, number>)[mode]) withMode++;
+  }
+  return { sessions, withMode, rate: sessions ? withMode / sessions : 0 };
+}
+
+/** Records with a trajectory on each side before a failure mode decides anything. */
+export const IMPACT_MIN_SESSIONS = 8;
+
+/** The verdict for a skill that names its failure mode, from that mode's rate
+ *  on both sides. Below IMPACT_MIN_SESSIONS on a side nothing is decided, and
+ *  the old signal is not fallen back on: whether an answer came was true for
+ *  95.9% of 2440 run records and says nothing (plan principle 13). */
+export function verdictByFailureMode(exposed: ModeSide, control: ModeSide, min = IMPACT_MIN_SESSIONS): ImpactRow['verdict'] {
+  if (exposed.sessions < min || control.sessions < min) return 'insufficient-data';
+  if (control.rate - exposed.rate >= 0.10) return 'promote';
+  if (exposed.rate - control.rate >= 0.10) return 'retire';
+  return exposed.sessions >= 30 ? 'keep' : 'insufficient-data';
+}
+
+/** A skill's failure-mode comparison as one line: the mode, then each side's
+ *  sessions with it out of those that carry a trajectory. */
+export function describeTarget(target: NonNullable<ImpactRow['target']>): string {
+  const side = (s: ModeSide): string => `${s.withMode}/${s.sessions} (${(s.rate * 100).toFixed(0)}%)`;
+  return `${target.failureMode}: exposed ${side(target.exposed)}, control ${side(target.control)}`;
 }
 
 /**
@@ -164,13 +214,25 @@ export async function impactReport(home: string): Promise<{ rows: ImpactRow[]; a
     const control = insights.filter((i) => !(i.skillsInjected ?? []).includes(skill.name));
     const okRate = (arr: Insight[]) => arr.length ? arr.filter((i) => i.outcome === 'ok').length / arr.length : 0;
     let verdict: ImpactRow['verdict'] = 'insufficient-data';
-    if (exposed.length >= 8 && control.length >= 8) {
+    let target: ImpactRow['target'];
+    // A skill that names the failure mode it was proposed for is judged on
+    // that mode, and only on it. The others - written before a proposal could
+    // name one - keep the rule they were promoted under.
+    const failureMode = await skillTarget(skill);
+    if (failureMode) {
+      target = { failureMode, exposed: modeSide(exposed, failureMode), control: modeSide(control, failureMode) };
+      verdict = verdictByFailureMode(target.exposed, target.control);
+    } else if (exposed.length >= IMPACT_MIN_SESSIONS && control.length >= IMPACT_MIN_SESSIONS) {
       const e = okRate(exposed), c = okRate(control);
       if (e >= c + 0.10) verdict = 'promote';
       else if (e < c - 0.10) verdict = 'retire';
       else if (exposed.length >= 30) verdict = 'keep';
     }
-    rows.push({ skill: skill.name, window: 'canary-period', exposed: { sessions: exposed.length, okRate: okRate(exposed) }, control: { sessions: control.length, okRate: okRate(control) }, verdict });
+    rows.push({
+      skill: skill.name, window: 'canary-period',
+      exposed: { sessions: exposed.length, okRate: okRate(exposed) }, control: { sessions: control.length, okRate: okRate(control) },
+      verdict, decidedBy: failureMode ? 'failure-mode' : 'final-answer', ...(target ? { target } : {}),
+    });
   }
 
   // Apply the verdicts (the loop's decision, not the gate's).

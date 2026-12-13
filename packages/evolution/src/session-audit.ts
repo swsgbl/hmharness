@@ -23,7 +23,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join, sep } from 'node:path';
-import { loadConfiguredSecrets, redactSecrets } from './insights.ts';
+import { loadConfiguredSecrets, readFailureModes, redactSecrets, type Insight } from './insights.ts';
 
 /** How a session ended, read from its final record. `done` = it ended with a
  *  final answer; the next four are the loop's own valves; `no-final` = the
@@ -58,7 +58,8 @@ export interface TranscriptRecord {
   /** A record carries more than the detectors read (id, cwd, turns, the tool of an approval) */
   [field: string]: unknown;
 }
-interface BadRecord { __bad: true }
+/** A line of a transcript that did not parse */
+export interface BadRecord { __bad: true }
 interface RawCall { function?: { name?: unknown; arguments?: unknown } }
 
 const VALVE: Array<[SessionEnd, RegExp]> = [
@@ -360,6 +361,57 @@ export function failureModes(f: TrajectoryFeatures): Partial<Record<FailureModeI
   return out;
 }
 
+/** The failure modes the framework causes itself and repairs in code. A skill
+ *  is not their remedy: one was written for exactly such a failure
+ *  (`windows-command-compatibility`) and was read in none of 2449 sessions
+ *  (plan principle 11). The other modes are how the work was done, which a
+ *  skill can change. */
+export const FRAMEWORK_OWNED_MODES: readonly FailureModeId[] = ['unix-command-refused', 'unix-command-misrefused', 'garbled-output', 'approval-timeout', 'approval-declined-late'];
+export const isFrameworkOwned = (id: string): boolean => (FRAMEWORK_OWNED_MODES as readonly string[]).includes(id);
+
+export interface FailureModeSignal {
+  id: FailureModeId;
+  /** sessions in which it occurred */
+  sessions: number;
+  occurrences: number;
+  /** task texts of sessions it occurred in, a few, the newest first */
+  examples: string[];
+}
+
+export interface TrajectorySignals {
+  /** records that say what their session's trajectory showed */
+  withTrajectory: number;
+  /** records written before failure modes were recorded: about this they say nothing */
+  withoutTrajectory: number;
+  /** the modes that occurred, the most sessions first */
+  modes: FailureModeSignal[];
+}
+
+/** What recent sessions' trajectories showed: the evolution loop's signal from
+ *  the archive. Records without `failureModes` are counted apart - a loop that
+ *  read only the rest would not know how little it had seen. */
+export function trajectorySignals(insights: readonly Insight[], top = 6, exampleCount = 2): TrajectorySignals {
+  const withTrajectory = insights.filter((i) => readFailureModes(i.failureModes)).length;
+  const modes = new Map<string, FailureModeSignal>();
+  // the newest record first, so the examples kept are the newest
+  for (const i of [...insights].reverse()) {
+    const found = readFailureModes(i.failureModes);
+    if (!found) continue;
+    for (const [id, n] of Object.entries(found)) {
+      const mode = modes.get(id) ?? { id: id as FailureModeId, sessions: 0, occurrences: 0, examples: [] };
+      mode.sessions++;
+      mode.occurrences += n;
+      if (mode.examples.length < exampleCount) mode.examples.push(i.task.slice(0, 100));
+      modes.set(id, mode);
+    }
+  }
+  return {
+    withTrajectory,
+    withoutTrajectory: insights.length - withTrajectory,
+    modes: [...modes.values()].sort((a, b) => b.sessions - a.sessions || (a.id < b.id ? -1 : 1)).slice(0, top),
+  };
+}
+
 /* ------------------------------- the audit ------------------------------- */
 
 export interface SessionAuditRow {
@@ -430,17 +482,22 @@ export async function shapeMasker(home: string): Promise<(s: string) => string> 
   };
 }
 
-/** The records of one transcript file. A line that does not parse becomes a
- *  bad record, which the detectors skip; an unreadable file becomes []. */
-export async function readTranscriptRecords(file: string): Promise<Array<TranscriptRecord | BadRecord>> {
-  let text: string;
-  try { text = await readFile(file, 'utf8'); } catch { return []; }
+/** The records of transcript text. A line that does not parse becomes a bad
+ *  record, which the detectors skip. */
+export function parseTranscript(text: string): Array<TranscriptRecord | BadRecord> {
   const rows: Array<TranscriptRecord | BadRecord> = [];
   for (const l of text.split('\n')) {
     if (!l.trim()) continue;
     try { rows.push(JSON.parse(l) as TranscriptRecord); } catch { rows.push({ __bad: true }); }
   }
   return rows;
+}
+
+/** The records of one transcript file; an unreadable file has none. */
+export async function readTranscriptRecords(file: string): Promise<Array<TranscriptRecord | BadRecord>> {
+  let text: string;
+  try { text = await readFile(file, 'utf8'); } catch { return []; }
+  return parseTranscript(text);
 }
 
 /** Every `*.jsonl` under `<home>/sessions`, up to four directories deep: the

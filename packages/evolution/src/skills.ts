@@ -205,6 +205,29 @@ export async function writeDraft(home: string, name: string, skillMd: string): P
   return file;
 }
 
+const TARGET_FILE = 'target.json';
+
+/** The failure mode a skill was proposed for (plan principle 15: a proposal
+ *  names what it means to fix, and its impact is measured on that). Kept
+ *  beside the SKILL.md, so it travels with the skill from draft to canary to
+ *  active. Written for a draft; a skill that names nothing has no file. */
+export async function writeSkillTarget(home: string, name: string, failureMode: string): Promise<void> {
+  const dir = join(home, 'skills', 'draft', sanitize(name));
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, TARGET_FILE), JSON.stringify({ failureMode, since: new Date().toISOString() }) + '\n', 'utf8');
+}
+
+/** The failure mode `entry` was proposed for, or null. A file that is not
+ *  there, does not parse, or names nothing is null. */
+export async function skillTarget(entry: SkillEntry): Promise<string | null> {
+  try {
+    const v = JSON.parse(await readFile(join(entry.file, '..', TARGET_FILE), 'utf8')) as { failureMode?: unknown };
+    return typeof v.failureMode === 'string' && v.failureMode ? v.failureMode : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Promote a draft. Default target is `canary` (P0: bench-passing skills
  * earn a canary slot first; full activation happens through the impact
