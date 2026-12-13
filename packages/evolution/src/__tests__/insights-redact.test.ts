@@ -161,3 +161,72 @@ test('the repository gate and the product know the same key shapes and the same 
   assert.ok(gate.scanText(spelled, [odd]).some((f: { detector: string }) => f.detector === 'configured key assembled from parts'));
   assert.ok(!redactSecrets(`key ${odd} here`, [odd]).includes(odd));
 });
+
+// A key that was cut in the middle (2026-12-13). Text used to be shortened
+// before it was redacted - a task to its first 120 characters, a shape to its
+// first 90 - and the first half of a key matches neither the whole value nor
+// any key shape. Starts of configured keys were found in the local archive a
+// few lines below the records that hold the whole key.
+test('the start of a configured key is removed - and only a start that can be no ordinary text', () => {
+  const start = odd.slice(0, 21);
+  // the control: no shape knows a cut key
+  assert.equal(redactSecrets(`token ${start} and more`), `token ${start} and more`);
+  assert.equal(redactSecrets(`token ${start} and more`, [odd]), 'token [REDACTED:key] and more');
+  // two of them, and one at the very end of the text
+  assert.equal(redactSecrets(`${start} x ${start} y ${start}`, [odd]), '[REDACTED:key] x [REDACTED:key] y [REDACTED:key]');
+  // eleven characters is still a word's length
+  assert.equal(redactSecrets(`x ${odd.slice(0, 11)} y`, [odd]), `x ${odd.slice(0, 11)} y`);
+  // a whole key goes whole, once: not whole and again as a start
+  assert.equal(redactSecrets(`x ${odd} y`, [odd]), 'x [REDACTED:key] y');
+  // letters only are not key material until there are enough of them to be no word
+  const words = 'abcdefghijklmnopqrst' + '9z7';
+  assert.equal(redactSecrets(`x ${words.slice(0, 14)} y`, [words]), `x ${words.slice(0, 14)} y`);
+  assert.equal(redactSecrets(`x ${words.slice(0, 20)} y`, [words]), 'x [REDACTED:key] y');
+  // a path under a credential-named field: its start is the start of every path in the docs
+  const keyFile = 'Users/someone/keys/signing-2024a';
+  assert.equal(redactSecrets(`at ${keyFile.slice(0, 20)} now`, [keyFile]), `at ${keyFile.slice(0, 20)} now`);
+  // a key with no start long enough to count
+  const edge = 'aB3dEf7hJk9m';
+  assert.equal(redactSecrets(`x ${edge} y`, [edge]), 'x [REDACTED:key] y');
+  assert.equal(redactSecrets(`x ${edge.slice(0, 9)} y`, [edge]), `x ${edge.slice(0, 9)} y`);
+  // the repository gate's copy, which the evidence exporters use: same bytes out, same start found
+  assert.equal(gate.redact(`token ${start} and more`, [odd]), redactSecrets(`token ${start} and more`, [odd]));
+  assert.ok(gate.scanText(`token ${start} and more`, [odd]).some((f: { detector: string }) => f.detector === 'configured key, cut short'));
+});
+
+test('recordInsight redacts the whole task before it shortens it: a key straddling the cut leaves nothing behind', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-insights-'));
+  try {
+    await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }));
+    // the cut falls 8 characters into the key: a start too short for any rule - only the order saves it
+    const task = 'x'.repeat(112) + odd + ' y';
+    await recordInsight(home, { time: '2026-12-13T00:00:00.000Z', session: 's2', task, outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] });
+    const row = JSON.parse((await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8')).trim()) as { task: string };
+    // the control: the raw task carries the key
+    assert.ok(task.includes(odd));
+    assert.ok(!row.task.includes(odd.slice(0, 8)), 'the start of the key was written into the archive: ' + JSON.stringify(row.task.slice(100)));
+    assert.equal(row.task, 'x'.repeat(112) + '[REDACTED:key]', 'kept to 120 characters, and a label the cut falls inside is kept whole');
+    // a label finished before the cut is not extended past it
+    await recordInsight(home, { time: '2026-12-13T00:00:02.000Z', session: 's4', task: 'x'.repeat(100) + ' [REDACTED:key] ' + 'z'.repeat(30), outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] });
+    assert.equal((await readInsights(home, 500)).find((r) => r.session === 's4')?.task, 'x'.repeat(100) + ' [REDACTED:key] zzzz');
+    // a task with nothing to redact is still kept to 120 characters
+    await recordInsight(home, { time: '2026-12-13T00:00:01.000Z', session: 's3', task: 'y'.repeat(400), outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] });
+    const rows = (await readInsights(home, 500));
+    assert.equal(rows[1]?.task.length, 120);
+  } finally { await rm(home, { recursive: true, force: true, maxRetries: 5 }); }
+});
+
+test('an older archive row that holds the start of a configured key is not replayed into a prompt', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-insights-'));
+  try {
+    await writeFile(join(home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: odd } } }));
+    await mkdir(join(home, 'insights'));
+    const start = odd.slice(0, 21);
+    await writeFile(join(home, 'insights', 'insights.jsonl'),
+      JSON.stringify({ time: '2026-09-10T08:11:33.623Z', session: 's0', task: `token ${start} and more`, outcome: 'ok', turns: 1, toolUses: 0, toolsUsed: [] }) + '\n');
+    for (const text of [await recentInsights(home), await retrieveInsights(home, 'add a token to hmharness'), (await readInsights(home))[0]?.task ?? '']) {
+      assert.ok(text.includes('[REDACTED:key]'), 'the record should still be offered as experience: ' + text);
+      assert.ok(!text.includes(start), 'the start of a configured key was replayed');
+    }
+  } finally { await rm(home, { recursive: true, force: true, maxRetries: 5 }); }
+});

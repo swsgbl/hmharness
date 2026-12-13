@@ -72,6 +72,37 @@ test('finds a configured key in plain bytes and spelled out from parts; reports 
   } finally { f.cleanup(); }
 });
 
+test('finds the start of a configured key - a key cut in the middle matches no shape - and not what is merely a word', () => {
+  const f = fixture();
+  try {
+    const keyFile = 'Users/someone/keys/signing-2024a'; // a path under a credential-named field: its start is the start of every path
+    fs.writeFileSync(path.join(f.home, 'config.json'), JSON.stringify({ providers: { x: { apiKey: fromConfig } }, ssh: { key: keyFile } }));
+    const start = fromConfig.slice(0, 21);
+    // the control: no shape knows a cut key, and without the configured value nothing is known
+    assert.equal(gate.scanText('x ' + start + ' y', []).length, 0);
+    const found = gate.scanText('line one\nuse ' + start + ' for the relay', [fromConfig]).filter((x) => x.detector === 'configured key, cut short');
+    assert.deepEqual(found, [{ line: 2, detector: 'configured key, cut short', len: fromConfig.length, fp: gate.scanText(fromConfig, [fromConfig])[0].fp }], 'reported by line, by the configured value\'s length and fingerprint - never the start');
+    // a whole key is reported once, as a whole key: not again as a start
+    assert.deepEqual(gate.scanText('x ' + fromConfig + ' y', [fromConfig]).map((x) => x.detector), ['configured key']);
+    // eleven characters is still a word's length; letters only are not key material until twenty
+    assert.equal(gate.scanText('x ' + fromConfig.slice(0, 11) + ' y', [fromConfig]).length, 0);
+    const words = 'abcdefghijklmnopqrst' + '9z7';
+    assert.equal(gate.scanText('x ' + words.slice(0, 14) + ' y', [words]).length, 0);
+    assert.deepEqual(gate.scanText('x ' + words.slice(0, 20) + ' y', [words]).map((x) => x.detector), ['configured key, cut short']);
+    assert.equal(gate.scanText('at ' + keyFile.slice(0, 20) + ' now', [keyFile]).length, 0);
+    assert.equal(gate.scanText('x aB3dEf7hJk9 y', ['aB3dEf7hJk9m']).length, 0, 'a key with no start long enough to count');
+    // through the whole gate, from a file; and the redaction the exporters use removes it
+    f.put('notes/cut.txt', 'a task kept to its first characters: ' + start + '\n');
+    const r = run(f);
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes('notes/cut.txt:1 [configured key, cut short]'), r.stdout);
+    assert.ok(!r.stdout.includes(start), 'the gate printed a value');
+    assert.equal(gate.redact('token ' + start + ' and more', [fromConfig]), 'token [REDACTED:key] and more');
+    // two of them: the second is found where it is after the first was replaced
+    assert.equal(gate.redact(start + ' x ' + start + ' y', [fromConfig]), '[REDACTED:key] x [REDACTED:key] y');
+  } finally { f.cleanup(); }
+});
+
 test('finds every key shape without any configured credential', () => {
   const f = fixture();
   try {

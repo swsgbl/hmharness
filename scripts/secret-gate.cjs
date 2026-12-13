@@ -5,9 +5,12 @@
  * reflects what actually leaked (2026-12-05: eight credentials in the public
  * repository, see website/evidence/REDACTION-2026-12-05.md):
  *   1. a credential configured on the machine it runs on (HMH_HOME/config.json
- *      and credential-named environment variables) - as its plain bytes, or
- *      spelled out by a literal assembled from parts. Three of the eight had a
- *      shape no pattern knew; only this detector sees those.
+ *      and credential-named environment variables) - as its plain bytes, as
+ *      its START when the key was cut in the middle (2026-12-13: text is
+ *      sometimes shortened before it is redacted, and the first half of a key
+ *      matches no key shape), or spelled out by a literal assembled from
+ *      parts. Three of the eight had a shape no pattern knew; only this
+ *      detector sees those.
  *   2. a key shape (sk-, ark-, npm_, ghp_, zhipu, freellmapi-, nvapi-)
  *   3. a literal assembled from parts that hides a token-like string - the way
  *      four real credentials were written into a test file
@@ -120,6 +123,38 @@ function lineOf(starts, at) {
   return lo + 1;
 }
 
+const KEY_START_MIN = 12;
+const KEY_START_LONG = 20;
+const looksLikeKeyStart = (start) => !/[\\/.:\s]/.test(start) && (/\d/.test(start) || start.length >= KEY_START_LONG);
+
+/**
+ * Where `key` starts in `text` and stops before its end: { at, n } for each.
+ * Text is sometimes shortened before anyone looks at it - a task to its first
+ * 120 characters, a shape to its first 90 - and a key cut in the middle
+ * matches neither the whole value nor any key shape (2026-12-13: such starts
+ * were in the local archive, a few lines below the records holding the whole
+ * key). Only a start that cannot be ordinary text counts: KEY_START_MIN
+ * characters or more, with a digit among them or KEY_START_LONG long, and
+ * without a slash, a backslash, a dot or a colon - those name a path, an
+ * address or a sentence. The same rule as `redactKeyStarts` in
+ * @hmharness/evolution - a unit test keeps the two equal.
+ */
+function keyStarts(text, key) {
+  const out = [];
+  if (key.length <= KEY_START_MIN) return out;
+  const anchor = key.slice(0, 8);
+  let from = 0, at;
+  while ((at = text.indexOf(anchor, from)) !== -1) {
+    let n = 0;
+    while (n < key.length && text[at + n] === key[n]) n++;
+    // past what was compared: the anchor can sit again inside a longer match (a value made of a repeated piece)
+    from = at + n;
+    if (n < KEY_START_MIN || n >= key.length || !looksLikeKeyStart(key.slice(0, n))) continue;
+    out.push({ at, n });
+  }
+  return out;
+}
+
 /** findings in one text: { line, detector, len, fp }, at most 3 per value */
 function scanText(text, known) {
   const out = [];
@@ -128,6 +163,8 @@ function scanText(text, known) {
   for (const k of known) {
     let at = text.indexOf(k), n = 0;
     while (at >= 0 && n < 3) { add(at, 'configured key', k); n++; at = text.indexOf(k, at + k.length); }
+    let c = 0;
+    for (const s of keyStarts(text, k)) { if (c++ < 3) add(s.at, 'configured key, cut short', k); }
     // found as its plain bytes already, or too short to spell out: not reported a second time
     if (n || k.replace(/[^A-Za-z0-9]/g, '').length < 16) continue;
     // the credential's own letters and digits with nothing but punctuation
@@ -156,6 +193,10 @@ function redact(text, known = []) {
   let out = text;
   for (const k of known) if (k.length >= 12) out = out.split(k).join('[REDACTED:key]');
   for (const s of SHAPES) out = out.replace(s.re, s.label);
+  for (const k of known) {
+    // the starts the whole-value pass cannot have seen; from the end, so the positions before them stay valid
+    for (const s of keyStarts(out, k).reverse()) out = out.slice(0, s.at) + '[REDACTED:key]' + out.slice(s.at + s.n);
+  }
   return out;
 }
 
@@ -192,7 +233,7 @@ function main(argv = process.argv.slice(2)) {
   return findings.length ? 1 : 0;
 }
 
-module.exports = { SHAPES, ASSEMBLED, configuredSecrets, localConfig, redact, scanText, listFiles, main };
+module.exports = { SHAPES, ASSEMBLED, configuredSecrets, localConfig, redact, scanText, keyStarts, KEY_START_MIN, KEY_START_LONG, listFiles, main };
 if (require.main === module) {
   let code;
   try { code = main(); } catch (e) { console.error('secret gate could not run: ' + String(e && e.message ? e.message : e)); code = 2; }

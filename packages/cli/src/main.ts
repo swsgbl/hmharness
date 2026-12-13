@@ -560,6 +560,9 @@ usage:
   hmh mcp                  show configured MCP servers and their tools
   hmh evolve [--every=N]   self-evolution cycle (or resident loop)
   hmh bench [--impact]     run the evolution bench / canary A/B report
+  hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
+                           failure modes of past sessions, counted from their
+                             transcripts (reads the home, writes nothing)
   hmh skills [--promote|--rollback|--unpromote <name>]
   hmh skills add <git-url-or-local-dir>   install skills (multi-skill packs supported)
   hmh state backup [--full] | restore [id] | remove <id|--all> | list
@@ -700,13 +703,28 @@ flags:
     stdout.write(drafts.length ? drafts.map((s) => `  ${s.name} — ${s.description}`).join('\n') + '\n' : '  (none)\n');
     return;
   }
+  if (cmd === 'session') {
+    // `hmh session audit`: the failure modes of real sessions, counted from
+    // their transcripts (2026-12-13, stage 2 of the self-evolution plan - the
+    // product form of that audit). It reads the home and writes nothing to
+    // it, so it does not create one either: no initHome() here.
+    const { runSessionAudit, SESSION_AUDIT_USAGE } = await import('./session-audit-cmd.ts');
+    if (rest[0] !== 'audit') {
+      process.stderr.write(`hmh: unknown session command "${rest[0] ?? ''}"\n  ${SESSION_AUDIT_USAGE}\n`);
+      process.exitCode = 2;
+      return;
+    }
+    const cfg = await loadConfig();
+    process.exitCode = await runSessionAudit(rest.slice(1), homeDir(), (cfg.locale ?? 'zh') as Locale, (s) => stdout.write(s), (s) => process.stderr.write(s));
+    return;
+  }
   if (cmd === 'bench') {
     await initHome();
     // `hmh bench --impact`: the canary A/B report - which experimental
     // skills earned full activation on evidence, which retired, which
     // need more data. The observability half of self-evolution (P0).
     if (rest.includes('--impact')) {
-      const { impactReport } = await import('@hmharness/evolution');
+      const { impactReport, describeTarget, IMPACT_MIN_SESSIONS } = await import('@hmharness/evolution');
       const { rows, applied } = await impactReport(homeDir());
       if (rows.length === 0) {
         stdout.write(DIM('no canary skills under evaluation\n'));
@@ -715,6 +733,10 @@ flags:
       for (const r of rows) {
         const badge = r.verdict === 'promote' ? GREEN('PROMOTE') : r.verdict === 'retire' ? YELLOW('RETIRE') : r.verdict === 'keep' ? GREEN('KEEP') : DIM('needs data');
         stdout.write(`${badge.padEnd(10)} ${r.skill} — exposed ${r.exposed.sessions}s/${(r.exposed.okRate * 100).toFixed(0)}% vs control ${r.control.sessions}s/${(r.control.okRate * 100).toFixed(0)}%\n`);
+        // a skill that names the failure mode it was proposed for is judged on that mode
+        if (r.target) {
+          stdout.write(DIM(`           ${describeTarget(r.target)}${r.verdict === 'insufficient-data' ? ` — needs ${IMPACT_MIN_SESSIONS} sessions with a trajectory on each side` : ''}\n`));
+        }
       }
       if (applied.length) stdout.write('\n' + applied.map((a) => CYAN('✓ ') + a).join('\n') + '\n');
       else stdout.write(DIM('\n(no verdicts strong enough to act on - honesty over noise)\n'));

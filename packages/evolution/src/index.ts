@@ -27,3 +27,4 @@ export * from './policy-optimizer.ts';
 export * from './cloud-finetune.ts';
 export * from './finetune-gate.ts';
 export * from './cognitive-audit.ts';
+export * from './session-audit.ts';
