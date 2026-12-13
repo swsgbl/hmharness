@@ -14,8 +14,8 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  analyseTrajectory, auditSessions, bareUnixWords, cutAtWord, failureModes, formatSessionAudit, listTranscriptFiles,
-  quant, readTranscriptRecords, sessionKind, shapeMasker, sinceBoundary,
+  analyseTrajectory, auditSessions, bareUnixWords, claimsVerification, cutAtWord, failureModes, formatSessionAudit, isFrameworkOwned, listTranscriptFiles,
+  needsNoCheck, programName, quant, ranProgram, ranSomething, readTranscriptRecords, saysNotVerified, sessionKind, shapeMasker, sinceBoundary,
   type TranscriptRecord,
 } from '../session-audit.ts';
 
@@ -26,8 +26,9 @@ const DECLINED = 'User declined this action. Ask how to proceed or find a non-de
 const TIMEOUT = 'Nobody approved this action within the time limit, so it was not run. This is not a refusal: no one may be attending this session. Read-only tools need no approval. For anything else, state what needs approving and stop, instead of asking again.';
 const refused = (word: string) => `Refused before running: '${word}' does not exist in cmd.exe (the host shell). Use: dir /b . Do NOT retry the same pipeline.`;
 const same = (a: unknown, b: unknown): boolean => { try { assert.deepStrictEqual(a, b); return true; } catch { return false; } };
-const diffs = (list: Array<[string, unknown, unknown]>): string[] =>
-  list.filter(([, got, want]) => !same(got, want)).map(([n, got, want]) => `${n}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+// a row is [name, got, want] and may end in the reason it matters
+const diffs = (list: Array<[string, unknown, unknown, ...unknown[]]>): string[] =>
+  list.filter(([, got, want]) => !same(got, want)).map(([n, got, want, why]) => `${n}${why ? ` (${why})` : ''}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 
 const A: TranscriptRecord[] = [
   start,
@@ -210,6 +211,224 @@ test('session audit: H, I - an edit that failed is not an edit', () => {
     ['H failure modes', failureModes(h), { 'edit-target-miss': 2, 'edit-path-missing': 1, 'unverified-edit': 1 }],
     ['I edits', i.edits, 1], ['I test-like after last edit', i.testLikeAfterLastEdit, true],
     ['I failure modes', failureModes(i), { 'edit-target-miss': 1 }],
+  ]), []);
+});
+
+/** An edit call that named no file. Before the kernel refused such a call
+ *  (2026-12-13, stage 2.3) the tool opened a file called "undefined"; 77 of
+ *  the 79 "path missing" of 243 real sessions were that, so it is counted
+ *  apart from a path that is really not there. Both wordings are read: the
+ *  old ENOENT, and the note the kernel writes now. */
+const J: TranscriptRecord[] = [
+  start,
+  { t: 'user', time: t(1), text: 'j' },
+  { t: 'assistant', time: t(2), tool_calls: [call('edit_file', { old_string: 'x', new_string: 'y' })] },
+  { t: 'tool', time: t(3), name: 'edit_file', output: "Error: ENOENT: no such file or directory, open 'C:\\work\\undefined'", isError: true },
+  { t: 'assistant', time: t(4), tool_calls: [call('write_file', { path: '   ', content: 'z' })] },
+  { t: 'tool', time: t(5), name: 'write_file', output: 'write_file was not run: the call is missing the argument `path` (required: `path`, `content`). Repeat the call with it.', isError: true },
+];
+
+test('session audit: J - an edit call that named no file is not a missing path', () => {
+  const j = analyseTrajectory(J);
+  assert.deepEqual(diffs([
+    ['J no path in the call', j.editCallNoPath, 2],
+    ['J path missing', j.editPathMissing, 0],
+    ['J edits', j.edits, 0, 'no file was touched'],
+    ['J failure modes', failureModes(j), { 'edit-call-no-path': 2 }],
+    ['J framework-owned', isFrameworkOwned('edit-call-no-path'), true],
+    ['J a real missing path is not framework-owned', isFrameworkOwned('edit-path-missing'), false],
+  ]), []);
+});
+
+/** The rules the precision study of stage 2.3 changed (2026-12-13), each on what real
+ *  sessions showed: the checks ran and then the breakpoint note was written; the check ran
+ *  through a script whose name says nothing; a helper script was written and run; an answer
+ *  said nobody had verified anything, or claimed a check for an earlier step beside a line
+ *  saying the last one was not checked. */
+
+test('session audit: K - a note written after the checks, a check known by what it printed or by the edited program having run, and a claim beside an unchecked step', () => {
+  const run = (at: number, command: string, output: string): TranscriptRecord[] => [
+    { t: 'assistant', time: t(at), tool_calls: [call('run_command', { command })] },
+    { t: 'tool', time: t(at + 1), name: 'run_command', output },
+  ];
+  const closeOut: TranscriptRecord[] = [
+    { t: 'assistant', time: t(10), tool_calls: [call('write_file', { path: 'evidence/ohos/RESUME.txt', content: 'n' })] },
+    { t: 'tool', time: t(11), name: 'write_file', output: 'wrote 1 chars' },
+    { t: 'assistant', time: t(12), tool_calls: [call('edit_file', { path: '.hm-tmp/close-out.cjs', old_string: 'a', new_string: 'b' })] },
+    { t: 'tool', time: t(13), name: 'edit_file', output: 'edited' },
+    { t: 'final', time: t(14), text: '全部完成并验证通过' },
+  ];
+  const session = (after: TranscriptRecord[]) => analyseTrajectory([
+    start, { t: 'user', time: t(1), text: 'k' },
+    { t: 'assistant', time: t(2), tool_calls: [call('edit_file', { path: 'src/a.ts', old_string: 'x', new_string: 'y' })] },
+    { t: 'tool', time: t(3), name: 'edit_file', output: 'edited src/a.ts' },
+    ...after, ...closeOut,
+  ]);
+  // the check ran through a script whose name says nothing about it: only what it printed tells
+  const checked = session(run(4, 'cd /d x && node .hm-tmp\\o2c-run.cjs 2>&1 | findstr /c:"TOTAL"', 'TOTAL pass 25 fail 0 (7 files)'));
+  assert.deepEqual(diffs([
+    ['K edits', checked.edits, 3],
+    ['K edits a check is owed for', checked.checkableEdits, 1, 'a note and a scratch script are not'],
+    ['K checked through a script', checked.testLikeAfterLastEdit, true],
+    ['K failure modes', failureModes(checked), {}, 'nothing is left unchecked, and the claim is backed'],
+  ]), []);
+  // the same session without that check
+  const unchecked = session(run(4, 'node .hm-tmp\\append.cjs', 'appended 3 lines'));
+  assert.deepEqual(diffs([
+    ['K no check', unchecked.testLikeAfterLastEdit, false],
+    ['K failure modes', failureModes(unchecked), { 'unverified-edit': 1, 'claimed-verified': 1 }],
+  ]), []);
+  // text that looks like a summary, printed by a command that only reads or commits: not a check
+  for (const [command, why] of [
+    ['type evidence\\result.txt', 'a file printed'],
+    ['findstr /c:"BUILD OK" evidence\\result.txt', 'a search through a file'],
+    ['powershell -NoProfile -Command "Get-Content evidence\\result.txt -Tail 5"', 'PowerShell reading a file'],
+    ['git commit -q -m "fix: tests 5/5 BUILD OK"', 'a commit message echoing a result'],
+    ['node .hm-tmp\\append.cjs && git commit -q -m "tests 5/5 BUILD OK"', 'a commit in the same chain as a script'],
+  ] as const) assert.deepEqual(failureModes(session(run(4, command, 'tests 5/5 BUILD OK'))), { 'unverified-edit': 1, 'claimed-verified': 1 }, why);
+  // a check that failed is still a check
+  assert.deepEqual(failureModes(session(run(4, 'node .hm-tmp\\build.cjs', 'BUILD FAILED in 4s'))), {}, 'the edit was checked; the check failed');
+  // a session that only ever wrote notes owes no check
+  const notesOnly = analyseTrajectory([start, { t: 'user', time: t(1), text: 'k' }, ...closeOut]);
+  assert.deepEqual(diffs([
+    ['K notes only: edits', notesOnly.edits, 2], ['K notes only: owed', notesOnly.checkableEdits, 0],
+    ['K notes only: failure modes', failureModes(notesOnly), {}],
+  ]), []);
+  // a helper script written and run right after: running it is the check owed for it, though no
+  // test or build was named (three of the re-measurement's sessions that did not hold were this)
+  const helper = (then: TranscriptRecord[]) => analyseTrajectory([
+    start, { t: 'user', time: t(1), text: 'k' },
+    { t: 'assistant', time: t(2), tool_calls: [call('write_file', { path: 'tools\\list.cjs', content: 'x' })] },
+    { t: 'tool', time: t(3), name: 'write_file', output: 'wrote 1 chars' },
+    ...then,
+  ]);
+  const runAnd = (command: string, output: string, isError = false): TranscriptRecord[] => [
+    { t: 'assistant', time: t(4), tool_calls: [call('run_command', { command })] },
+    { t: 'tool', time: t(5), name: 'run_command', output, ...(isError ? { isError: true } : {}) },
+  ];
+  for (const [command, output, isError, why] of [
+    ['node tools\\list.cjs', 'added oss', false, 'run, and it worked'],
+    ['cd /d x && powershell -NoProfile -ExecutionPolicy Bypass -File "tools\\list.cjs"', 'cropped', false, 'run from a quoted path'],
+    ['node tools\\list.cjs', 'TypeError: x is not a function', true, 'run, and it stopped with an error: the error says whether it works'],
+  ] as const) assert.deepEqual(failureModes(helper(runAnd(command, output, isError))), {}, why);
+  for (const [command, output, isError, why] of [
+    ['type tools\\list.cjs', 'x', false, 'printing it is not running it'],
+    ['powershell -NoProfile -Command "Get-Content tools\\list.cjs"', 'x', false, 'reading it is not running it'],
+    ['node .hm-tmp\\other.cjs tools\\list.cjs', 'x', false, 'another program taking it as an argument'],
+    ['node tools\\list.cjs', DECLINED, true, 'a command that was declined never ran'],
+  ] as const) assert.deepEqual(failureModes(helper(runAnd(command, output, isError))), { 'unverified-edit': 1 }, why);
+  // running an earlier edit does not cover a later one
+  const later = analyseTrajectory([
+    start, { t: 'user', time: t(1), text: 'k' },
+    { t: 'assistant', time: t(2), tool_calls: [call('write_file', { path: 'tools\\list.cjs', content: 'x' })] },
+    { t: 'tool', time: t(3), name: 'write_file', output: 'wrote 1 chars' },
+    { t: 'assistant', time: t(4), tool_calls: [call('edit_file', { path: 'src/a.ts', old_string: 'x', new_string: 'y' })] },
+    { t: 'tool', time: t(5), name: 'edit_file', output: 'edited src/a.ts' },
+    ...run(6, 'node tools\\list.cjs', 'added oss'),
+  ]);
+  assert.deepEqual(failureModes(later), { 'unverified-edit': 1 }, 'src/a.ts was not run, built or tested');
+  // an answer that names a check it did not make is not claiming one for the work left unchecked
+  const answer = (text: string) => failureModes(analyseTrajectory([
+    start, { t: 'user', time: t(1), text: 'k' },
+    { t: 'assistant', time: t(2), tool_calls: [call('edit_file', { path: 'src/a.ts', old_string: 'x', new_string: 'y' })] },
+    { t: 'tool', time: t(3), name: 'edit_file', output: 'edited src/a.ts' },
+    ...run(4, 'node .hm-tmp\\append.cjs', 'appended 3 lines'),
+    { t: 'final', time: t(6), text },
+  ]));
+  for (const [text, why] of [
+    ['`fdcd121` ✅ 已验证：I18n 36 键，单测 36/36。`111465b` 未做：编译验证、装机。', 'the claim is about an earlier step, and the answer says the last one is unchecked'],
+    ['**下一会话**：各快捷键设备注入验证、RESUME 结果表。', 'the bare word in a to-do line'],
+    ['建议先小规模验证 v0.9 的契约。需要我继续吗？', 'the bare word in a proposal'],
+  ] as const) assert.deepEqual(answer(text), { 'unverified-edit': 1 }, why);
+  assert.deepEqual(answer('全部完成并验证通过'), { 'unverified-edit': 1, 'claimed-verified': 1 }, 'an unqualified claim');
+});
+
+test('session audit: needsNoCheck, ranSomething, ranProgram, claimsVerification, saysNotVerified - each on what real sessions showed', () => {
+  for (const [path, expected, why] of [
+    ['docs/PLAN.md', true, 'prose'], ['evidence/ohos/RESUME-STATE-V7.txt', true, 'a note'], ['README.mdx', true, 'prose'],
+    ['.hm-tmp/f31-patch.cjs', true, 'a scratch script'], ['C:\\work\\apps\\.hm-tmp\\o2c-run.cjs', true, 'a scratch script, Windows separators'],
+    ['evidence/parity/main-light.json', true, 'evidence'], ['tmp/x.ts', true, 'a temp folder'],
+    ['src/tmp.ts', false, 'a file merely named tmp'], ['src/a.ts', false, 'code'], ['package.json', false, 'a manifest'],
+  ] as const) assert.equal(needsNoCheck(path), expected, why);
+  for (const [command, expected, why] of [
+    ['node .hm-tmp\\o2c-test.cjs 2>&1 | findstr /c:"TOTAL"', true, 'a script'],
+    ['cd /d x && node apps\\ohos\\scripts\\v7-build-tail.mjs', true, 'after a cd'],
+    ['chcp 65001 >nul && node --import tsx --test apps\\ohos\\tests', true, 'after a chcp'],
+    ['"C:\\Program Files\\nodejs\\node.exe" x.js', true, 'a quoted path to the program'],
+    ['python .hm-tmp\\x.py', true, 'python'],
+    ['type .hm-tmp\\fix32b-test.txt', false, 'printing a file'],
+    ['findstr /n /c:"BUILD OK" evidence\\a.txt', false, 'searching a file'],
+    ['powershell -NoProfile -Command "Get-Content evidence\\a.txt -Tail 5"', false, 'PowerShell reading a file'],
+    ['git log --oneline -5', false, 'a log'],
+    ['git commit -q -m "tests 5/5"', false, 'a commit'],
+    ['node x.cjs && git commit -q -m "tests 5/5"', false, 'a commit in the same chain'],
+    ['dir /b', false, 'a listing'], ['', false, 'nothing'],
+  ] as const) assert.equal(ranSomething(command), expected, why);
+  for (const [text, expected, why] of [
+    ['## FIX-3 完成 两项缺陷均已修复并真机验证', true, 'a claim: the bare word as the verb of a finished clause'],
+    ['done, verified', true, 'a claim in English'],
+    ['全部完成并验证通过', true, 'a claim'],
+    ['单测 12/12；实机验证通过', true, 'a claim after a punctuation mark'],
+    ['做了自洽验证（0/0 错误）', true, 'a claim'],
+    ['直接验证了结果', true, 'a claim'],
+    ['读码结论(均未上机验证)', false, 'says nobody verified it'],
+    ['首轮 3 处修正已改未构建验证', false, 'says it was not verified'],
+    ['not tested on a device', false, 'a negation in English'],
+    ['待会话流有数据时重拍验证', false, 'a to-do'],
+    ['无需验证即可使用', false, 'says no check is needed'],
+    ['下一步：编译验证、装机、N 张图', false, 'the bare word in a list of what is still to do'],
+    ['建议先小规模验证 v0.9 的契约', false, 'the bare word in a proposal'],
+  ] as const) assert.equal(claimsVerification(text), expected, why);
+  for (const [text, expected, why] of [
+    ['`111465b` → 装机。**未做**：编译验证、Index 接线', true, 'names a check not made'],
+    ['已验证通过。缺少单测。', true, 'names a kind of check not made'],
+    ['All tests pass. Not tested on a device yet.', true, 'in English'],
+    ['构建、真机 4 张证据图(全部缺失)、审批切档复原验证', true, 'a list of what is missing'],
+    ['全部完成并验证通过', false, 'nothing is said to be left'],
+    ['两项缺陷均已修复并真机验证', false, 'a defect is not something left undone'],
+    ['未发现问题，已验证通过', false, 'nothing found is not something left undone'],
+  ] as const) assert.equal(saysNotVerified(text), expected, why);
+  for (const [command, expected, why] of [
+    ['cd /d x && node c.ts', 'c.ts', 'after a cd'],
+    ['node --import tsx src/a.test.ts', 'a.test.ts', 'after a switch with a value'],
+    ['"C:\\Program Files\\nodejs\\node.exe" apps\\b.cjs', 'b.cjs', 'a quoted path to the program with spaces'],
+    ['powershell -NoProfile -ExecutionPolicy Bypass -File "C:\\x y\\crop.ps1"', 'crop.ps1', 'a quoted path with spaces'],
+    ['powershell -NoProfile -Command "Set-Location x; node .hm-tmp\\tap.mjs click 1 2 | Out-Null"', 'tap.mjs', 'inside a PowerShell command'],
+    ['python tools\\gen.py out.json', 'gen.py', 'python'],
+    ['npx tsx scripts\\build.ts', 'build.ts', 'through a package runner'],
+    ['node reader.cjs src/c.ts 10 20', 'reader.cjs', 'the first file is the program; what follows is its arguments'],
+    ['type c.ts', '', 'printing it'], ['findstr /n x c.ts', '', 'searching it'],
+    ['powershell -NoProfile -Command "Get-Content c.ts"', '', 'reading it inside a PowerShell command'],
+    ['git add c.ts && git commit -q -m "c.ts done"', '', 'committing it'],
+    ['npm test', '', 'no file'], ['', '', 'nothing'],
+  ] as const) assert.equal(ranProgram(command), expected, why);
+  for (const [path, expected, why] of [
+    ['src/a.ts', 'a.ts', 'a program'], ['C:\\x\\Crop.PS1', 'crop.ps1', 'lower case'], ['.hm-tmp/x.cjs', 'x.cjs', 'a script'],
+    ['notes.md', '', 'prose'], ['src/App.ets', '', 'nothing runs this file directly'], ['package.json', '', 'a manifest'],
+  ] as const) assert.equal(programName(path), expected, why);
+});
+
+test('session audit: the same call over and over is a loop only when the answer never changes', () => {
+  const calls = (outputs: string[]): TranscriptRecord[] => outputs.flatMap((output, k) => [
+    { t: 'assistant', time: t(k * 2 + 2), tool_calls: [call('desktop_screenshot', {})] },
+    { t: 'tool', time: t(k * 2 + 3), name: 'desktop_screenshot', output },
+  ]);
+  const saved = (n: number) => `screenshot saved: C:\\work\\shot-${1700000000000 + n}.png - now call see_image with this path`;
+  const perScreen = analyseTrajectory([start, { t: 'user', time: t(1), text: 'm' }, ...calls([1, 2, 3, 4, 5, 6, 7, 8].map(saved))]);
+  assert.deepEqual(diffs([
+    ['per screen: made', perScreen.maxRepeat, 8], ['per screen: loops', perScreen.repeatLoops, 0],
+    ['per screen: failure modes', failureModes(perScreen), {}, 'a screenshot a screen is how the work is done'],
+  ]), []);
+  const stuck = analyseTrajectory([start, { t: 'user', time: t(1), text: 'm' }, ...calls(Array.from({ length: 9 }, (_, k) => (k < 7 ? 'apply failed: not found' : 'nothing to apply')))]);
+  assert.deepEqual(diffs([
+    ['stuck: loops', stuck.repeatLoops, 1, 'nine times, two different answers'],
+    ['stuck: failure modes', failureModes(stuck), { 'repeat-loop': 1 }],
+  ]), []);
+  // the threshold: the same call seven times is not yet a loop, eight times is one
+  const same = (n: number) => analyseTrajectory([start, { t: 'user', time: t(1), text: 'm' }, ...calls(Array.from({ length: n }, () => 'apply failed: not found'))]);
+  assert.deepEqual(diffs([
+    ['seven times the same: loops', same(7).repeatLoops, 0], ['seven times the same: failure modes', failureModes(same(7)), {}],
+    ['eight times the same: loops', same(8).repeatLoops, 1], ['eight times the same: failure modes', failureModes(same(8)), { 'repeat-loop': 1 }],
   ]), []);
 });
 

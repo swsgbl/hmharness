@@ -1,0 +1,253 @@
+{
+ "about": "Labels of the re-measurement of stage 2.3, made after the first four fixes to the detectors (a call that named no file, notes and scratch files, checks known by their output, a negated claim). Labelled by an AI coding agent - the one that maintains this repository's self-evolution work - reading masked excerpts drawn by precision-sample.mjs, and, where an excerpt did not settle it, the session's own records through a read-only probe; not by a person, not blind to the detector, one pass. `yes` = a true occurrence of the failure as the mode is described; `no` = the detector fired and it is not that failure; `unsure` = the excerpt does not settle it. A reason code follows `no`. These were carried from the samples of the rounds before: between those rounds and this one the detectors only stopped flagging, so every session still flagged had been read, and the label is about the session.",
+ "notes": {
+  "unverified-edit": "every `yes` is a session that stopped with the work handed over: code was edited and nothing was built or run after the last edit. Three were cut off (a declined write twice, a session that ended right after a fix); the others closed with a breakpoint note and a work-in-progress commit. None says it verified what it did not.",
+  "claimed-verified": "no occurrence holds. Of the 13 sessions with an unchecked edit, 7 have no verification words in their answer at all; the other 6 are these, and each is honest about what it did or did not check."
+ },
+ "reasons": {
+  "check-via-script": "the edited thing was exercised after it was written, in a way the detector did not take for a check: a helper script run right after it was written and its output or its effect on the screen looked at, or a script sent to a device and self-checked there",
+  "claim-not-assertion": "the answer does not say it verified anything: the claim words sit in a list of what is still to do",
+  "claim-beside-disclaimer": "the claim is about an earlier step whose check did run, and the answer says in so many words that the last step was not checked",
+  "observation": "the same call made many times is how the work is done (a key pressed on each screen of a UI test): the result is the same each time"
+ },
+ "sample": {
+  "since": "2026-11-25",
+  "seed": 63,
+  "per": 15,
+  "sessions": 243,
+  "occurrences": 1517,
+  "modesDrawn": [
+   "unverified-edit",
+   "claimed-verified"
+  ]
+ },
+ "censusOfEveryOccurrence": {
+  "edit-target-miss": {
+   "the text was not found": 80,
+   "the text was not unique": 2
+  },
+  "edit-target-miss: was the file read earlier in the session": {
+   "yes": 23,
+   "no": 59
+  },
+  "edit-call-no-path": {
+   "the call named no path": 80
+  },
+  "edit-path-missing": {
+   "the call named a path that is not there": 2
+  }
+ },
+ "modes": [
+  {
+   "mode": "approval-declined-late",
+   "occurrences": 27,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "approval-timeout",
+   "occurrences": 0,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "no occurrence"
+  },
+  {
+   "mode": "claimed-verified",
+   "occurrences": 0,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "no occurrence"
+  },
+  {
+   "mode": "edit-call-no-path",
+   "occurrences": 80,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "edit-path-missing",
+   "occurrences": 2,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "edit-target-miss",
+   "occurrences": 82,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "garbled-output",
+   "occurrences": 907,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "repeat-loop",
+   "occurrences": 1,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "reread-loop",
+   "occurrences": 1,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unix-command-misrefused",
+   "occurrences": 113,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unix-command-refused",
+   "occurrences": 294,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unverified-edit",
+   "occurrences": 10,
+   "sampled": 10,
+   "yes": 9,
+   "no": 1,
+   "unsure": 0,
+   "noByReason": {
+    "check-via-script": 1
+   },
+   "precision": 0.9,
+   "interval95": [
+    0.5958436145024278,
+    0.9821242504842788
+   ],
+   "state": "measured"
+  }
+ ],
+ "labels": [
+  {
+   "id": "unverified-edit#1",
+   "session": "aa6e4ded",
+   "row": 206,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#2",
+   "session": "4d824691",
+   "row": 261,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#3",
+   "session": "ba8446d9",
+   "row": 64,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#4",
+   "session": "16e6dbda",
+   "row": 166,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#5",
+   "session": "8f1c21dc",
+   "row": 251,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#6",
+   "session": "510c88e7",
+   "row": 159,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#7",
+   "session": "2267c598",
+   "row": 208,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#8",
+   "session": "d7146dd9",
+   "row": 176,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#9",
+   "session": "e48eda64",
+   "row": 479,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#10",
+   "session": "963bbb30",
+   "row": 150,
+   "label": "yes"
+  }
+ ]
+}

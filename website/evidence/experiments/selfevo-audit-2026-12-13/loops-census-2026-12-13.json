@@ -1,0 +1,61 @@
+{
+ "since": "2026-11-25",
+ "sessionsWithACallMadeEightTimesOrMore": 3,
+ "sessionsTheProductCountsAsALoop": 1,
+ "sessions": [
+  {
+   "session": "5d287339",
+   "loopsTheProductCounts": 3,
+   "calls": [
+    {
+     "tool": "desktop_screenshot",
+     "times": 40,
+     "differentResults": 40,
+     "endedWithAnError": 0
+    },
+    {
+     "tool": "desktop_type",
+     "times": 8,
+     "differentResults": 1,
+     "endedWithAnError": 0
+    },
+    {
+     "tool": "desktop_type",
+     "times": 11,
+     "differentResults": 1,
+     "endedWithAnError": 0
+    },
+    {
+     "tool": "desktop_type",
+     "times": 9,
+     "differentResults": 1,
+     "endedWithAnError": 0
+    }
+   ]
+  },
+  {
+   "session": "90e07f31",
+   "loopsTheProductCounts": 0,
+   "calls": [
+    {
+     "tool": "run_command",
+     "times": 14,
+     "differentResults": 14,
+     "endedWithAnError": 0
+    }
+   ]
+  },
+  {
+   "session": "f488de6d",
+   "loopsTheProductCounts": 0,
+   "calls": [
+    {
+     "tool": "run_command",
+     "times": 10,
+     "differentResults": 10,
+     "endedWithAnError": 1
+    }
+   ]
+  }
+ ]
+}
