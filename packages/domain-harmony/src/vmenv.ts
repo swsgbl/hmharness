@@ -3,14 +3,14 @@
  * Two VM families this machine uses for hmharness development, unified as
  * first-class tools so the agent can drive them without shell gymnastics:
  *
- *  1. KaihongOS 5.0 QEMU image (D:\OHOS-QEMU\KaihongOS): OpenHarmony-family
+ *  1. KaihongOS 5.0 QEMU image (a local image directory): OpenHarmony-family
  *     guest booted via qemu-system-x86_64 with user-mode networking that
  *     forwards host 127.0.0.1:15566 -> guest hdcd (10178), so it becomes a
  *     normal `hdc tconn 127.0.0.1:15565` target - same pipeline as the
  *     DevEco emulator. QMP(22472)/HMP(22471)/serial(22473) are there for
  *     lifecycle + diagnostics.
  *
- *  2. VMware Workstation VMs (D:\VMs: Ubuntu 26.04 / Kali 2026.2 / Win11):
+ *  2. VMware Workstation VMs (a local VM directory: Ubuntu 26.04 / Kali 2026.2 / Win11):
  *     general dev environments. Lifecycle via vmrun; remote access is the
  *     existing sshHosts config (the web SSH panel) - this module never
  *     shells into guests itself.
