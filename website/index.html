@@ -3,11 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0B1E3A">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#070F1E">
 <title>hmharness — 自进化的鸿蒙开发智能体框架，跨环境 Cognitive Runtime</title>
 <meta name="description" content="零依赖内核 + 自进化一等公民 + MCP 生态 + 认知层（世界模型/校准/探索/迁移）。一句话创建鸿蒙工程、构建、装机运行；认知层从经验中学习，有学习曲线为证。">
 <link rel="canonical" href="https://swsgbl.github.io/hmharness/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="hmharness">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://swsgbl.github.io/hmharness/">
+<meta property="og:title" content="hmharness — 自进化的鸿蒙开发智能体框架，跨环境 Cognitive Runtime">
+<meta property="og:description" content="零依赖内核 + 自进化一等公民 + MCP 生态 + 认知层（世界模型/校准/探索/迁移）。一句话创建鸿蒙工程、构建、装机运行；认知层从经验中学习，有学习曲线为证。">
+<meta name="twitter:card" content="summary">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"hmharness","url":"https://swsgbl.github.io/hmharness/","description":"自进化的鸿蒙开发智能体框架(开源 MIT)","inLanguage":"zh-CN"}
 </script>
@@ -15,158 +22,271 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"hmharness","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.23.62","description":"开源鸿蒙开发智能体框架,跨环境 Cognitive Runtime:零 IDE 终端跑通建工程、构建、签名、装机、日志全流程,带双门禁可审计自进化与 MCP 双向生态;认知层(世界模型/校准/探索/迁移)从经验中学习,有学习曲线为证。","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","programmingLanguage":"TypeScript, Node.js","installUrl":"https://www.npmjs.com/package/@hmharness/cli","author":{"@type":"Organization","name":"hmharness contributors","url":"https://github.com/swsgbl/hmharness"},"sameAs":["https://github.com/swsgbl/hmharness","https://www.npmjs.com/package/@hmharness/cli","https://ndtool.cn/hmharness/"]}
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B1E3A'/><circle cx='32' cy='18' r='9' fill='%234FD8EB'/><text x='32' y='52' font-size='26' font-weight='bold' text-anchor='middle' fill='white' font-family='monospace'>hm</text></svg>">
+<script>(function(){try{var s=localStorage.getItem('hmh-theme');document.documentElement.dataset.theme=s==='light'||s==='dark'?s:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}})();</script>
+<!-- two blocks of facts that live elsewhere (scripts/site-data.cjs says where);
+     scripts/build-site-data.cjs writes them, scripts/check-website.cjs compares them -->
+<script type="application/json" id="provider-data">[
+  {"id":"agnes","region":"global","zh":"Agnes AI","zhNote":"OpenAI 兼容网关","en":"Agnes AI","enNote":"OpenAI-compatible gateway","console":"https://agnes-ai.com/","docs":"https://wiki.agnes-ai.com/","baseUrl":"https://apihub.agnes-ai.com/v1","model":"agnes-2.0-flash","envVar":"AGNES_API_KEY","models":[]},
+  {"id":"302ai","region":"cn","zh":"302.AI","zhNote":"国内聚合网关","en":"302.AI","enNote":"aggregator gateway","console":"https://302.ai/","docs":"","baseUrl":"https://api.302.ai/v1","model":"claude-sonnet-4-5","envVar":"AIGC302_API_KEY","models":["claude-sonnet-4-5","gpt-5"]},
+  {"id":"anthropic","region":"global","zh":"Anthropic 官方","zhNote":"需海外网络","en":"Anthropic (official)","enNote":"needs access from outside mainland China","console":"https://console.anthropic.com/","docs":"","baseUrl":"https://api.anthropic.com/v1","model":"claude-sonnet-4-5","envVar":"ANTHROPIC_API_KEY","models":["claude-sonnet-4-5","claude-opus-4-1"]},
+  {"id":"baichuan","region":"cn","zh":"百川智能","zhNote":"","en":"Baichuan","enNote":"","console":"https://platform.baichuan-ai.com/","docs":"","baseUrl":"https://api.baichuan-ai.com/v1","model":"Baichuan4","envVar":"BAICHUAN_API_KEY","models":[]},
+  {"id":"bailian-intl","region":"global","zh":"阿里百炼国际版","zhNote":"海外 DashScope","en":"Alibaba Bailian (international)","enNote":"DashScope overseas","console":"https://bailian.console.alibabacloud.com/","docs":"","baseUrl":"https://dashscope-intl.aliyuncs.com/compatible-mode/v1","model":"qwen3-max","envVar":"DASHSCOPE_API_KEY","models":[]},
+  {"id":"cerebras","region":"global","zh":"Cerebras","zhNote":"超高速推理","en":"Cerebras","enNote":"very fast inference","console":"https://cloud.cerebras.ai/","docs":"","baseUrl":"https://api.cerebras.ai/v1","model":"llama3.3-70b","envVar":"CEREBRAS_API_KEY","models":["llama3.3-70b","qwen-3-235b-a22b-instruct-2507"]},
+  {"id":"custom","region":"custom","zh":"自定义任意 OpenAI 兼容端点","zhNote":"教学模板:复制改名填三处","en":"Custom","enNote":"any OpenAI-compatible endpoint: copy the template and fill in three values","console":"","docs":"","baseUrl":"https://api.your-provider.com/v1","model":"your-model-id","envVar":"CUSTOM_API_KEY","models":[]},
+  {"id":"deepinfra","region":"global","zh":"DeepInfra","zhNote":"","en":"DeepInfra","enNote":"","console":"https://deepinfra.com/","docs":"","baseUrl":"https://api.deepinfra.com/v1/openai","model":"deepseek-ai/DeepSeek-V3-0324","envVar":"DEEPINFRA_API_KEY","models":[]},
+  {"id":"deepseek","region":"cn","zh":"DeepSeek 官方","zhNote":"按量","en":"DeepSeek (official)","enNote":"pay as you go","console":"https://platform.deepseek.com/","docs":"","baseUrl":"https://api.deepseek.com/v1","model":"deepseek-chat","envVar":"DEEPSEEK_API_KEY","models":["deepseek-chat","deepseek-reasoner"]},
+  {"id":"volcark","region":"cn","zh":"火山方舟豆包","zhNote":"模型 id = 控制台接入点 ep-xxxx,填入 models","en":"Volcengine Ark (Doubao)","enNote":"the model id is your endpoint id (ep-xxxx) from the console","console":"https://console.volcengine.com/ark","docs":"","baseUrl":"https://ark.cn-beijing.volces.com/api/v3","model":"ep-xxxxxxxxxxxx","envVar":"ARK_API_KEY","models":[]},
+  {"id":"fireworks","region":"global","zh":"Fireworks AI","zhNote":"","en":"Fireworks AI","enNote":"","console":"https://fireworks.ai/","docs":"","baseUrl":"https://api.fireworks.ai/inference/v1","model":"accounts/fireworks/models/deepseek-v3","envVar":"FIREWORKS_API_KEY","models":[]},
+  {"id":"glm-coding","region":"cn","zh":"GLM Coding Plan","zhNote":"智谱订阅套餐,推荐","en":"GLM Coding Plan","enNote":"Zhipu subscription plan, recommended","console":"https://bigmodel.cn/","docs":"","baseUrl":"https://open.bigmodel.cn/api/coding/paas/v4","model":"glm-5.3","envVar":"ZAI_CODING_CN_API_KEY","models":["glm-5.3","glm-5.2"]},
+  {"id":"zhipu","region":"cn","zh":"智谱按量付费","zhNote":"开放平台通用端点","en":"Zhipu GLM (pay as you go)","enNote":"open platform, general endpoint","console":"https://open.bigmodel.cn/","docs":"","baseUrl":"https://open.bigmodel.cn/api/paas/v4","model":"glm-4.7","envVar":"ZHIPU_API_KEY","models":["glm-4.7","glm-4.6"]},
+  {"id":"groq","region":"global","zh":"Groq","zhNote":"超低延迟推理","en":"Groq","enNote":"very low latency","console":"https://console.groq.com/","docs":"","baseUrl":"https://api.groq.com/openai/v1","model":"llama-3.3-70b-versatile","envVar":"GROQ_API_KEY","models":["llama-3.3-70b-versatile","qwen/qwen3-32b"]},
+  {"id":"hf-router","region":"global","zh":"Hugging Face Inference Router","zhNote":"","en":"Hugging Face Inference Router","enNote":"","console":"https://huggingface.co/inference-providers","docs":"","baseUrl":"https://router.huggingface.co/v1","model":"deepseek-ai/DeepSeek-V3-0324","envVar":"HF_TOKEN","models":[]},
+  {"id":"hunyuan","region":"cn","zh":"腾讯混元","zhNote":"OpenAI 兼容","en":"Tencent Hunyuan","enNote":"OpenAI-compatible","console":"https://console.cloud.tencent.com/hunyuan","docs":"","baseUrl":"https://api.hunyuan.cloud.tencent.com/v1","model":"hunyuan-turbos-latest","envVar":"HUNYUAN_API_KEY","models":[]},
+  {"id":"kimi","region":"cn","zh":"月之暗面 Kimi","zhNote":"","en":"Moonshot Kimi","enNote":"","console":"https://platform.moonshot.cn/","docs":"","baseUrl":"https://api.moonshot.cn/v1","model":"kimi-k2-0905-preview","envVar":"MOONSHOT_API_KEY","models":["kimi-k2-0905-preview","kimi-latest"]},
+  {"id":"minimax","region":"cn","zh":"MiniMax","zhNote":"海螺","en":"MiniMax","enNote":"","console":"https://platform.minimaxi.com/","docs":"","baseUrl":"https://api.minimaxi.com/v1","model":"MiniMax-M2","envVar":"MINIMAX_API_KEY","models":[]},
+  {"id":"mistral","region":"global","zh":"Mistral AI","zhNote":"","en":"Mistral AI","enNote":"","console":"https://console.mistral.ai/","docs":"","baseUrl":"https://api.mistral.ai/v1","model":"mistral-large-latest","envVar":"MISTRAL_API_KEY","models":["mistral-large-latest","codestral-latest"]},
+  {"id":"nebius","region":"global","zh":"Nebius AI Studio","zhNote":"","en":"Nebius AI Studio","enNote":"","console":"https://studio.nebius.ai/","docs":"","baseUrl":"https://api.studio.nebius.ai/v1","model":"deepseek-ai/DeepSeek-V3","envVar":"NEBIUS_API_KEY","models":[]},
+  {"id":"nim","region":"global","zh":"NVIDIA NIM","zhNote":"build.nvidia.com 在线,或自托管 http://localhost:8000/v1","en":"NVIDIA NIM","enNote":"build.nvidia.com online, or self-hosted at http://localhost:8000/v1","console":"","docs":"","baseUrl":"https://integrate.api.nvidia.com/v1","model":"deepseek-ai/deepseek-r1","envVar":"NVIDIA_API_KEY","models":[]},
+  {"id":"openai","region":"global","zh":"OpenAI 官方","zhNote":"需海外网络","en":"OpenAI (official)","enNote":"needs access from outside mainland China","console":"https://platform.openai.com/","docs":"","baseUrl":"https://api.openai.com/v1","model":"gpt-5","envVar":"OPENAI_API_KEY","models":["gpt-5","gpt-5-mini"]},
+  {"id":"openrouter","region":"global","zh":"OpenRouter","zhNote":"全球聚合路由","en":"OpenRouter","enNote":"global aggregator","console":"https://openrouter.ai/keys","docs":"","baseUrl":"https://openrouter.ai/api/v1","model":"anthropic/claude-sonnet-4","envVar":"OPENROUTER_API_KEY","models":["anthropic/claude-sonnet-4","openai/gpt-5","deepseek/deepseek-chat"]},
+  {"id":"qwen","region":"cn","zh":"阿里通义","zhNote":"百炼兼容模式","en":"Alibaba Cloud Bailian (Qwen)","enNote":"Bailian compatible mode","console":"https://bailian.console.aliyun.com/","docs":"","baseUrl":"https://dashscope.aliyuncs.com/compatible-mode/v1","model":"qwen3-max","envVar":"DASHSCOPE_API_KEY","models":["qwen3-max","qwen3-coder-plus"]},
+  {"id":"sensenova","region":"cn","zh":"商汤 SenseNova 日日新","zhNote":"Token Plan 免费端点","en":"SenseTime SenseNova","enNote":"Token Plan free endpoint","console":"https://console.sensecore.cn/","docs":"sensecore.cn/help/docs/model-as-a-service/nova/overview/compatible-mode","baseUrl":"https://token.sensenova.cn/v1","model":"sensenova-6.7-flash-lite","envVar":"SENSENOVA_API_KEY","models":[]},
+  {"id":"siliconflow","region":"cn","zh":"硅基流动","zhNote":"国内聚合","en":"SiliconFlow","enNote":"aggregator","console":"https://cloud.siliconflow.cn/","docs":"","baseUrl":"https://api.siliconflow.cn/v1","model":"deepseek-ai/DeepSeek-V3.2","envVar":"SILICONFLOW_API_KEY","models":["deepseek-ai/DeepSeek-V3.2","Qwen/Qwen3-235B-A22B-Instruct"]},
+  {"id":"spark","region":"cn","zh":"讯飞星火","zhNote":"OpenAI 兼容;用 APIPassword 作 Key","en":"iFlytek Spark","enNote":"OpenAI-compatible; use your APIPassword as the key","console":"https://xinghuo.xfyun.cn/","docs":"","baseUrl":"https://spark-api-open.xf-yun.com/v1","model":"generalv3.5","envVar":"SPARK_API_PASSWORD","models":["generalv3.5","4.0Ultra"]},
+  {"id":"stepfun","region":"cn","zh":"阶跃星辰 StepFun","zhNote":"","en":"StepFun","enNote":"","console":"https://platform.stepfun.com/","docs":"","baseUrl":"https://api.stepfun.com/v1","model":"step-2-16k","envVar":"STEPFUN_API_KEY","models":[]},
+  {"id":"together","region":"global","zh":"Together AI","zhNote":"","en":"Together AI","enNote":"","console":"https://api.together.ai/","docs":"","baseUrl":"https://api.together.xyz/v1","model":"deepseek-ai/DeepSeek-V3","envVar":"TOGETHER_API_KEY","models":["deepseek-ai/DeepSeek-V3","Qwen/Qwen2.5-72B-Instruct-Turbo"]},
+  {"id":"venice","region":"global","zh":"Venice AI","zhNote":"隐私优先","en":"Venice AI","enNote":"privacy first","console":"https://venice.ai/","docs":"","baseUrl":"https://api.venice.ai/api/v1","model":"qwen-2.5-coder-32b","envVar":"VENICE_API_KEY","models":[]},
+  {"id":"xai","region":"global","zh":"xAI Grok","zhNote":"","en":"xAI Grok","enNote":"","console":"https://console.x.ai/","docs":"","baseUrl":"https://api.x.ai/v1","model":"grok-4","envVar":"XAI_API_KEY","models":["grok-4","grok-3-mini"]},
+  {"id":"yi","region":"cn","zh":"零一万物","zhNote":"01.AI","en":"01.AI (Yi)","enNote":"","console":"https://platform.lingyiwanwu.com/","docs":"","baseUrl":"https://api.lingyiwanwu.com/v1","model":"yi-large","envVar":"YI_API_KEY","models":[]},
+  {"id":"ollama","region":"local","zh":"Ollama","zhNote":"本地推理,免 Key","en":"Ollama","enNote":"local inference, no key needed","console":"","docs":"","baseUrl":"http://127.0.0.1:11434/v1","model":"","envVar":"","models":[]},
+  {"id":"lmstudio","region":"local","zh":"LM Studio","zhNote":"本地推理,免 Key","en":"LM Studio","enNote":"local inference, no key needed","console":"","docs":"","baseUrl":"http://127.0.0.1:1234/v1","model":"","envVar":"","models":[]},
+  {"id":"vllm","region":"local","zh":"vLLM","zhNote":"本地推理,免 Key","en":"vLLM","enNote":"local inference, no key needed","console":"","docs":"","baseUrl":"http://127.0.0.1:8000/v1","model":"","envVar":"","models":[]},
+  {"id":"llamacpp","region":"local","zh":"llama.cpp server","zhNote":"本地推理,免 Key","en":"llama.cpp server","enNote":"local inference, no key needed","console":"","docs":"","baseUrl":"http://127.0.0.1:8080/v1","model":"","envVar":"","models":[]}
+]</script>
+<script type="application/json" id="download-data">{
+  "checkedOn": "2026-12-13",
+  "npm": {
+    "name": "@hmharness/cli",
+    "version": "0.23.61",
+    "published": "2026-12-05",
+    "unpackedSize": 605566,
+    "tarballs": {
+      "npm": "https://registry.npmjs.org/@hmharness/cli/-/cli-0.23.61.tgz",
+      "mirror": "https://registry.npmmirror.com/@hmharness/cli/-/cli-0.23.61.tgz"
+    }
+  },
+  "desktop": {
+    "repo": "swsgbl/hmh-desktop",
+    "tag": "v0.2.17-hap",
+    "name": "HMH Desktop OHOS v0.2.17 (全功能版)",
+    "published": "2026-10-31",
+    "releasePage": "https://github.com/swsgbl/hmh-desktop/releases/tag/v0.2.17-hap",
+    "files": [
+      {
+        "id": "desktop-win",
+        "name": "HMH-Desktop-Setup-0.2.12.exe",
+        "size": 112184490,
+        "sha256": "5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15",
+        "channels": [
+          [
+            "github",
+            "https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-Desktop-Setup-0.2.12.exe"
+          ]
+        ]
+      },
+      {
+        "id": "ohos-hap",
+        "name": "HMH-OHOS-0.2.17.hap",
+        "size": 836434,
+        "sha256": "3f04792cd537b32ca3502ab7fa7ab27aaad1763a39a771a116a1e466577431b1",
+        "channels": [
+          [
+            "github",
+            "https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-OHOS-0.2.17.hap"
+          ]
+        ]
+      }
+    ]
+  },
+  "source": {
+    "zip": [
+      [
+        "github",
+        "https://github.com/swsgbl/hmharness/archive/refs/heads/main.zip"
+      ]
+    ],
+    "clone": [
+      [
+        "github",
+        "https://github.com/swsgbl/hmharness.git"
+      ]
+    ]
+  },
+  "sheets": [
+    {
+      "id": "sheet-signing",
+      "name": "signing-five-gates.pdf",
+      "size": 183413,
+      "url": "downloads/signing-five-gates.pdf",
+      "sha256": "404ee26c0726699be8cccc74dda7f8619704373a8ecd39e3364038db5bd27ec0"
+    },
+    {
+      "id": "sheet-anticheat",
+      "name": "ai-bench-anticheat.pdf",
+      "size": 211332,
+      "url": "downloads/ai-bench-anticheat.pdf",
+      "sha256": "689e25c298f9f07b51e48ddc7cc80aba6cc25e98c748e26c9d0235d75fcab414"
+    }
+  ]
+}</script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
 <style>
-:root{
-  --navy:#0B1E3A; --navy2:#123B6E; --cyan:#4FD8EB; --ice:#EAF4FA;
-  --text:#DCE8F2; --dim:#8FA8C0; --card:rgba(13,32,58,.72); --line:rgba(79,216,235,.22);
-  --radius:18px; --maxw:1120px;
-  color-scheme:dark;
-}
-*{margin:0;padding:0;box-sizing:border-box}
-/* scroll-padding-top: the sticky nav is 64px tall; without it the anchor targets landed
-   with their heading under the bar */
-html{scroll-behavior:smooth;scroll-padding-top:64px}
-/* no overflow-x:hidden here any more: the nav wraps instead (see nav .wrap), so nothing
-   is wider than the viewport and nothing gets clipped */
-body{background:var(--navy);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.65;overflow-wrap:break-word}
-#rain{position:fixed;inset:0;z-index:0;opacity:.55}
-.vignette{position:fixed;inset:0;z-index:1;background:radial-gradient(ellipse at 50% 0%,transparent 30%,rgba(7,17,33,.88) 100%);pointer-events:none}
-.wrap{position:relative;z-index:2;max-width:var(--maxw);margin:0 auto;padding:0 28px}
-a{color:var(--cyan);text-decoration:none}
-nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(9,22,42,.72);border-bottom:1px solid var(--line)}
-/* min-height + wrap: the row grows and breaks instead of running past the viewport on
-   widths between a phone and a laptop (a fixed 64px did, masked by overflow-x:hidden) */
-nav .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:64px;padding-top:8px;padding-bottom:8px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.125rem;color:#fff}
-.logo .star{color:var(--cyan);font-size:1.25rem}
-.navlinks{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:center;justify-content:flex-end;margin-left:auto;font-size:0.90625rem}
-.navlinks a{color:var(--dim);transition:color .2s}
-.navlinks a:hover{color:#fff}
-.lang{cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:5px 14px;color:var(--ice);font-family:inherit;font-size:0.8125rem;background:transparent;transition:border-color .2s}
-.lang:hover{border-color:var(--cyan)}
-.lang[aria-pressed="false"]{opacity:.6}
-.lang:disabled{opacity:.45;cursor:default}
-/* skip link: off-screen until it has the keyboard focus, then fixed over the nav */
-.skip{position:fixed;left:16px;top:-64px;z-index:60;padding:10px 16px;background:var(--cyan);color:#04121F;font-weight:600;border-radius:0 0 10px 10px}
-.skip:focus{top:0}
-.btn{display:inline-block;padding:10px 22px;border-radius:999px;font-weight:600;font-size:0.90625rem;border:1px solid transparent;cursor:pointer;transition:transform .18s ease-out,box-shadow .2s}
-.btn:active{transform:scale(.97)}
-@media (hover:hover){.btn:hover{transform:scale(1.04)}}
-.btn-primary{background:linear-gradient(135deg,var(--cyan),#2FA8D8);color:#04121F;box-shadow:0 6px 26px rgba(79,216,235,.35)}
-.btn-primary:hover{box-shadow:0 8px 34px rgba(79,216,235,.55)}
-.btn-ghost{border-color:var(--line);color:var(--ice)}
-.btn-ghost:hover{border-color:var(--cyan)}
-.hero{text-align:center;padding:110px 0 80px}
-.hero h1{font-size:clamp(2.625rem,7vw,4.75rem);font-weight:800;letter-spacing:0;
-  background:linear-gradient(120deg,#FFFFFF 20%,var(--cyan) 70%,#2FA8D8);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-.hero .tag{margin:18px 0 10px;font-size:clamp(1.125rem,2.6vw,1.5rem);color:var(--cyan);letter-spacing:0}
-.hero p.sub{max-width:720px;margin:0 auto 34px;color:var(--dim);font-size:1.0625rem}
-.cta{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
-.term{max-width:640px;margin:56px auto 0;background:rgba(5,14,28,.9);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 24px 80px rgba(0,0,0,.5);overflow:hidden;text-align:left}
+/* only what the homepage has: the opening, the install bar, the download cards, the
+   quick start and the generator. Everything the pages share is in assets/site.css. */
+#rain{position:fixed;inset:0;z-index:0;opacity:.5;pointer-events:none}
+[data-theme="light"] #rain{display:none}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 0%,transparent 30%,rgba(7,17,33,.88) 100%)}
+[data-theme="light"] .vignette{background:radial-gradient(ellipse at 50% 0%,rgba(139,214,232,.42) 0%,transparent 62%)}
+.wrap{position:relative;z-index:2}
+section{position:relative}
+.hero{text-align:center;padding:72px 0 56px}
+.hero-badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:18px}
+.hero h1{font-size:clamp(2.75rem,7vw,4.75rem);font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;
+  background:linear-gradient(120deg,#FFFFFF 20%,var(--cyan) 70%,var(--accent-2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+[data-theme="light"] .hero h1{background:linear-gradient(120deg,#0F2338 30%,var(--accent) 100%);-webkit-background-clip:text;background-clip:text}
+.hero .sub{max-width:760px;margin:18px auto 34px;color:var(--dim);font-size:1.0625rem}
+.install{max-width:780px;margin:0 auto;text-align:left}
+.install-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.install-row .cmd{flex:1 1 420px}
+.install-meta{margin:12px 0 0;font-size:.8125rem;color:var(--dim);text-align:center;display:flex;gap:6px 10px;justify-content:center;align-items:center;flex-wrap:wrap}
+.install-meta a{font-weight:600}
+.ver{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:var(--accent);font-family:var(--mono)}
+.ver::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.sep{opacity:.5}
+/* a switch: a real check box, drawn as a track */
+.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;color:var(--dim);font-size:.90625rem;font-weight:600;user-select:none;flex:none;min-height:44px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.switch .track{width:40px;height:22px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line-strong);position:relative;transition:background .2s,border-color .2s;flex:none}
+.switch .track::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dim);transition:translate .2s,background .2s}
+.switch input:checked + .track{background:var(--accent);border-color:var(--accent)}
+.switch input:checked + .track::after{translate:18px 0;background:var(--accent-ink)}
+.switch input:focus-visible + .track{outline:2px solid var(--accent);outline-offset:2px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.term{max-width:680px;margin:52px auto 0;background:var(--code-bg);border:1px solid var(--line-strong);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;text-align:left}
 .term-bar{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
-.term-bar i{width:11px;height:11px;border-radius:50%;background:#31507A}
+.term-bar i{width:11px;height:11px;border-radius:50%;background:var(--line-strong)}
 .term-bar i:first-child{background:#E5484D}.term-bar i:nth-child(2){background:#F5A623}
-.term-body{padding:22px 24px;font-family:"Cascadia Code",Consolas,"JetBrains Mono",monospace;font-size:0.84375rem;line-height:1.75;color:var(--dim);white-space:pre;overflow-x:auto}
-.term-body .w{color:#fff;font-weight:700}.term-body .c{color:var(--cyan)}.term-body .g{color:#7DDF9A}
-section{padding:86px 0}
-h2.sec{font-size:clamp(1.75rem,4vw,2.5rem);font-weight:800;text-align:center;letter-spacing:0;margin-bottom:14px}
-p.secdesc{text-align:center;color:var(--dim);max-width:680px;margin:0 auto 46px}
-/* min(300px,100%): a 300px column plus the page padding was wider than a 320px phone */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px;transition:transform .2s,border-color .2s,box-shadow .25s;backdrop-filter:blur(8px)}
-.card:hover{transform:translateY(-4px);border-color:rgba(79,216,235,.55);box-shadow:0 16px 46px rgba(0,0,0,.35)}
-.card .ic{font-size:1.625rem;margin-bottom:12px}
-.card h3{font-size:1.09375rem;margin-bottom:8px;color:#fff}
-.card p{font-size:0.90625rem;color:var(--dim)}
-.card code{font-family:Consolas,monospace;font-size:0.78125rem;color:var(--cyan);background:rgba(79,216,235,.09);padding:1px 6px;border-radius:5px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;text-align:center}
-.stat{padding:26px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
-.stat b{display:block;font-size:2.5rem;font-weight:800;background:linear-gradient(135deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-.stat span{color:var(--dim);font-size:0.875rem}
-.steps{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.step{display:flex;gap:18px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;min-width:0}
-.step>div{min-width:0;max-width:100%}
-.step .n{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--cyan),#2FA8D8);color:#04121F;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:0.9375rem}
-.step pre{flex:1;min-width:0;max-width:100%;font-family:Consolas,monospace;font-size:0.8125rem;color:#9FE8F5;background:rgba(5,14,28,.75);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto}
-.step .cap{color:var(--dim);font-size:0.8125rem;margin-bottom:8px}
+.term-body{padding:22px 24px;font-family:var(--mono);font-size:.84375rem;line-height:1.75;color:var(--dim);white-space:pre;overflow-x:auto}
+.term-body .w{color:var(--text);font-weight:700}.term-body .c{color:var(--accent)}.term-body .g{color:var(--ok)}
+.term-body:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* the download centre */
+.dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:20px;text-align:left}
+.dl-file{margin:12px 0 4px;font-family:var(--mono);font-size:.8125rem;color:var(--text);overflow-wrap:anywhere}
+.dl-meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:.8125rem;color:var(--dim);margin:6px 0 12px;align-items:center}
+.dl-row{display:flex;align-items:center;gap:8px 10px;margin:6px 0 12px;flex-wrap:wrap}
+.dl-row .lbl{font-size:.8125rem;color:var(--faint)}
+.dl-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.dl-status{margin:12px 0 0;padding:10px 14px;border-radius:10px;background:var(--tile);border:1px solid var(--line);font-size:.875rem;color:var(--text)}
+.dl-more{margin-top:12px;font-size:.8125rem;color:var(--dim)}
+.dl-more summary{cursor:pointer}
+.dl-sha{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.dl-sha code{flex:1 1 280px;overflow-wrap:anywhere;font-size:.75rem}
+.dl-links,.dl-list{display:flex;gap:8px 18px;flex-wrap:wrap;margin:14px 0 0;padding:0;list-style:none;font-size:.875rem}
+.dl-links a,.dl-list a{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.dl-note{margin-top:22px;font-size:.8125rem;color:var(--faint);text-align:center}
+.btn.is-busy svg.icon{animation:hmh-turn .8s linear infinite}
+@keyframes hmh-turn{to{transform:rotate(360deg)}}
+.btn.is-done{background:var(--ok);color:var(--accent-ink);box-shadow:none;border-color:transparent}
+/* the quick start */
+.qs{max-width:900px;margin:0 auto;text-align:left}
+.qs-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
+.qs-bar .lbl{font-size:.8125rem;color:var(--faint);margin-right:8px}
+.step{display:flex;gap:16px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:14px;min-width:0}
+.step>.n{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800;display:grid;place-items:center;font-size:.9375rem;margin-top:3px}
+.step>div{min-width:0;flex:1}
+.step .cap{font-weight:700;color:var(--text);margin:2px 0 10px}
+.step .cmd,.step .codebox,.step pre{margin:8px 0}
+.step .note{font-size:.8125rem;color:var(--dim);margin:8px 0 0}
+/* the generator */
+.gen{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:18px;margin-top:4px}
+.gen .field{margin-bottom:12px}
+.gen-out .tabs{margin-bottom:10px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.875rem;margin:8px 0;padding:0}
+.kv dt{color:var(--dim)}.kv dd{margin:0;font-family:var(--mono);color:var(--code-text);overflow-wrap:anywhere}
+/* the config is read as a whole: an address wraps rather than runs off the side */
+#gen-json{white-space:pre-wrap;overflow-wrap:anywhere}
+/* the numbers and the loop */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:18px;text-align:center}
+.stat{padding:26px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.stat b{display:block;font-size:2.5rem;font-weight:800;background:linear-gradient(135deg,var(--text),var(--accent));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.stat span{color:var(--dim);font-size:.875rem}
 .loop{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:8px}
-.node{padding:12px 22px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:0.90625rem}
-.node b{color:var(--cyan)}
-.arrow{color:var(--dim);font-size:1.125rem}
-footer{border-top:1px solid var(--line);padding:44px 0 54px;color:var(--dim);font-size:0.8125rem}
-footer .cols{display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap;margin-bottom:26px}
-footer h3{color:#fff;font-size:0.875rem;margin-bottom:10px}
-footer li{list-style:none;margin:6px 0}
-.legal{max-width:880px;border-top:1px dashed var(--line);padding-top:20px;line-height:1.8}
-.grow{flex:1;min-width:0}
-.pt-10{padding-top:10px}.pt-20{padding-top:20px}.pt-30{padding-top:30px}
-/* p.secdesc sets margin-top:0 with higher specificity than a bare class would have */
-p.mt-34{margin-top:34px}
-/* headings wrap as a block and body text avoids a lone last word (ignored where unsupported) */
-h1,h2{text-wrap:balance}
-p,li{text-wrap:pretty}
-pre:focus-visible,.term-body:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-/* touch: the text links and the small nav buttons get a finger-sized target without
-   moving anything in the row */
-@media (pointer: coarse){.navlinks a:not(.btn),.lang{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}}
-/* reduced motion: only spatial movement is switched off; color and shadow transitions stay */
-@media (prefers-reduced-motion: reduce){
-  html{scroll-behavior:auto}
-  .btn{transition:box-shadow .2s}
-  .btn:active,.btn:hover{transform:none}
-  .card{transition:border-color .2s,box-shadow .25s}
-  .card:hover{transform:none}
+.node{padding:12px 22px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);font-size:.90625rem}
+.node b{color:var(--accent)}
+.arrow{color:var(--faint);font-size:1.125rem}
+@media (max-width:640px){
+  .hero{padding:52px 0 40px}
+  .term-body{font-size:.71875rem}
+  .step{padding:18px 16px;gap:12px}
+  .dl-grid{grid-template-columns:minmax(0,1fr)}
 }
-/* forced colors: the browser drops the gradient behind the headline text, which would
-   leave the page title and the statistics transparent */
 @media (forced-colors: active){
   #rain,.vignette{display:none}
   .hero h1,.stat b{-webkit-text-fill-color:CanvasText;background:none}
 }
-/* print: light text on a dark page would print as near-white on white paper */
 @media print{
-  :root{--navy:#fff;--text:#000;--dim:#222;--ice:#000;--cyan:#00335c;--card:#fff;--line:#999}
-  body{background:#fff}
-  nav,#rain,.vignette,.skip{display:none}
   .hero h1,.stat b{-webkit-text-fill-color:#000;background:none}
-  a{color:#00335c;text-decoration:underline}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere}
 }
-@media(max-width:640px){.navlinks a:not(.btn){display:none}.term-body{font-size:0.71875rem}}
 </style>
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip_link">跳到主要内容</a>
 <canvas id="rain" aria-hidden="true"></canvas><div class="vignette" aria-hidden="true"></div>
 
-<nav><div class="wrap">
-  <div class="logo"><span class="star" aria-hidden="true">✦</span> hm <span class="logo-sub">hmharness</span></div>
-  <div class="navlinks">
-    <a href="#features" data-i18n="nav_features">特性</a>
-    <a href="#cognitive" data-i18n="nav_cognitive">认知层</a>
-    <a href="#install" data-i18n="nav_install">快速开始</a>
-    <a href="#evo" data-i18n="nav_evo">自进化</a>
-    <a href="#models" data-i18n="nav_models">模型路由</a>
-    <a href="evidence/" data-i18n="nav_evidence">证据</a>
-    <a href="faq.html" data-i18n="nav_faq">FAQ</a>
-    <button class="lang" id="motionBtn" type="button" aria-pressed="true" data-i18n="motion_btn">动效</button>
-    <button class="lang" id="langBtn" type="button">EN</button>
-    <a class="btn btn-primary" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub</a>
+<header class="site-head"><nav class="site-nav wrap" aria-label="站点导航">
+  <a class="brand" href="./" aria-label="hmharness 首页"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#0B1E3A"/><circle cx="32" cy="18" r="9" fill="#4FD8EB"/><text x="32" y="52" font-size="26" font-weight="bold" text-anchor="middle" fill="#fff" font-family="Consolas,monospace">hm</text></svg><span>hm</span><span class="brand-sub">hmharness</span></a>
+  <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="菜单"><i data-icon="menu" aria-hidden="true"></i></button>
+  <div class="nav-menu" id="site-menu">
+    <ul class="nav-links">
+      <li><a href="#download" data-i18n="nav_download">下载</a></li>
+      <li><a href="#install" data-i18n="nav_install">快速开始</a></li>
+      <li><a href="#features" data-i18n="nav_features">特性</a></li>
+      <li><a href="#cognitive" data-i18n="nav_cognitive">认知层</a></li>
+      <li><a href="faq.html" data-i18n="nav_faq">FAQ</a></li>
+      <li><a href="evidence/" data-i18n="nav_evidence">证据</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换到浅色"><i data-icon="sun" aria-hidden="true"></i></button>
+      <button class="icon-btn txt" id="motionBtn" type="button" aria-pressed="true" data-i18n="motion_btn" data-i18n-title="motion_btn" title="动效">动效</button>
+      <button class="icon-btn txt" id="langBtn" type="button" aria-label="Switch to English">EN</button>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub<i data-icon="external" aria-hidden="true"></i></a>
+    </div>
   </div>
-</div></nav>
+</nav></header>
 
-<main>
+<main id="main" tabindex="-1">
+
 <header class="hero"><div class="wrap">
-  <h1 id="main" tabindex="-1">hmharness</h1>
-  <div class="tag" data-i18n="hero_tag">自 进 化 · 零 依 赖</div>
+  <div class="hero-badges"><span class="pill pill-accent" data-i18n="hero_tag">自 进 化 · 零 依 赖</span><span class="pill" data-i18n="pill_mit">MIT 开源</span></div>
+  <h1>hmharness</h1>
   <p class="sub" data-i18n="hero_sub">为鸿蒙 (HarmonyOS/OpenHarmony) 开发全流程而生的自进化智能体框架 —— 零依赖内核 + 自进化一等公民 + MCP 生态借力。一句话创建工程、构建、装机、跑模拟器;每一步进化都有基准门禁与回滚。</p>
-  <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener" data-i18n="cta_github">⭐ GitHub 开源</a>
-    <a class="btn btn-ghost" href="#install" data-i18n="cta_start">四步上手</a>
-    <a class="btn btn-ghost" href="device-loop-proof.html">模拟器全链路证明</a>
-    <a class="btn btn-ghost" href="quickstart-matrix.html">快速开始验证矩阵</a>
+
+  <div class="install" id="quick-install">
+    <div class="install-row">
+      <div class="cmd cmd-lg"><span class="ps" aria-hidden="true">$</span><code id="install-cmd">npm install -g @hmharness/cli</code><button class="copy" type="button" data-i18n-aria="copy_install"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      <label class="switch" title="国内访问 npm 官方源慢时打开:这条命令改从 npmmirror 下载,只对这一条命令生效,不改你的 npm 设置。"><input type="checkbox" id="mirror"><span class="track" aria-hidden="true"></span><span data-i18n="mirror_label">国内镜像源</span></label>
+    </div>
+    <p class="install-meta"><span class="ver npm-ver">v0.23.61</span><span class="sep" aria-hidden="true">·</span><span>Node ≥ 22</span><span class="sep" aria-hidden="true">·</span><a href="#install" data-i18n="install_next">装好之后:配置模型 →</a></p>
   </div>
-  <div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <div class="cta">
+    <a class="btn btn-primary btn-lg" href="#download"><i data-icon="download" aria-hidden="true"></i><span data-i18n="cta_download">下载中心</span></a>
+    <a class="btn btn-ghost btn-lg" href="#install" data-i18n="cta_start">四步上手</a>
+    <a class="btn btn-ghost btn-lg" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener"><i data-icon="external" aria-hidden="true"></i><span data-i18n="cta_github">GitHub 开源</span></a>
+  </div>
+
+<div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="term-body" tabindex="0" role="region" aria-label="终端演示" data-i18n-aria="term_label"><span class="c">$ hmh tui</span>
 <span class="w">⚙ hmharness</span> · <span class="c">your-model</span> · my-app · <span class="g">○ idle</span>
 <span class="w" data-i18n="term_tagline">网页端已就绪 → http://127.0.0.1:7788</span>
@@ -178,38 +298,123 @@ pre:focus-visible,.term-body:focus-visible{outline:2px solid var(--cyan);outline
 <span class="g">●</span> harmony_install → harmony_launch → <span class="g">✓ ability started</span></div></div>
 </div></header>
 
-<section id="features"><div class="wrap">
-  <h2 class="sec" data-i18n="feat_title">不继承任何上游,全部自持</h2>
-  <p class="secdesc" data-i18n="feat_desc">16 包单仓:零依赖内核 + 经验自进化(用得越多越聪明) + 鸿蒙原生域 + 运维看家 + 执行层 + 双前端。while 循环内核、上下文压缩、审批门禁、会话审计全部自研,MCP 生态即插即用。</p>
-  <div class="grid">
-    <div class="card"><div class="ic">🏗️</div><h3 data-i18n="c1_h">参数化工程脚手架</h3><p data-i18n="c1_p"><code>harmony_project_create</code> 一次调用生成多页面 + feature HAP + har 库的任意结构;hvigor 真实构建验证。</p></div>
-    <div class="card"><div class="ic">🖥️</div><h3 data-i18n="c2_h">模拟器全生命周期(零 IDE)</h3><p data-i18n="c2_p"><code>harmony_emulator_*</code> 直接驱动官方无头 CLI:发现/目录/创建/启动/停止/删除,全系机型与变体即刻部署,无需打开 DevEco Studio。</p></div>
-    <div class="card"><div class="ic">📲</div><h3 data-i18n="c3_h">构建 · 装机 · 运行</h3><p data-i18n="c3_p">hvigor 构建、hdc 安装/启动/日志/卸载、仓颉 <code>cjpm</code> 构建、官方 <code>codelinter</code> 门禁 —— 设备写操作全部走审批。</p></div>
-    <div class="card"><div class="ic">🧠</div><h3 data-i18n="c4_h">自进化双门禁</h3><p data-i18n="c4_p">洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ impact 判定(≥8 会话且 ≥10% 差才转正,有害即退役)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。</p></div>
-    <div class="card"><div class="ic">🔌</div><h3 data-i18n="c5_h">MCP 双向生态</h3><p data-i18n="c5_p">客户端:手写零依赖(stdio + Streamable HTTP),5800+ 社区服务器即插即用;服务器:<code>hmh mcp-serve</code> 把鸿蒙工具链以原生工具供给 Claude Code / Codex / 任意 MCP 宿主,按工具名粒度豁免审批。</p></div>
-    <div class="card"><div class="ic">🛰️</div><h3 data-i18n="c6_h">运维看家(生态雷达)</h3><p data-i18n="c6_p">8 源开源鸿蒙雷达每日 diff 脚手架与门禁假设,模型写简报、模板降级;issue 流 AI 只起草、人批准才发布,draft PR + 身份署名。</p></div>
-    <div class="card"><div class="ic">🎛️</div><h3 data-i18n="c7_h">双前端</h3><p data-i18n="c7_p">全屏 TUI(斜杠面板 ↑↓ 选择、滚轮翻页、<code>/resume</code> 会话恢复选择器、右对齐输入气泡、内置更新提醒)+ Web(浏览器审批、会话回放、<b>工作区</b>切换);<code>hmh tui</code> 一条命令自动带起网页端。</p></div>
-    <div class="card"><div class="ic">🛡️</div><h3 data-i18n="c8_h">安全内建</h3><p data-i18n="c8_p">deny-first 审批门禁做进循环内核;破坏性命令模式硬拒绝;进化提案过防投毒筛选;会话全量追加式审计;<code>hmh state backup</code> 进化状态一键快照与恢复。</p></div>
-    <div class="card"><div class="ic">🌍</div><h3 data-i18n="c9_h">国际化 & 多厂商</h3><p data-i18n="c9_p">zh / en 双语界面与系统提示(<code>--locale=en</code>);任意 OpenAI 兼容厂商按用途路由(chat / vision / evolve / bench)。</p></div>
-    <div class="card"><div class="ic">📐</div><h3 data-i18n="c10_h">模型感知上下文工程</h3><p data-i18n="c10_p">上下文窗口登记表,压缩预算随模型窗口自适应(128K=旧默认,未知模型零变化);超长会话滚动摘要(被逐内容先蒸馏再丢弃);工作区记忆隔离;可选 embedding 混合检索。</p></div>
+<section id="download" class="sec"><div class="wrap">
+  <h2 class="sec-title" data-i18n="dl_title">获取 hmharness</h2>
+  <p class="sec-lead" data-i18n="dl_lead">命令行是主要形态,一条命令装好。桌面版安装包、鸿蒙 HAP 和两份速查表是发行版附件,每一条线路都写明大小与 SHA-256。</p>
+  <div class="dl-grid" data-anim="cards">
+
+    <article class="card dl">
+      <div class="ic"><i data-icon="terminal" aria-hidden="true"></i></div>
+      <h3 data-i18n="dl_cli_h">命令行 CLI</h3>
+      <p data-i18n="dl_cli_p">Node ≥ 22,MIT 协议,零构建;装好后在终端输入 <code>hmh</code>。</p>
+      <p class="dl-meta"><span class="ver npm-ver">v0.23.61</span><span class="sep" aria-hidden="true">·</span><span>MIT</span><span class="sep" aria-hidden="true">·</span><span>Node ≥ 22</span></p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>npm install -g @hmharness/cli</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      <div class="dl-links">
+        <a id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.23.61.tgz" data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_tgz">安装包 (.tgz)</span></a>
+        <a href="https://www.npmjs.com/package/@hmharness/cli" target="_blank" rel="noopener"><i data-icon="external" aria-hidden="true"></i><span data-i18n="dl_npm_page">npm 包页</span></a>
+      </div>
+    </article>
+
+    <article class="card dl" data-file="desktop-win">
+      <div class="ic"><i data-icon="monitor" aria-hidden="true"></i></div>
+      <h3 data-i18n="dl_win_h">Windows 桌面版</h3>
+      <p data-i18n="dl_win_p">安装包版本 0.2.12,随发行版 v0.2.17 一并给出;这一版的内容见发行版说明。</p>
+      <p class="dl-file">HMH-Desktop-Setup-0.2.12.exe</p>
+      <p class="dl-meta"><span>107 MB</span><span class="sep" aria-hidden="true">·</span><span>2026-10-31</span></p>
+      <div class="dl-row" hidden><span class="lbl" data-i18n="dl_line">线路</span>
+        <div class="seg" role="radiogroup" aria-label="线路"></div>
+      </div>
+      <div class="dl-actions">
+        <a class="btn btn-primary dl-btn" href="https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-Desktop-Setup-0.2.12.exe" data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_btn">下载</span></a>
+        <button class="btn btn-soft dl-copy" type="button" data-copy="https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-Desktop-Setup-0.2.12.exe" data-done="下载地址已复制"><i data-icon="link" aria-hidden="true"></i><span class="label" data-i18n="dl_copy_url">复制下载地址</span></button>
+      </div>
+      <p class="dl-status" aria-live="polite" data-i18n="dl_state" hidden>已向浏览器发出下载请求。没有开始?复制下载地址,粘贴到地址栏。</p>
+      <details class="dl-more"><summary><span data-i18n="dl_sha">SHA-256</span> · 112,184,490 <span data-i18n="dl_bytes">字节</span></summary>
+        <div class="dl-sha"><code>5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15</code><button class="copy" type="button" data-i18n-aria="dl_sha"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      </details>
+      <p class="dl-more"><a href="https://github.com/swsgbl/hmh-desktop/releases/tag/v0.2.17-hap" target="_blank" rel="noopener" data-i18n="dl_release">发行版说明</a></p>
+    </article>
+
+    <article class="card dl" data-file="ohos-hap">
+      <div class="ic"><i data-icon="smartphone" aria-hidden="true"></i></div>
+      <h3 data-i18n="dl_hap_h">鸿蒙 HAP</h3>
+      <p data-i18n="dl_hap_p">0.2.17(全功能版)。下载后装到设备:</p>
+      <p class="dl-file">HMH-OHOS-0.2.17.hap</p>
+      <p class="dl-meta"><span>817 KB</span><span class="sep" aria-hidden="true">·</span><span>2026-10-31</span></p>
+      <div class="dl-row" hidden><span class="lbl" data-i18n="dl_line">线路</span>
+        <div class="seg" role="radiogroup" aria-label="线路"></div>
+      </div>
+      <div class="dl-actions">
+        <a class="btn btn-primary dl-btn" href="https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-OHOS-0.2.17.hap" data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_btn">下载</span></a>
+        <button class="btn btn-soft dl-copy" type="button" data-copy="https://github.com/swsgbl/hmh-desktop/releases/download/v0.2.17-hap/HMH-OHOS-0.2.17.hap" data-done="下载地址已复制"><i data-icon="link" aria-hidden="true"></i><span class="label" data-i18n="dl_copy_url">复制下载地址</span></button>
+      </div>
+      <p class="dl-status" aria-live="polite" data-i18n="dl_state" hidden>已向浏览器发出下载请求。没有开始?复制下载地址,粘贴到地址栏。</p>
+      <details class="dl-more"><summary><span data-i18n="dl_sha">SHA-256</span> · 836,434 <span data-i18n="dl_bytes">字节</span></summary>
+        <div class="dl-sha"><code>3f04792cd537b32ca3502ab7fa7ab27aaad1763a39a771a116a1e466577431b1</code><button class="copy" type="button" data-i18n-aria="dl_sha"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      </details>
+      <p class="dl-more"><a href="https://github.com/swsgbl/hmh-desktop/releases/tag/v0.2.17-hap" target="_blank" rel="noopener" data-i18n="dl_release">发行版说明</a></p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hdc install HMH-OHOS-0.2.17.hap</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+    </article>
+
+    <article class="card dl">
+      <div class="ic"><i data-icon="code" aria-hidden="true"></i></div>
+      <h3 data-i18n="dl_src_h">源码</h3>
+      <p data-i18n="dl_src_p">主分支的 zip 压缩包,或者直接克隆。</p>
+      <div class="dl-actions">
+        <a class="btn btn-soft dl-btn" href="https://github.com/swsgbl/hmharness/archive/refs/heads/main.zip" data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_zip">下载源码 zip</span></a>
+        <button class="btn btn-soft dl-copy" type="button" data-copy="https://github.com/swsgbl/hmharness/archive/refs/heads/main.zip" data-done="下载地址已复制"><i data-icon="link" aria-hidden="true"></i><span class="label" data-i18n="dl_copy_url">复制下载地址</span></button>
+      </div>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>git clone https://github.com/swsgbl/hmharness.git</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+    </article>
+
+    <article class="card dl">
+      <div class="ic"><i data-icon="file" aria-hidden="true"></i></div>
+      <h3 data-i18n="dl_sheets_h">速查表</h3>
+      <p data-i18n="dl_sheet_p">A4 一页,可自由分发。</p>
+      <ul class="dl-list" style="flex-direction:column;gap:12px">
+        <li><a href="downloads/signing-five-gates.pdf" download data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_sheet_signing">签名五关(hapsigntool 排查)</span></a>
+          <span class="dl-meta" style="margin:4px 0 0">179 KB · 183,413 字节 · <details class="dl-more" style="display:inline"><summary><span data-i18n="dl_sha">SHA-256</span></summary><code>404ee26c0726699be8cccc74dda7f8619704373a8ecd39e3364038db5bd27ec0</code></details></span></li>
+        <li><a href="downloads/ai-bench-anticheat.pdf" download data-download><i data-icon="download" aria-hidden="true"></i><span class="label" data-i18n="dl_sheet_anticheat">基准防灌水(成本门)</span></a>
+          <span class="dl-meta" style="margin:4px 0 0">206 KB · 211,332 字节 · <details class="dl-more" style="display:inline"><summary><span data-i18n="dl_sha">SHA-256</span></summary><code>689e25c298f9f07b51e48ddc7cc80aba6cc25e98c748e26c9d0235d75fcab414</code></details></span></li>
+      </ul>
+    </article>
+
+  </div>
+  <p class="dl-note" data-i18n="dl_checked">文件大小与 SHA-256 于 2026-12-13 逐个下载核对。</p>
+</div></section>
+
+<section id="features" class="sec"><div class="wrap">
+  <h2 class="sec-title" data-i18n="feat_title">不继承任何上游,全部自持</h2>
+  <p class="sec-lead" data-i18n="feat_desc">16 包单仓:零依赖内核 + 经验自进化(用得越多越聪明) + 鸿蒙原生域 + 运维看家 + 执行层 + 双前端。while 循环内核、上下文压缩、审批门禁、会话审计全部自研,MCP 生态即插即用。</p>
+  <div class="grid" data-anim="cards">
+    <div class="card"><div class="ic"><i data-icon="layers" aria-hidden="true"></i></div><h3 data-i18n="c1_h">参数化工程脚手架</h3><p data-i18n="c1_p"><code>harmony_project_create</code> 一次调用生成多页面 + feature HAP + har 库的任意结构;hvigor 真实构建验证。</p></div>
+    <div class="card"><div class="ic"><i data-icon="monitor" aria-hidden="true"></i></div><h3 data-i18n="c2_h">模拟器全生命周期(零 IDE)</h3><p data-i18n="c2_p"><code>harmony_emulator_*</code> 直接驱动官方无头 CLI:发现/目录/创建/启动/停止/删除,全系机型与变体即刻部署,无需打开 DevEco Studio。</p></div>
+    <div class="card"><div class="ic"><i data-icon="box" aria-hidden="true"></i></div><h3 data-i18n="c3_h">构建 · 装机 · 运行</h3><p data-i18n="c3_p">hvigor 构建、hdc 安装/启动/日志/卸载、仓颉 <code>cjpm</code> 构建、官方 <code>codelinter</code> 门禁 —— 设备写操作全部走审批。</p></div>
+    <div class="card"><div class="ic"><i data-icon="refresh" aria-hidden="true"></i></div><h3 data-i18n="c4_h">自进化双门禁</h3><p data-i18n="c4_p">洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ impact 判定(≥8 会话且 ≥10% 差才转正,有害即退役)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。</p></div>
+    <div class="card"><div class="ic"><i data-icon="plug" aria-hidden="true"></i></div><h3 data-i18n="c5_h">MCP 双向生态</h3><p data-i18n="c5_p">客户端:手写零依赖(stdio + Streamable HTTP),5800+ 社区服务器即插即用;服务器:<code>hmh mcp-serve</code> 把鸿蒙工具链以原生工具供给 Claude Code / Codex / 任意 MCP 宿主,按工具名粒度豁免审批。</p></div>
+    <div class="card"><div class="ic"><i data-icon="radar" aria-hidden="true"></i></div><h3 data-i18n="c6_h">运维看家(生态雷达)</h3><p data-i18n="c6_p">8 源开源鸿蒙雷达每日 diff 脚手架与门禁假设,模型写简报、模板降级;issue 流 AI 只起草、人批准才发布,draft PR + 身份署名。</p></div>
+    <div class="card"><div class="ic"><i data-icon="terminal" aria-hidden="true"></i></div><h3 data-i18n="c7_h">双前端</h3><p data-i18n="c7_p">全屏 TUI(斜杠面板 ↑↓ 选择、滚轮翻页、<code>/resume</code> 会话恢复选择器、右对齐输入气泡、内置更新提醒)+ Web(浏览器审批、会话回放、<b>工作区</b>切换);<code>hmh tui</code> 一条命令自动带起网页端。</p></div>
+    <div class="card"><div class="ic"><i data-icon="shield" aria-hidden="true"></i></div><h3 data-i18n="c8_h">安全内建</h3><p data-i18n="c8_p">deny-first 审批门禁做进循环内核;破坏性命令模式硬拒绝;进化提案过防投毒筛选;会话全量追加式审计;<code>hmh state backup</code> 进化状态一键快照与恢复。</p></div>
+    <div class="card"><div class="ic"><i data-icon="globe" aria-hidden="true"></i></div><h3 data-i18n="c9_h">国际化 & 多厂商</h3><p data-i18n="c9_p">zh / en 双语界面与系统提示(<code>--locale=en</code>);任意 OpenAI 兼容厂商按用途路由(chat / vision / evolve / bench)。</p></div>
+    <div class="card"><div class="ic"><i data-icon="gauge" aria-hidden="true"></i></div><h3 data-i18n="c10_h">模型感知上下文工程</h3><p data-i18n="c10_p">上下文窗口登记表,压缩预算随模型窗口自适应(128K=旧默认,未知模型零变化);超长会话滚动摘要(被逐内容先蒸馏再丢弃);工作区记忆隔离;可选 embedding 混合检索。</p></div>
   </div>
 </div></section>
 
-<section id="cognitive" class="pt-20"><div class="wrap">
-  <h2 class="sec" data-i18n="cog_title">认知层 — harness 从经验中学习，有学习曲线为证</h2>
-  <p class="secdesc" data-i18n="cog_lead">世界模型从每次任务的工具轨迹中学习并反哺系统提示;探索引擎优先探测模型预测最差的动作(预测误差=信息增益);校准可靠度随使用提升 — <b>五环境曲线全有读数,四环境 improving</b>。这不是宣称,是 <code>hmh cognitive calibration --trend</code> 的输出。</p>
-  <div class="cards">
-    <div class="card"><div class="ic">🌐</div><h3 data-i18n="cg1_h">世界模型与校准</h3><p data-i18n="cg1_p">信念表(每动作成功率)+ 预测置信 + 误差聚类 + 可解释修订;每个任务步自动带预测,校准报告按动作列可靠度 — 迁移双臂实验证明 harness 净贡献 <b>+0.4166</b>(LLM 未参与)。</p></div>
-    <div class="card"><div class="ic">🎮</div><h3 data-i18n="cg2_h">ARC-AGI-3 官方桥</h3><p data-i18n="cg2_p">官方 REST API 全桥(cookie 亲和/scorecard/ACTION1-7);帧渲染为图像,视觉模型看帧推理选动作,模型原话随 reasoning 入档;记分卡+行动效率/探索效率指标。</p></div>
-    <div class="card"><div class="ic">🔀</div><h3 data-i18n="cg3_h">跨环境迁移</h3><p data-i18n="cg3_p">显式抽象动作层(writeFile→@write / hdc-install→@install);双臂对照实验(源环境信念播种 vs 空白,同预算只差知识);迁移矩阵面板。</p></div>
-    <div class="card"><div class="ic">🧾</div><h3 data-i18n="cg4_h">五层记忆 + 数据治理</h3><p data-i18n="cg4_p">working/episodic/semantic/procedural/world 五层,只增不删+完整溯源(来源/会话/环境/时间);矛盾检测打标待审;<code>cognitive export</code> 单文件全量导出、<code>purge</code> 显式确认删除。</p></div>
-    <div class="card"><div class="ic">🤖</div><h3 data-i18n="cg5_h">多智能体治理</h3><p data-i18n="cg5_p">spawn_agent 全部走角色契约拓扑 + 共享预算 + 跨进程不可变审计(<code>multi-agent.jsonl</code>);supervisor 可看心跳/超时/取消级联。</p></div>
-    <div class="card"><div class="ic">📱</div><h3 data-i18n="cg6_h">手机远程控制</h3><p data-i18n="cg6_p">WiFi 扫码直连(免密)+ cloudflared 免费隧道互联网模式(6 位配对密码);配对会话持久化,服务器重启不重扫;断线自动重连。</p></div>
+<section id="cognitive" class="sec"><div class="wrap">
+  <h2 class="sec-title" data-i18n="cog_title">认知层 — harness 从经验中学习，有学习曲线为证</h2>
+  <p class="sec-lead" data-i18n="cog_lead">世界模型从每次任务的工具轨迹中学习并反哺系统提示;探索引擎优先探测模型预测最差的动作(预测误差=信息增益);校准可靠度随使用提升 — <b>五环境曲线全有读数,四环境 improving</b>。这不是宣称,是 <code>hmh cognitive calibration --trend</code> 的输出。</p>
+  <div class="grid" data-anim="cards">
+    <div class="card"><div class="ic"><i data-icon="network" aria-hidden="true"></i></div><h3 data-i18n="cg1_h">世界模型与校准</h3><p data-i18n="cg1_p">信念表(每动作成功率)+ 预测置信 + 误差聚类 + 可解释修订;每个任务步自动带预测,校准报告按动作列可靠度 — 迁移双臂实验证明 harness 净贡献 <b>+0.4166</b>(LLM 未参与)。</p></div>
+    <div class="card"><div class="ic"><i data-icon="gamepad" aria-hidden="true"></i></div><h3 data-i18n="cg2_h">ARC-AGI-3 官方桥</h3><p data-i18n="cg2_p">官方 REST API 全桥(cookie 亲和/scorecard/ACTION1-7);帧渲染为图像,视觉模型看帧推理选动作,模型原话随 reasoning 入档;记分卡+行动效率/探索效率指标。</p></div>
+    <div class="card"><div class="ic"><i data-icon="shuffle" aria-hidden="true"></i></div><h3 data-i18n="cg3_h">跨环境迁移</h3><p data-i18n="cg3_p">显式抽象动作层(writeFile→@write / hdc-install→@install);双臂对照实验(源环境信念播种 vs 空白,同预算只差知识);迁移矩阵面板。</p></div>
+    <div class="card"><div class="ic"><i data-icon="database" aria-hidden="true"></i></div><h3 data-i18n="cg4_h">五层记忆 + 数据治理</h3><p data-i18n="cg4_p">working/episodic/semantic/procedural/world 五层,只增不删+完整溯源(来源/会话/环境/时间);矛盾检测打标待审;<code>cognitive export</code> 单文件全量导出、<code>purge</code> 显式确认删除。</p></div>
+    <div class="card"><div class="ic"><i data-icon="users" aria-hidden="true"></i></div><h3 data-i18n="cg5_h">多智能体治理</h3><p data-i18n="cg5_p">spawn_agent 全部走角色契约拓扑 + 共享预算 + 跨进程不可变审计(<code>multi-agent.jsonl</code>);supervisor 可看心跳/超时/取消级联。</p></div>
+    <div class="card"><div class="ic"><i data-icon="smartphone" aria-hidden="true"></i></div><h3 data-i18n="cg6_h">手机远程控制</h3><p data-i18n="cg6_p">WiFi 扫码直连(免密)+ cloudflared 免费隧道互联网模式(6 位配对密码);配对会话持久化,服务器重启不重扫;断线自动重连。</p></div>
   </div>
 </div></section>
 
-<section class="pt-20"><div class="wrap">
-  <div class="stats">
+<section class="sec-tight" style="padding-top:0"><div class="wrap">
+  <div class="stats" data-anim="stats">
     <div class="stat"><b>16</b><span data-i18n="s1">单仓 16 包</span></div>
     <div class="stat"><b>0</b><span data-i18n="s2">运行时依赖(内核)</span></div>
     <div class="stat"><b>1364</b><span data-i18n="s3">单元测试(1363 通过/1 跳过)</span></div>
@@ -217,77 +422,169 @@ pre:focus-visible,.term-body:focus-visible{outline:2px solid var(--cyan);outline
   </div>
 </div></section>
 
-<section id="install" class="pt-30"><div class="wrap">
-  <h2 class="sec" data-i18n="ins_title">四步上手</h2>
-  <p class="secdesc" data-i18n="ins_desc">Node ≥ 22 + 鸿蒙工具链(hvigorw / hdc / DevEco 或命令行等价物)。任意 OpenAI 兼容厂商均可。</p>
-  <div class="steps">
-    <div class="step"><div class="n" aria-hidden="true">A</div><div class="grow"><div class="cap" id="cap-npm" data-i18n="route_npm_h">标准桌面:直接用 npm</div><pre role="region" aria-labelledby="cap-npm"><code>npm install -g @hmharness/cli</code></pre></div></div>
-    <div class="step"><div class="n" aria-hidden="true">B</div><div class="grow"><div class="cap" id="cap-src" data-i18n="route_source_h">贡献者 / 源码优先</div><pre role="region" aria-labelledby="cap-src"><code>git clone https://github.com/swsgbl/hmharness.git
-npm install &amp;&amp; npm run build</code></pre><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="route_source_docs">完整贡献安装文档</a></div></div>
-    <div class="step"><div class="n" aria-hidden="true">C</div><div class="grow"><div class="cap" id="cap-board" data-i18n="route_board_h">KaihongOS / OpenHarmony 板端</div><pre role="region" aria-labelledby="cap-board"><code>node scripts/install-kaihongos.cjs</code></pre></div></div>
-  </div>
-  <p class="secdesc" data-i18n="ins_verify">安装后先运行 <code>hmh check | devices</code> 验证工具链与设备；反馈环境问题时请附脱敏输出，或按 <a href="quickstart-matrix.html">快速开始验证矩阵</a> 分流首错。</p>
-  <p class="secdesc" data-i18n="ins_standard">下面是标准 npm 路径的四步流程；源码与板端边界见仓库 README 和板端指南。</p>
-  <div class="steps">
-    <div class="step"><div class="n" aria-hidden="true">1</div><div class="grow"><div class="cap" id="cap-1" data-i18n="ins1">npm 安装(已发布,零构建)</div><pre role="region" aria-labelledby="cap-1"><code>npm install -g @hmharness/cli   # Node >= 22</code></pre></div></div>
-    <div class="step"><div class="n" aria-hidden="true">2</div><div class="grow"><div class="cap" id="cap-2" data-i18n="ins2">初始化并配置厂商(任意 OpenAI 兼容端点;支持多厂商按用途路由)</div><pre role="region" aria-labelledby="cap-2"><code>hmh init
-notepad %USERPROFILE%\.hmharness\config.json
-  { "provider": { "baseUrl": "…", "apiKey": "…", "model": "…" } }</code></pre></div></div>
-    <div class="step"><div class="n" aria-hidden="true">3</div><div class="grow"><div class="cap" id="cap-3" data-i18n="ins3">一条命令起飞:全屏 TUI,网页端自动就绪</div><pre role="region" aria-labelledby="cap-3"><code>hmh tui          # 全屏 TUI + 自动后台启动网页端
-hmh web start    # 或单独后台启动网页(零窗口,stop/status)</code></pre></div></div>
-    <div class="step"><div class="n" aria-hidden="true">4</div><div class="grow"><div class="cap" id="cap-4" data-i18n="ins4">让它自己变强</div><pre role="region" aria-labelledby="cap-4"><code>hmh evolve --every=30   # 常驻自进化(双门禁,回归即回滚)</code></pre></div></div>
+<section id="install" class="sec"><div class="wrap">
+  <h2 class="sec-title" data-i18n="ins_title">四步上手</h2>
+  <p class="sec-lead" data-i18n="ins_desc">Node ≥ 22 + 鸿蒙工具链(hvigorw / hdc / DevEco 或命令行等价物)。任意 OpenAI 兼容厂商均可。</p>
+
+  <div class="qs">
+    <div class="qs-bar"><div><span class="lbl" data-i18n="os_label">操作系统</span>
+      <div class="seg" role="tablist" aria-label="操作系统" id="os-seg"><button type="button" role="tab" aria-selected="true" aria-controls="os-win" id="tab-win" data-value="win">Windows</button><button type="button" role="tab" aria-selected="false" aria-controls="os-mac" id="tab-mac" data-value="mac">macOS</button><button type="button" role="tab" aria-selected="false" aria-controls="os-linux" id="tab-linux" data-value="linux">Linux</button></div></div>
+    </div>
+
+    <div class="step"><div class="n" aria-hidden="true">1</div><div>
+      <div class="qs-bar" style="margin-bottom:10px">
+        <div class="seg" role="tablist" aria-label="安装路线" id="route-seg"><button type="button" role="tab" aria-selected="true" aria-controls="route-npm" id="tab-npm" data-value="npm" data-i18n="route_npm">npm(推荐)</button><button type="button" role="tab" aria-selected="false" aria-controls="route-source" id="tab-source" data-value="source" data-i18n="route_source">源码</button><button type="button" role="tab" aria-selected="false" aria-controls="route-board" id="tab-board" data-value="board" data-i18n="route_board">板端</button></div>
+        <label class="switch" data-i18n-title="mirror_note" title="国内访问 npm 官方源慢时打开:这条命令改从 npmmirror 下载,只对这一条命令生效,不改你的 npm 设置。"><input type="checkbox" id="mirror2"><span class="track" aria-hidden="true"></span><span data-i18n="mirror_label">国内镜像源</span></label>
+      </div>
+      <div class="cap" id="route-cap" data-i18n="route_npm_h">标准桌面:直接用 npm</div>
+      <div id="route-npm" role="tabpanel" aria-labelledby="tab-npm">
+        <div class="cmd"><span class="ps" aria-hidden="true">$</span><code id="install-cmd-2">npm install -g @hmharness/cli</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      </div>
+      <div id="route-source" role="tabpanel" aria-labelledby="tab-source" hidden>
+        <pre data-lang="shell"><code>git clone https://github.com/swsgbl/hmharness.git
+cd hmharness
+npm install &amp;&amp; npm run build</code></pre>
+        <p class="note"><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="route_source_docs">完整贡献安装文档</a></p>
+      </div>
+      <div id="route-board" role="tabpanel" aria-labelledby="tab-board" hidden>
+        <pre data-lang="shell"><code>node scripts/install-kaihongos.cjs</code></pre>
+        <p class="note"><a href="https://github.com/swsgbl/hmharness/blob/main/docs/KAIHONGOS.md" target="_blank" rel="noopener" data-i18n="route_board_docs">板端指南</a></p>
+      </div>
+      <p class="note" data-i18n="ins_standard">下面是标准 npm 路径的四步流程；源码与板端边界见仓库 README 和板端指南。</p>
+    </div></div>
+
+    <div class="step"><div class="n" aria-hidden="true">2</div><div>
+      <div class="cap" data-i18n="ins2">初始化并配置厂商(任意 OpenAI 兼容端点;支持多厂商按用途路由)</div>
+      <p class="note" data-i18n="gen_h">选厂商,填密钥,配置就生成好了</p>
+      <div class="gen">
+        <div>
+          <div class="field"><label for="gen-provider" data-i18n="gen_provider">模型厂商</label>
+            <select id="gen-provider" class="mono"></select>
+            <span class="hint" id="gen-note"></span>
+            <span class="hint" id="gen-console" hidden><span data-i18n="gen_console">控制台</span>: <a id="gen-console-link" href="https://bigmodel.cn/" target="_blank" rel="noopener"></a> · <span data-i18n="gen_docs" id="gen-docs-label" hidden>文档</span> <a id="gen-docs" href="#" target="_blank" rel="noopener" hidden></a></span>
+          </div>
+          <div class="field" id="gen-url-field" hidden><label for="gen-url" data-i18n="gen_url">接口地址</label><input id="gen-url" class="mono" type="url" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="gen-model" data-i18n="gen_model">模型</label><input id="gen-model" class="mono" type="text" autocomplete="off" spellcheck="false" list="gen-models"><datalist id="gen-models"></datalist></div>
+          <div class="field" id="gen-key-field"><label for="gen-key"><span data-i18n="gen_key">API 密钥</span> <span class="dim" data-i18n="gen_key_optional">(可不填)</span></label>
+            <div class="key-row"><input id="gen-key" class="mono" type="password" autocomplete="off" spellcheck="false" data-i18n-ph="gen_key_ph" placeholder="粘贴你的密钥"><button class="icon-btn" id="gen-show" type="button" data-i18n-aria="gen_key_show" aria-label="显示密钥"><i data-icon="eye" aria-hidden="true"></i></button></div>
+            <span class="hint" data-i18n="gen_key_hint">密钥只留在你的浏览器里:本页不发送任何请求,也不保存。</span></div>
+        </div>
+        <div class="gen-out">
+          <div class="tabs" role="tablist" aria-label="配置方式"><button type="button" role="tab" aria-selected="true" aria-controls="gen-file" id="tab-file" data-value="file" data-i18n="gen_tab_file">写入 config.json</button><button type="button" role="tab" aria-selected="false" aria-controls="gen-panel" id="tab-panel" data-value="panel" data-i18n="gen_tab_panel">在 /config 面板里填</button></div>
+          <div id="gen-file" role="tabpanel" aria-labelledby="tab-file">
+            <div data-os="win">
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh init</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>notepad %USERPROFILE%\.hmharness\config.json</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+            </div>
+            <div data-os="mac" hidden>
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh init</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>nano ~/.hmharness/config.json</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+            </div>
+            <div data-os="linux" hidden>
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh init</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+              <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>nano ~/.hmharness/config.json</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+            </div>
+            <p class="note" data-i18n="gen_open">打开配置文件,把下面这段整个粘进去,保存</p>
+            <pre id="gen-json" data-lang="JSON"></pre>
+            <p class="note" id="gen-todo" hidden data-i18n="gen_todo">把 <code>YOUR_API_KEY</code> 换成你的密钥。</p>
+            <div class="dl-actions"><button class="btn btn-soft" id="gen-dl" type="button" data-i18n="gen_dl">下载 config.json</button></div>
+          </div>
+          <div id="gen-panel" role="tabpanel" aria-labelledby="tab-panel" hidden>
+            <p class="note" data-i18n="gen_panel_p">运行 <code>hmh tui</code>,输入 <code>/config</code>,选「+ 新增 provider…」,按下面四行填好,保存。</p>
+            <dl class="kv">
+              <dt data-i18n="gen_f_name">名称</dt><dd id="gen-kv-name"></dd>
+              <dt data-i18n="gen_f_url">接口地址</dt><dd id="gen-kv-url"></dd>
+              <dt data-i18n="gen_f_model">模型</dt><dd id="gen-kv-model"></dd>
+              <dt data-i18n="gen_f_key">密钥</dt><dd data-i18n="gen_key_hint" style="font-family:var(--font)">密钥只留在你的浏览器里:本页不发送任何请求,也不保存。</dd>
+            </dl>
+            <p class="note" data-i18n="gen_name_hint">名称只用字母、数字、下划线和短横线(这里给的就是)。</p>
+            <p class="callout callout-warn" data-i18n="gen_panel_after">保存后,它还不一定是当前会话用的厂商:再输入 <code>/model &lt;名称&gt;</code> 切过去。</p>
+          </div>
+        </div>
+      </div>
+      <p class="note" data-i18n="gen_p">接口地址和默认模型取自仓库的 <a href="https://github.com/swsgbl/hmharness/blob/main/docs/PROVIDERS.md" target="_blank" rel="noopener">厂商配置参考</a>,和产品一致。</p>
+    </div></div>
+
+    <div class="step"><div class="n" aria-hidden="true">3</div><div>
+      <div class="cap" data-i18n="ins3">一条命令起飞:全屏 TUI,网页端自动就绪</div>
+      <p class="note" style="margin-top:0" data-i18n="ins3a">全屏 TUI,网页端同时就绪</p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh tui</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      <p class="note" data-i18n="ins3b">或者只启动网页端(后台运行,零窗口)</p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh web start</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+    </div></div>
+
+    <div class="step"><div class="n" aria-hidden="true">4</div><div>
+      <div class="cap" data-i18n="ins4">让它自己变强</div>
+      <p class="note" style="margin-top:0" data-i18n="ins4a">常驻自进化:双门禁,回归即回滚</p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh evolve --every=30</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+    </div></div>
+
+    <div class="step"><div class="n" aria-hidden="true">✓</div><div>
+      <div class="cap" data-i18n="ins_check_h">装好后先自检(不需要模型)</div>
+      <p class="note" style="margin-top:0" data-i18n="ins_check1">检查工具链:hdc、hvigorw、ohpm、cjpm。</p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh check</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      <p class="note" data-i18n="ins_check2">看设备是否可见;一台都没有也是正常状态。</p>
+      <div class="cmd"><span class="ps" aria-hidden="true">$</span><code>hmh devices</code><button class="copy" type="button"><i data-icon="copy" aria-hidden="true"></i><span class="label">复制</span></button></div>
+      <p class="note" data-i18n="ins_verify">反馈环境问题时请附脱敏输出,或按 <a href="quickstart-matrix.html">快速开始验证矩阵</a> 分流首错。</p>
+    </div></div>
   </div>
 </div></section>
 
-<section id="evo" class="pt-20"><div class="wrap">
-  <h2 class="sec" data-i18n="evo_title">严格提升,否则回退</h2>
-  <p class="secdesc" data-i18n="evo_desc">借鉴 Darwin Gödel Machine 与 GDPevo 的机制教训:每轮优化有度量、有快照、防背题、可回滚;进化循环无法触碰配置与安全设置。</p>
-  <div class="loop">
+<section id="evo" class="sec"><div class="wrap">
+  <h2 class="sec-title" data-i18n="evo_title">严格提升,否则回退</h2>
+  <p class="sec-lead" data-i18n="evo_desc">借鉴 Darwin Gödel Machine 与 GDPevo 的机制教训:每轮优化有度量、有快照、防背题、可回滚;进化循环无法触碰配置与安全设置。</p>
+  <div class="loop" data-anim="loop">
     <div class="node"><b data-i18n="n1">洞察</b> insights</div><span class="arrow" aria-hidden="true">→</span>
     <div class="node"><b data-i18n="n2">提案</b> drafts</div><span class="arrow" aria-hidden="true">→</span>
     <div class="node"><b data-i18n="n3">训练门</b> bench A/B ×2</div><span class="arrow" aria-hidden="true">→</span>
     <div class="node"><b data-i18n="n4">晋升</b> snapshot</div><span class="arrow" aria-hidden="true">→</span>
     <div class="node"><b data-i18n="n5">保留门</b> holdout</div><span class="arrow" aria-hidden="true">↺</span>
   </div>
-  <p class="secdesc mt-34" data-i18n="evo_outro">上一次会话踩过的坑,下一次开局就知道(检索式长期记忆自动注入,蒸馏层只增不删);每一轮进化都落在 evolution/log.jsonl,全程可审计。</p>
+  <p class="sec-lead" style="margin-top:34px" data-i18n="evo_outro">上一次会话踩过的坑,下一次开局就知道(检索式长期记忆自动注入,蒸馏层只增不删);每一轮进化都落在 evolution/log.jsonl,全程可审计。</p>
 </div></section>
 
-<section id="models" class="pt-10"><div class="wrap">
-  <h2 class="sec" id="models-title" data-i18n="mod_title">模型无关 · 按用途路由</h2>
-  <p class="secdesc" data-i18n="mod_desc">任意 OpenAI 兼容厂商:GLM / DeepSeek / 通义 / Kimi / OpenRouter / Anthropic / OpenAI / Ollama / LM Studio……chat、vision、evolve、bench 各走各的,密钥只存在本机 HMH_HOME。</p>
-  <div class="steps">
-    <div class="step"><div class="n" aria-hidden="true">✦</div><div class="grow"><pre role="region" aria-labelledby="models-title"><code>{
+<section id="models" class="sec" style="padding-top:0"><div class="wrap">
+  <h2 class="sec-title" id="models-title" data-i18n="mod_title">模型无关 · 按用途路由</h2>
+  <p class="sec-lead" data-i18n="mod_desc">任意 OpenAI 兼容厂商:GLM / DeepSeek / 通义 / Kimi / OpenRouter / Anthropic / OpenAI / Ollama / LM Studio……chat、vision、evolve、bench 各走各的,密钥只存在本机 HMH_HOME。</p>
+  <div class="qs">
+    <pre role="region" aria-labelledby="models-title" data-lang="JSON"><code>{
   "providers": { "a": { "baseUrl": "…", "model": "strong" },
                  "v": { "baseUrl": "…", "model": "vision" } },
   "routing": { "chat": "a", "vision": "v", "evolve": "a", "bench": "a" }
-}</code></pre></div></div>
+}</code></pre>
   </div>
 </div></section>
+
 </main>
 
-<footer><div class="wrap">
+<footer class="site-foot"><div class="wrap">
   <div class="cols">
-    <div><h3><span aria-hidden="true">✦ </span>hmharness</h3><ul>
+    <div><h3>hmharness</h3><ul>
       <li><a href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener" data-i18n="f_repo">GitHub 仓库</a></li>
+      <li><a href="https://www.npmjs.com/package/@hmharness/cli" target="_blank" rel="noopener" data-i18n="f_npm">npm 包 @hmharness/cli</a></li>
+      <li><a href="https://github.com/swsgbl/hmh-desktop" target="_blank" rel="noopener" data-i18n="f_desktop">桌面版仓库</a></li>
+    </ul></div>
+    <div><h3 data-i18n="f_docs">文档</h3><ul>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.md" target="_blank" rel="noopener">README(中文)</a> · <a href="https://github.com/swsgbl/hmharness/blob/main/README.en.md" target="_blank" rel="noopener">README(English)</a></li>
       <li><a href="https://github.com/swsgbl/hmharness/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener" data-i18n="f_arch">架构设计</a></li>
       <li><a href="https://github.com/swsgbl/hmharness/blob/main/docs/ROADMAP.md" target="_blank" rel="noopener" data-i18n="f_road">路线图</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="f_contrib">参与贡献</a></li>
+      <li><a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a></li>
+    </ul></div>
+    <div><h3 data-i18n="f_guides">指南与证据</h3><ul>
+      <li><a href="#download" data-i18n="f_download">下载中心</a></li>
+      <li><a href="faq.html" data-i18n="f_faq">常见问题 FAQ</a></li>
+      <li><a href="quickstart-matrix.html" data-i18n="f_quickstart">快速开始验证矩阵</a></li>
+      <li><a href="device-loop-proof.html" data-i18n="f_loop">模拟器全链路证明</a></li>
+      <li><a href="ecosystem-radar.html" data-i18n="f_radar">生态雷达防过时指南</a></li>
+      <li><a href="prompt-injection-guardrails.html" data-i18n="f_injection">Prompt Injection 安全边界</a></li>
+      <li><a href="evidence-provenance.html" data-i18n="f_prov">证据血缘索引</a> · <a href="evidence/" data-i18n="f_evidence">证据页</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/discussions/4" target="_blank" rel="noopener" data-i18n="f_feedback">环境反馈</a></li>
     </ul></div>
     <div><h3 data-i18n="f_eco">生态</h3><ul>
       <li><a href="https://developer.huawei.com/consumer/cn/deveco-studio/" target="_blank" rel="noopener">DevEco Studio</a></li>
       <li><a href="https://www.openharmony.cn" target="_blank" rel="noopener">OpenHarmony</a></li>
       <li><a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">Model Context Protocol</a></li>
-    </ul></div>
-    <div><h3 data-i18n="f_docs">文档</h3><ul>
-      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.md" target="_blank" rel="noopener">README(中文)</a></li>
-      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.en.md" target="_blank" rel="noopener">README(English)</a></li>
-      <li><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" data-i18n="f_contrib">参与贡献</a></li>
-      <li><a href="faq.html" data-i18n="f_faq">常见问题 FAQ</a></li>
-      <li><a href="device-loop-proof.html">模拟器全链路证明</a></li>
-      <li><a href="quickstart-matrix.html">快速开始验证矩阵</a></li>
-      <li><a href="ecosystem-radar.html">生态雷达防过时指南</a></li>
-      <li><a href="prompt-injection-guardrails.html">Prompt Injection 安全边界</a></li>
-      <li><a href="https://github.com/swsgbl/hmharness/discussions/4" target="_blank" rel="noopener" data-i18n="f_feedback">环境反馈</a></li>
-      <li><a href="llms.txt">llms.txt</a></li>
     </ul></div>
   </div>
   <div class="legal" data-i18n="legal">
@@ -299,17 +596,49 @@ hmh web start    # 或单独后台启动网页(零窗口,stop/status)</code></pr
 </div></footer>
 
 <script>
-/* ---- i18n ---- */
+/* the whole script sits in a scope of its own: the short script above (the theme)
+   has one too, so nothing one declares can collide with what the other declares */
+(function () {
+/* ---- words in two languages ---- */
 const I18N = {
   zh: {
     _title: 'hmharness — 自进化的鸿蒙开发智能体框架，跨环境 Cognitive Runtime',
     _desc: '零依赖内核 + 自进化一等公民 + MCP 生态 + 认知层（世界模型/校准/探索/迁移）。一句话创建鸿蒙工程、构建、装机运行；认知层从经验中学习，有学习曲线为证。',
-    nav_features: '特性', nav_cognitive: '认知层', nav_install: '快速开始', nav_evo: '自进化', nav_models: '模型路由', nav_evidence: '证据', nav_faq: 'FAQ',
+    nav_download: '下载', nav_features: '特性', nav_cognitive: '认知层', nav_install: '快速开始', nav_evidence: '证据', nav_faq: 'FAQ',
     hero_tag: '自 进 化 · 零 依 赖',
     hero_sub: '为鸿蒙 (HarmonyOS/OpenHarmony) 开发全流程而生的自进化智能体框架 —— 零依赖内核 + 自进化一等公民 + MCP 生态借力。一句话创建工程、构建、装机、跑模拟器;每一步进化都有基准门禁与回滚。',
-    cta_github: '⭐ GitHub 开源', cta_start: '四步上手',
+    pill_mit: 'MIT 开源',
+    copy_install: '复制安装命令',
+    mirror_label: '国内镜像源',
+    mirror_note: '国内访问 npm 官方源慢时打开:这条命令改从 npmmirror 下载,只对这一条命令生效,不改你的 npm 设置。',
+    npm_latest: 'npm 最新版本',
+    npm_recorded: '记录于',
+    install_next: '装好之后:配置模型 →',
+    cta_github: 'GitHub 开源', cta_download: '下载中心', cta_start: '四步上手',
     term_tagline: '网页端已就绪 → http://127.0.0.1:7788',
     term_prompt: '创建鸿蒙工程 my-app:登录页+首页,构建装进模拟器跑起来',
+    dl_title: '获取 hmharness',
+    dl_lead: '命令行是主要形态,一条命令装好。桌面版安装包、鸿蒙 HAP 和两份速查表是发行版附件,每一条线路都写明大小与 SHA-256。',
+    dl_cli_h: '命令行 CLI',
+    dl_cli_p: 'Node ≥ 22,MIT 协议,零构建;装好后在终端输入 <code>hmh</code>。',
+    dl_tgz: '安装包 (.tgz)', dl_npm_page: 'npm 包页',
+    dl_win_h: 'Windows 桌面版',
+    dl_win_p: '安装包版本 0.2.12,随发行版 v0.2.17 一并给出;这一版的内容见发行版说明。',
+    dl_hap_h: '鸿蒙 HAP',
+    dl_hap_p: '0.2.17(全功能版)。下载后装到设备:',
+    dl_src_h: '源码',
+    dl_src_p: '主分支的 zip 压缩包,或者直接克隆。',
+    dl_zip: '下载源码 zip',
+    dl_sheets_h: '速查表',
+    dl_sheet_signing: '签名五关(hapsigntool 排查)',
+    dl_sheet_anticheat: '基准防灌水(成本门)',
+    dl_sheet_p: 'A4 一页,可自由分发。',
+    dl_line: '线路', dl_line_github: 'GitHub', dl_line_mirror: '国内镜像',
+    dl_btn: '下载', dl_btn_busy: '正在请求…', dl_btn_done: '下载已开始',
+    dl_copy_url: '复制下载地址', dl_copied_url: '下载地址已复制',
+    dl_state: '已向浏览器发出下载请求。没有开始?复制下载地址,粘贴到地址栏。', dl_state_lines: '已向浏览器发出下载请求。没有开始?复制下载地址,粘贴到地址栏;或者换一条线路再试。',
+    dl_sha: 'SHA-256', dl_bytes: '字节', dl_release: '发行版说明',
+    dl_checked: '文件大小与 SHA-256 于 2026-12-13 逐个下载核对。',
     feat_title: '不继承任何上游,全部自持',
     feat_desc: '16 包单仓:零依赖内核 + 经验自进化(用得越多越聪明) + 鸿蒙原生域 + 运维看家 + 执行层 + 双前端。while 循环内核、上下文压缩、审批门禁、会话审计全部自研,MCP 生态即插即用。',
     c1_h: '参数化工程脚手架', c1_p: '<code>harmony_project_create</code> 一次调用生成多页面 + feature HAP + har 库的任意结构;hvigor 真实构建验证。',
@@ -333,24 +662,52 @@ const I18N = {
     s1: '单仓 16 包', s2: '运行时依赖(内核)', s3: '单元测试(1363 通过/1 跳过)', s4: '环境适配器',
     ins_title: '四步上手',
     ins_desc: 'Node ≥ 22 + 鸿蒙工具链(hvigorw / hdc / DevEco 或命令行等价物)。任意 OpenAI 兼容厂商均可。',
+    os_label: '操作系统', route_label: '安装路线',
+    route_npm: 'npm(推荐)', route_source: '源码', route_board: '板端',
     route_npm_h: '标准桌面:直接用 npm',
     route_source_h: '贡献者 / 源码优先',
     route_source_docs: '完整贡献安装文档',
     route_board_h: 'KaihongOS / OpenHarmony 板端',
-    ins_verify: '安装后先运行 <code>hmh check | devices</code> 验证工具链与设备；反馈环境问题时请附脱敏输出。',
+    route_board_docs: '板端指南',
     ins_standard: '下面是标准 npm 路径的四步流程；源码与板端边界见仓库 README 和板端指南。',
-    ins1: 'npm 安装(已发布,零构建)',
     ins2: '初始化并配置厂商(任意 OpenAI 兼容端点;支持多厂商按用途路由)',
     ins3: '一条命令起飞:全屏 TUI,网页端自动就绪',
+    ins3a: '全屏 TUI,网页端同时就绪',
+    ins3b: '或者只启动网页端(后台运行,零窗口)',
     ins4: '让它自己变强',
+    ins4a: '常驻自进化:双门禁,回归即回滚',
+    ins_check_h: '装好后先自检(不需要模型)',
+    ins_check1: '检查工具链:hdc、hvigorw、ohpm、cjpm。',
+    ins_check2: '看设备是否可见;一台都没有也是正常状态。',
+    ins_verify: '反馈环境问题时请附脱敏输出,或按 <a href="quickstart-matrix.html">快速开始验证矩阵</a> 分流首错。',
+    gen_h: '选厂商,填密钥,配置就生成好了',
+    gen_p: '接口地址和默认模型取自仓库的 <a href="https://github.com/swsgbl/hmharness/blob/main/docs/PROVIDERS.md" target="_blank" rel="noopener">厂商配置参考</a>,和产品一致。',
+    gen_g_cn: '国内厂商', gen_g_global: '海外厂商', gen_g_local: '本地推理(免密钥)', gen_g_custom: '自定义',
+    gen_provider: '模型厂商', gen_model: '模型', gen_key: 'API 密钥', gen_key_optional: '(可不填)',
+    gen_key_hint: '密钥只留在你的浏览器里:本页不发送任何请求,也不保存。',
+    gen_key_ph: '粘贴你的密钥',
+    gen_key_show: '显示密钥', gen_key_hide: '隐藏密钥',
+    gen_console: '控制台', gen_docs: '文档', gen_url: '接口地址',
+    gen_local_model: '填本地服务里实际加载的模型名',
+    gen_tab_file: '写入 config.json', gen_tab_panel: '在 /config 面板里填',
+    gen_open: '打开配置文件,把下面这段整个粘进去,保存',
+    gen_dl: '下载 config.json',
+    gen_todo: '把 <code>YOUR_API_KEY</code> 换成你的密钥。',
+    gen_panel_p: '运行 <code>hmh tui</code>,输入 <code>/config</code>,选「+ 新增 provider…」,按下面四行填好,保存。',
+    gen_f_name: '名称', gen_f_url: '接口地址', gen_f_model: '模型', gen_f_key: '密钥',
+    gen_name_hint: '名称只用字母、数字、下划线和短横线(这里给的就是)。',
+    gen_panel_after: '保存后,它还不一定是当前会话用的厂商:再输入 <code>/model &lt;名称&gt;</code> 切过去。',
     evo_title: '严格提升,否则回退',
     evo_desc: '借鉴 Darwin Gödel Machine 与 GDPevo 的机制教训:每轮优化有度量、有快照、防背题、可回滚;进化循环无法触碰配置与安全设置。',
     n1: '洞察', n2: '提案', n3: '训练门', n4: '晋升', n5: '保留门',
     evo_outro: '上一次会话踩过的坑,下一次开局就知道(检索式长期记忆自动注入,蒸馏层只增不删);每一轮进化都落在 evolution/log.jsonl,全程可审计。',
     mod_title: '模型无关 · 按用途路由',
     mod_desc: '任意 OpenAI 兼容厂商:GLM / DeepSeek / 通义 / Kimi / OpenRouter / Anthropic / OpenAI / Ollama / LM Studio……chat、vision、evolve、bench 各走各的,密钥只存在本机 HMH_HOME。',
-    f_repo: 'GitHub 仓库', f_arch: '架构设计', f_road: '路线图',
-    f_eco: '生态', f_docs: '文档', f_contrib: '参与贡献', f_faq: '常见问题 FAQ', f_feedback: '环境反馈',
+    f_repo: 'GitHub 仓库', f_npm: 'npm 包 @hmharness/cli', f_desktop: '桌面版仓库',
+    f_eco: '生态', f_docs: '文档', f_guides: '指南与证据', f_arch: '架构设计', f_road: '路线图',
+    f_contrib: '参与贡献', f_download: '下载中心', f_faq: '常见问题 FAQ', f_quickstart: '快速开始验证矩阵',
+    f_loop: '模拟器全链路证明', f_radar: '生态雷达防过时指南', f_injection: 'Prompt Injection 安全边界',
+    f_prov: '证据血缘索引', f_evidence: '证据页', f_feedback: '环境反馈',
     legal: '<b>非官方声明:</b>hmharness 是独立社区开源项目(MIT),与华为(Huawei)、开放原子开源基金会均无隶属、合作或背书关系。"HarmonyOS"、"鸿蒙"、"OpenHarmony"、"DevEco Studio" 等名称与标志归各自权利人所有,此处仅为描述性合理使用。本项目为净室(clean-room)重写,不继承任何上游运行时能力;自进化机制参考 Darwin Gödel Machine、GDPevo、Penguin Harness 等公开研究思想(无代码复制)。<br>© 2026 hmharness contributors · MIT License',
     _langBtn: 'EN',
     skip_link: '跳到主要内容', motion_btn: '动效', term_label: '终端演示',
@@ -359,12 +716,41 @@ const I18N = {
   en: {
     _title: 'hmharness — self-evolving agent framework for HarmonyOS, cross-environment Cognitive Runtime',
     _desc: 'Zero-dependency kernel + first-class self-evolution + MCP ecosystem + a cognitive layer (world model / calibration / exploration / transfer). Scaffold, build and run HarmonyOS apps in one sentence; the cognitive layer learns from experience — learning curves included.',
-    nav_features: 'Features', nav_cognitive: 'Cognitive', nav_install: 'Quick Start', nav_evo: 'Self-Evolving', nav_models: 'Model Routing', nav_evidence: 'Evidence', nav_faq: 'FAQ',
+    nav_download: 'Downloads', nav_features: 'Features', nav_cognitive: 'Cognitive', nav_install: 'Quick Start', nav_evidence: 'Evidence', nav_faq: 'FAQ',
     hero_tag: 'S E L F - E V O L V I N G · Z E R O - D E P',
     hero_sub: 'A self-evolving agent framework for the full HarmonyOS development lifecycle — a zero-dependency kernel, evolution as a first-class citizen, and the MCP ecosystem on tap. Scaffold, build, install and run in one sentence; every evolution step is benchmark-gated and reversible.',
-    cta_github: '⭐ Star on GitHub', cta_start: 'Quick Start',
+    pill_mit: 'Open source, MIT',
+    copy_install: 'Copy the install command',
+    mirror_label: 'China mirror',
+    mirror_note: 'Turn this on where the npm registry is slow: the command downloads from npmmirror instead. It applies to this one command and leaves your npm settings alone.',
+    npm_latest: 'latest on npm',
+    npm_recorded: 'recorded on',
+    install_next: 'Installed? Configure a model →',
+    cta_github: 'GitHub', cta_download: 'Downloads', cta_start: 'Quick Start',
     term_tagline: 'web UI ready -> http://127.0.0.1:7788',
     term_prompt: 'Create HarmonyOS project my-app (login + home pages), build it and run it on the emulator',
+    dl_title: 'Get hmharness',
+    dl_lead: 'The command line is the main form: one command installs it. The desktop installer, the HarmonyOS HAP and two cheat sheets are release attachments, each with its size and SHA-256.',
+    dl_cli_h: 'Command line (CLI)',
+    dl_cli_p: 'Node ≥ 22, MIT licence, nothing to build. Type <code>hmh</code> in a terminal afterwards.',
+    dl_tgz: 'Package (.tgz)', dl_npm_page: 'npm page',
+    dl_win_h: 'HMH Desktop for Windows',
+    dl_win_p: 'Installer version 0.2.12, shipped with the v0.2.17 release; what the release contains is in its notes.',
+    dl_hap_h: 'HarmonyOS HAP',
+    dl_hap_p: '0.2.17 (full version). To install it on a device:',
+    dl_src_h: 'Source',
+    dl_src_p: 'A zip of the main branch, or clone.',
+    dl_zip: 'Source zip',
+    dl_sheets_h: 'Cheat sheets',
+    dl_sheet_signing: 'Signing: the five gates (hapsigntool)',
+    dl_sheet_anticheat: 'Benchmark anti-cheat (cost gate)',
+    dl_sheet_p: 'One A4 page each, free to redistribute.',
+    dl_line: 'Line', dl_line_github: 'GitHub', dl_line_mirror: 'Mirror (China)',
+    dl_btn: 'Download', dl_btn_busy: 'Requesting…', dl_btn_done: 'Download started',
+    dl_copy_url: 'Copy address', dl_copied_url: 'Address copied',
+    dl_state: 'The download was requested from the browser. Nothing happening? Copy the address and paste it into the address bar.', dl_state_lines: 'The download was requested from the browser. Nothing happening? Copy the address and paste it into the address bar, or try the other line.',
+    dl_sha: 'SHA-256', dl_bytes: 'bytes', dl_release: 'Release notes',
+    dl_checked: 'Sizes and SHA-256 were checked on 2026-12-13 by downloading each file.',
     feat_title: 'Nothing inherited. Everything home-grown.',
     feat_desc: 'Sixteen packages in one repo: a zero-dependency kernel, experience-driven self-evolution (it gets smarter the more you use it), the HarmonyOS native domain, the ops keeper, the execution layer, and two frontends. The loop kernel, context compression, approval gates and session audit are all first-party; MCP plugs the wider ecosystem in.',
     c1_h: 'Parameterized Scaffolding', c1_p: '<code>harmony_project_create</code> generates any structure of multi-page + feature HAP + HAR libraries in one call; verified against real hvigor builds.',
@@ -388,24 +774,52 @@ const I18N = {
     s1: 'packages in one repo', s2: 'runtime deps (kernel)', s3: 'unit tests (CI green)', s4: 'environment adapters',
     ins_title: 'Quick Start in Four Steps',
     ins_desc: 'Node >= 22 plus the HarmonyOS toolchain (hvigorw / hdc / DevEco or CLI equivalents). Any OpenAI-compatible provider works.',
+    os_label: 'System', route_label: 'Route',
+    route_npm: 'npm (recommended)', route_source: 'From source', route_board: 'Boards',
     route_npm_h: 'Standard desktop: use npm',
     route_source_h: 'Contributors / source-first users',
     route_source_docs: 'Full contributor install guide',
     route_board_h: 'KaihongOS / OpenHarmony boards',
-    ins_verify: 'After installation, run <code>hmh check | devices</code> to verify the toolchain and device list; attach sanitized output when reporting environment issues.',
+    route_board_docs: 'Board guide',
     ins_standard: 'The four steps below are the standard npm path; see the README and board guide for source and board boundaries.',
-    ins1: 'Install via npm (published, zero build)',
     ins2: 'Init and configure a provider (any OpenAI-compatible endpoint; multi-provider routing optional)',
     ins3: 'One command to fly: fullscreen TUI, web UI auto-linked',
+    ins3a: 'The fullscreen TUI; the web UI comes up with it',
+    ins3b: 'Or only the web UI (in the background, no window)',
     ins4: 'Let it evolve',
+    ins4a: 'Self-evolution in the background: double-gated, rolled back on regression',
+    ins_check_h: 'Check the install first (no model needed)',
+    ins_check1: 'Checks the toolchain: hdc, hvigorw, ohpm, cjpm.',
+    ins_check2: 'Lists the devices; none connected is a valid state.',
+    ins_verify: 'Attach sanitized output when reporting environment issues, or follow the <a href="quickstart-matrix.html">Quickstart verification matrix</a> to the first thing that failed.',
+    gen_h: 'Pick a provider, paste a key, and the config is made',
+    gen_p: 'The address and the default model come from the repository\u2019s <a href="https://github.com/swsgbl/hmharness/blob/main/docs/PROVIDERS.md" target="_blank" rel="noopener">provider reference</a>, so they match the product.',
+    gen_g_cn: 'Providers in China', gen_g_global: 'Providers elsewhere', gen_g_local: 'Local inference (no key)', gen_g_custom: 'Custom',
+    gen_provider: 'Provider', gen_model: 'Model', gen_key: 'API key', gen_key_optional: '(optional)',
+    gen_key_hint: 'The key stays in your browser: this page sends nothing and saves nothing.',
+    gen_key_ph: 'Paste your key',
+    gen_key_show: 'Show the key', gen_key_hide: 'Hide the key',
+    gen_console: 'Console', gen_docs: 'Docs', gen_url: 'Base URL',
+    gen_local_model: 'The model your local server has loaded',
+    gen_tab_file: 'Write config.json', gen_tab_panel: 'Fill the /config panel',
+    gen_open: 'Open the file, paste all of this in and save',
+    gen_dl: 'Download config.json',
+    gen_todo: 'Replace <code>YOUR_API_KEY</code> with your key.',
+    gen_panel_p: 'Run <code>hmh tui</code>, type <code>/config</code>, choose "+ add provider…", fill in the four rows below and save.',
+    gen_f_name: 'Name', gen_f_url: 'Base URL', gen_f_model: 'Model', gen_f_key: 'Key',
+    gen_name_hint: 'The name takes letters, digits, underscore and dash only (this one does).',
+    gen_panel_after: 'After saving it is not yet the provider a session talks to: type <code>/model &lt;name&gt;</code> to switch to it.',
     evo_title: 'Strictly Improve, Or Roll Back',
     evo_desc: 'Mechanism lessons from Darwin Gödel Machine and GDPevo: every optimization round is measured, snapshotted, anti-memorized and reversible; the evolution loop can never touch config or safety settings.',
     n1: 'Insights', n2: 'Proposals', n3: 'Training gate', n4: 'Promotion', n5: 'Holdout gate',
     evo_outro: 'Lessons from your last session are already known at the start of the next one (retrieval-based long-term memory, append-only distillation on top); every round lands in evolution/log.jsonl — fully auditable.',
     mod_title: 'Model-Agnostic, Routed by Purpose',
     mod_desc: 'Any OpenAI-compatible provider: GLM / DeepSeek / Qwen / Kimi / OpenRouter / Anthropic / OpenAI / Ollama / LM Studio… chat, vision, evolve and bench each take their own route; keys never leave HMH_HOME on your machine.',
-    f_repo: 'GitHub Repository', f_arch: 'Architecture', f_road: 'Roadmap',
-    f_eco: 'Ecosystem', f_docs: 'Docs', f_contrib: 'Contributing', f_faq: 'FAQ', f_feedback: 'Environment feedback',
+    f_repo: 'GitHub repository', f_npm: 'npm package @hmharness/cli', f_desktop: 'Desktop app repository',
+    f_eco: 'Ecosystem', f_docs: 'Documentation', f_guides: 'Guides & evidence', f_arch: 'Architecture', f_road: 'Roadmap',
+    f_contrib: 'Contributing', f_download: 'Downloads', f_faq: 'FAQ', f_quickstart: 'Quickstart verification matrix',
+    f_loop: 'Emulator full-loop proof', f_radar: 'Ecosystem radar: staying current', f_injection: 'Prompt injection guardrails',
+    f_prov: 'Evidence provenance', f_evidence: 'Evidence', f_feedback: 'Environment feedback',
     legal: '<b>Non-affiliation notice:</b> hmharness is an independent community open-source project (MIT). It is not affiliated with, endorsed by, or cooperating with Huawei or the OpenAtom Foundation. "HarmonyOS", "OpenHarmony", "DevEco Studio" and related names and marks belong to their respective owners; used here descriptively under fair use. This project is a clean-room rewrite that inherits no upstream runtime capability; self-evolution mechanisms reference public research ideas from Darwin Gödel Machine, GDPevo and Penguin Harness (no code copied).<br>© 2026 hmharness contributors · MIT License',
     _langBtn: '中文',
     skip_link: 'Skip to main content', motion_btn: 'Motion', term_label: 'Terminal demo',
@@ -413,40 +827,288 @@ const I18N = {
   }
 };
 
-function applyLang(lang) {
-  const dict = I18N[lang] || I18N.zh;
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+const lang = () => (document.documentElement.lang || 'zh').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+const t = (key) => I18N[lang()][key];
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(key) { try { return localStorage.getItem('hmh-' + key); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem('hmh-' + key, value); } catch (e) { /* remembered for this page only */ } },
+};
+
+/* ---- what the visitor set before, and what this machine is ---- */
+function detectOS() {
+  const s = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '');
+  return /win/i.test(s) ? 'win' : /mac/i.test(s) ? 'mac' : 'linux';
+}
+const OSES = ['win', 'mac', 'linux'];
+let OS = OSES.indexOf(store.get('os')) >= 0 ? store.get('os') : detectOS();
+const savedMirror = store.get('mirror');
+// where the page opens in Chinese the npm registry is usually the slow one: the mirror starts on
+let mirror = savedMirror === 'on' ? true : savedMirror === 'off' ? false : lang() === 'zh';
+
+const INSTALL = 'npm install -g @hmharness/cli';
+const MIRROR = 'https://registry.npmmirror.com';
+const installCommand = () => (mirror ? INSTALL + ' --registry=' + MIRROR : INSTALL);
+
+function renderInstall() {
+  for (const id of ['install-cmd', 'install-cmd-2']) { const c = $(id); if (c) c.textContent = installCommand(); }
+  for (const id of ['mirror', 'mirror2']) { const c = $(id); if (c) c.checked = mirror; }
+  // the three panels that follow the system, and the tab that names them
+  for (const el of document.querySelectorAll('[data-os]')) el.hidden = el.dataset.os !== OS;
+  for (const b of document.querySelectorAll('#os-seg [role="tab"]')) b.setAttribute('aria-selected', b.dataset.value === OS ? 'true' : 'false');
+}
+
+/* ---- words everywhere ---- */
+function applyLang(l) {
+  const dict = I18N[l] || I18N.zh;
+  document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
   document.title = dict._title;
   document.querySelector('meta[name="description"]').content = dict._desc;
   for (const el of document.querySelectorAll('[data-i18n]')) {
     const v = dict[el.dataset.i18n];
     if (v !== undefined) el.innerHTML = v;
   }
-  // accessible names follow the language too
-  for (const el of document.querySelectorAll('[data-i18n-aria]')) {
-    const v = dict[el.dataset.i18nAria];
-    if (v !== undefined) el.setAttribute('aria-label', v);
-  }
-  document.getElementById('langBtn').textContent = dict._langBtn;
-  const motionBtn = document.getElementById('motionBtn');
+  // accessible names, tooltips and placeholders follow the language too
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) { const v = dict[el.dataset.i18nAria]; if (v !== undefined) el.setAttribute('aria-label', v); }
+  for (const el of document.querySelectorAll('[data-i18n-title]')) { const v = dict[el.dataset.i18nTitle]; if (v !== undefined) el.title = v; }
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) { const v = dict[el.dataset.i18nPh]; if (v !== undefined) el.placeholder = v; }
+  $('langBtn').textContent = dict._langBtn;
+  $('langBtn').setAttribute('aria-label', l === 'zh' ? 'Switch to English' : '切换到中文');
+  const motionBtn = $('motionBtn');
   if (motionBtn.disabled) motionBtn.title = dict.motion_os;
-  try { localStorage.setItem('hmh-lang', lang); } catch (e) {}
+  try { localStorage.setItem('hmh-lang', l); } catch (e) { /* */ }
+  renderAll();
+  // the shared parts (assets/site.js) keep their own words in step
+  document.dispatchEvent(new CustomEvent('hmh:lang'));
 }
-function toggleLang() {
-  const cur = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
-  applyLang(cur === 'zh' ? 'en' : 'zh');
+function renderAll() {
+  renderInstall();
+  renderVersion();
+  renderLines();
+  renderProviderOptions();
+  renderGenerator();
+  for (const el of document.querySelectorAll('[data-download] .label')) if (!el.hasAttribute('data-i18n') && el.closest('.dl-btn') && !el.closest('.is-done') && !el.closest('.is-busy')) el.textContent = el.dataset.idle || el.textContent;
 }
-document.getElementById('langBtn').addEventListener('click', toggleLang);
-(function () {
-  let lang = null;
-  try { lang = localStorage.getItem('hmh-lang'); } catch (e) {}
-  if (!lang) {
-    const q = new URLSearchParams(location.search).get('lang');
-    if (q === 'en' || q === 'zh') lang = q;
+function toggleLang() { applyLang(lang() === 'zh' ? 'en' : 'zh'); }
+$('langBtn').addEventListener('click', toggleLang);
+
+/* ---- the switches and the tabs of this page ---- */
+for (const id of ['mirror', 'mirror2']) {
+  $(id).addEventListener('change', function () { mirror = this.checked; store.set('mirror', mirror ? 'on' : 'off'); renderInstall(); });
+}
+$('os-seg').addEventListener('hmh:tab', function (e) { OS = e.detail.value; store.set('os', OS); renderInstall(); });
+const ROUTE_WORDS = { npm: 'route_npm_h', source: 'route_source_h', board: 'route_board_h' };
+$('route-seg').addEventListener('hmh:tab', function (e) { const cap = $('route-cap'); if (cap) cap.textContent = t(ROUTE_WORDS[e.detail.value] || 'route_npm_h'); });
+
+/* ---- the version on npm, read when the page opens (the first registry to answer wins;
+     the address of the package file is taken only from the two registries) ---- */
+const DATA = JSON.parse($('download-data').textContent);
+let npmMeta = null;
+const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
+function readNpm() {
+  const one = (base) => fetch(base + '/@hmharness/cli/latest').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  Promise.any(REGISTRIES.map(one)).then((j) => {
+    const tarball = j && j.dist && j.dist.tarball;
+    if (!j || !/^\d+\.\d+\.\d+$/.test(j.version || '') || !/^https:\/\/registry\.(npmjs|npmmirror)\.com\/@hmharness\/cli\/-\/cli-[\w.@-]+\.tgz$/.test(tarball || '')) return;
+    npmMeta = { version: j.version, tarball: tarball };
+    renderVersion();
+  }).catch(() => { /* neither answered: the recorded version stays */ });
+}
+function renderVersion() {
+  const recorded = DATA.npm || null;
+  const words = npmMeta ? t('npm_latest') + ' v' + npmMeta.version
+    : recorded ? t('npm_latest') + ' v' + recorded.version + ' (' + t('npm_recorded') + ' ' + recorded.published + ')' : '';
+  for (const el of document.querySelectorAll('.npm-ver')) el.textContent = words;
+  const tgz = $('dl-tgz');
+  if (tgz && recorded) tgz.href = npmMeta ? npmMeta.tarball : recorded.tarballs.mirror;
+}
+
+/* ---- the download centre: the line a visitor picks, and what a click does ---- */
+const FILES = {};
+for (const f of (DATA.desktop ? DATA.desktop.files : [])) FILES[f.id] = f;
+// the buttons of a file are the lines the data lists for it; a file with one line shows no
+// choice. (The release files have one as of 2026-12-13 - see scripts/site-data.cjs.)
+const LINE_WORDS = { github: 'dl_line_github', mirror: 'dl_line_mirror' };
+let line = store.get('line') || '';
+function renderLines() {
+  for (const card of document.querySelectorAll('[data-file]')) {
+    const f = FILES[card.dataset.file];
+    if (!f) continue;
+    const group = card.querySelector('[role="radiogroup"]');
+    const several = f.channels.length > 1;
+    if (group && !group.childElementCount) {
+      // a file with one line has no button to choose by, and the row stays out of the way
+      if (several) for (const [name] of f.channels) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.value = name; b.tabIndex = -1;
+        group.appendChild(b);
+      }
+      group.closest('.dl-row').hidden = !several;
+      // the status line offers the other line only where there is one
+      const status = card.querySelector('.dl-status');
+      if (status) { status.dataset.i18n = several ? 'dl_state_lines' : 'dl_state'; status.textContent = t(status.dataset.i18n); }
+    }
+    // the line remembered from the last visit, if the files still have it; else their first
+    const byName = Object.fromEntries(f.channels);
+    if (!byName[line]) line = f.channels[0][0];
+    for (const r of card.querySelectorAll('[role="radio"]')) {
+      const on = r.dataset.value === line;
+      r.setAttribute('aria-checked', on ? 'true' : 'false'); r.tabIndex = on ? 0 : -1;
+      r.textContent = t(LINE_WORDS[r.dataset.value] || r.dataset.value);
+    }
+    card.querySelector('.dl-btn').href = byName[line];
+    card.querySelector('.dl-copy').dataset.copy = byName[line];
   }
-  if (!lang) lang = (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  applyLang(lang);
+}
+function pickLine(group, value, focus) {
+  line = value; store.set('line', line); renderLines();
+  if (focus) { const r = group.querySelector('[role="radio"][data-value="' + value + '"]'); if (r) r.focus(); }
+}
+for (const group of document.querySelectorAll('[data-file] [role="radiogroup"]')) {
+  group.addEventListener('click', function (e) { const r = e.target.closest('[role="radio"]'); if (r) pickLine(group, r.dataset.value); });
+  group.addEventListener('keydown', function (e) {
+    const r = e.target.closest('[role="radio"]');
+    if (!r) return;
+    const radios = Array.from(group.querySelectorAll('[role="radio"]'));
+    const i = radios.indexOf(r);
+    let n = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      const step = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : radios.length - 1;
+      n = radios[(i + step) % radios.length];
+    } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pickLine(group, r.dataset.value); return; }
+    if (n) { e.preventDefault(); pickLine(group, n.dataset.value, true); }
+  });
+}
+function swapIcon(el, name) {
+  const now = el.querySelector('svg.icon');
+  if (!now || !window.HmhSite) return;
+  const next = HmhSite.icon(name);
+  now.classList.forEach((c) => next.classList.add(c));
+  now.replaceWith(next);
+}
+// the click goes on to the browser (the link is a real link): this only says what happened.
+// Whether the file arrives is not something a page can see, so it says that it was requested.
+for (const a of document.querySelectorAll('[data-download]')) {
+  a.addEventListener('click', function () {
+    const label = this.querySelector('.label');
+    clearTimeout(this._hmhT1); clearTimeout(this._hmhT2);
+    if (label && !this.dataset.idle) this.dataset.idle = label.textContent;
+    if (this.closest('[data-file]')) {
+      this.classList.add('is-busy'); if (label) label.textContent = t('dl_btn_busy');
+      const status = this.closest('[data-file]').querySelector('.dl-status');
+      this._hmhT1 = setTimeout(() => {
+        this.classList.remove('is-busy'); this.classList.add('is-done'); swapIcon(this, 'check');
+        if (label) label.textContent = t('dl_btn_done');
+        if (status) status.hidden = false;
+      }, 700);
+      this._hmhT2 = setTimeout(() => {
+        this.classList.remove('is-done'); swapIcon(this, 'download');
+        if (label) label.textContent = t('dl_btn');
+      }, 8000);
+    } else {
+      this.classList.add('is-done'); if (label) label.textContent = t('dl_btn_done');
+      this._hmhT2 = setTimeout(() => { this.classList.remove('is-done'); if (label) label.textContent = this.dataset.idle; }, 4000);
+    }
+  });
+}
+
+/* ---- the generator ---- */
+const PROVIDERS = JSON.parse($('provider-data').textContent);
+const GROUPS = [['cn', 'gen_g_cn'], ['global', 'gen_g_global'], ['local', 'gen_g_local'], ['custom', 'gen_g_custom']];
+let gen = { id: 'glm-coding', model: '', baseUrl: '' };
+const current = () => PROVIDERS.find((p) => p.id === gen.id) || PROVIDERS[0];
+const https = (u) => (/^https?:\/\//.test(u || '') ? u : 'https://' + u);
+function renderProviderOptions() {
+  const sel = $('gen-provider');
+  if (!PROVIDERS.length) return;
+  sel.innerHTML = '';
+  for (const [region, key] of GROUPS) {
+    const g = document.createElement('optgroup'); g.label = t(key);
+    const name = (p) => (lang() === 'zh' ? p.zh : p.en);
+    const list = PROVIDERS.filter((p) => p.region === region)
+      .sort((a, b) => (a.id === 'glm-coding' ? -1 : b.id === 'glm-coding' ? 1 : name(a).localeCompare(name(b), lang() === 'zh' ? 'zh' : 'en')));
+    for (const p of list) { const o = document.createElement('option'); o.value = p.id; o.textContent = name(p); g.appendChild(o); }
+    sel.appendChild(g);
+  }
+  sel.value = gen.id;
+}
+function renderGenerator() {
+  const p = current();
+  if (!p) return;
+  const zh = lang() === 'zh';
+  const note = $('gen-note'); note.textContent = zh ? p.zhNote : p.enNote; note.hidden = !note.textContent;
+  const con = $('gen-console'); con.hidden = !p.console;
+  if (p.console) { const a = $('gen-console-link'); a.href = https(p.console); a.textContent = p.console.replace(/^https?:\/\//, '').replace(/\/$/, ''); }
+  const docLabel = $('gen-docs-label'), docLink = $('gen-docs');
+  docLabel.hidden = docLink.hidden = !p.docs;
+  if (p.docs) { docLink.href = https(p.docs); docLink.textContent = p.docs.replace(/^https?:\/\//, ''); }
+  $('gen-url-field').hidden = p.region !== 'custom';
+  if (p.region === 'custom') { const u = $('gen-url'); if (document.activeElement !== u) u.value = gen.baseUrl; u.placeholder = p.baseUrl; }
+  $('gen-key-field').hidden = p.region === 'local';
+  const m = $('gen-model');
+  if (document.activeElement !== m) m.value = gen.model || p.model;
+  m.placeholder = p.region === 'local' ? t('gen_local_model') : p.model;
+  const seen = new Set();
+  $('gen-models').innerHTML = [p.model].concat(p.models || []).filter((x) => x && !seen.has(x) && seen.add(x)).map((x) => '<option value="' + x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '"></option>').join('');
+  const json = configJson(p);
+  $('gen-json').textContent = json;
+  $('gen-todo').hidden = p.region === 'local' || !!$('gen-key').value.trim();
+  $('gen-kv-name').textContent = p.id;
+  $('gen-kv-url').textContent = baseUrlOf(p);
+  $('gen-kv-model').textContent = modelOf(p);
+}
+function baseUrlOf(p) { return ((p.region === 'custom' ? gen.baseUrl : '') || p.baseUrl || '').trim(); }
+function modelOf(p) { return (gen.model || p.model || '').trim(); }
+// the whole file: the product fills in everything that is not written here
+function configJson(p) {
+  const key = p.region === 'local' ? '' : ($('gen-key').value.trim() || 'YOUR_API_KEY');
+  return JSON.stringify({ provider: { baseUrl: baseUrlOf(p), apiKey: key, model: modelOf(p) } }, null, 2);
+}
+$('gen-provider').addEventListener('change', function () { gen.id = this.value; gen.model = ''; renderGenerator(); });
+$('gen-model').addEventListener('input', function () { gen.model = this.value.trim(); renderGenerator(); });
+$('gen-url').addEventListener('input', function () { gen.baseUrl = this.value.trim(); renderGenerator(); });
+// the key is read from the box when needed and kept nowhere else on this page
+$('gen-key').addEventListener('input', renderGenerator);
+$('gen-show').addEventListener('click', function () {
+  const k = $('gen-key'), show = k.type === 'password';
+  k.type = show ? 'text' : 'password';
+  this.setAttribute('aria-label', t(show ? 'gen_key_hide' : 'gen_key_show'));
+  swapIcon(this, show ? 'eye-off' : 'eye');
+});
+$('gen-dl').addEventListener('click', function () {
+  const blob = new Blob([$('gen-json').textContent], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'config.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+});
+
+/* ---- the bar follows the scroll ---- */
+(function spy() {
+  const links = Array.from(document.querySelectorAll('.nav-links a[href^="#"]'));
+  const sections = links.map((a) => document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);
+  if (!sections.length) return;
+  let ticking = false;
+  const mark = () => {
+    ticking = false;
+    const middle = window.innerHeight * 0.45;
+    let cur = '';
+    for (const s of sections) if (s.getBoundingClientRect().top <= middle) cur = s.id;
+    for (const a of links) a.classList.toggle('active', a.getAttribute('href') === '#' + cur);
+  };
+  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(mark); } }, { passive: true });
+  mark();
 })();
+
+/* ---- the language this visit opens in ---- */
+(function () {
+  let l = null;
+  try { l = localStorage.getItem('hmh-lang'); } catch (e) { /* */ }
+  if (!l) { const q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'zh') l = q; }
+  if (!l) l = (navigator.language || 'zh').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+  applyLang(l);
+})();
+readNpm();
 
 /* ---- motion + the Matrix-style rain (brand-tuned, decorative) ----
    Web Animations API and IntersectionObserver only. Until 0.23.52 this was GSAP loaded
@@ -455,103 +1117,86 @@ document.getElementById('langBtn').addEventListener('click', toggleLang);
    the page. Without it, or when the user prefers reduced motion or switches motion off
    (#motionBtn), every element rests in its final state. Only opacity and the individual
    transform properties are animated, and animations fill backwards only: an element holds
-   its first keyframe through its delay and keeps its own CSS the moment they end. */
+   its first keyframe through its delay and keeps its own CSS the moment they end.
+   Rows of cards are brought in by assets/site.js (data-anim="cards"); what is left here
+   is the opening, the statistics and the rain. */
 (function () {
-  var reduce = false;
-  try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-  function off() { try { return localStorage.getItem('hmh-motion') === 'off'; } catch (e) { return false; } }
-  function on() { return !reduce && !off(); }
-  var btn = document.getElementById('motionBtn');
+  let reduce = false;
+  try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* */ }
+  const off = () => { try { return localStorage.getItem('hmh-motion') === 'off'; } catch (e) { return false; } };
+  const on = () => !reduce && !off();
+  const btn = $('motionBtn');
   btn.disabled = reduce;   // the system setting wins: there is nothing to switch while it asks for stillness
   function syncBtn() {
     btn.setAttribute('aria-pressed', on() ? 'true' : 'false');
-    if (reduce) btn.title = I18N[document.documentElement.lang.startsWith('zh') ? 'zh' : 'en'].motion_os;
+    if (reduce) btn.title = t('motion_os');
   }
 
-  var can = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
-  var POWER2 = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';    // power2.out
-  var POWER3 = 'cubic-bezier(0.215, 0.61, 0.355, 1)';    // power3.out
-  var BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';        // back.out(1.4)
-  var FADE = [{ opacity: 0 }, { opacity: 1 }];
-  function rise(px) { return [{ opacity: 0, translate: '0 ' + px + 'px' }, { opacity: 1, translate: '0 0' }]; }
-  function all(sel) { return document.querySelectorAll(sel); }
-  function play(els, kf, opt) {
+  const can = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+  const POWER2 = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';    // power2.out
+  const POWER3 = 'cubic-bezier(0.215, 0.61, 0.355, 1)';    // power3.out
+  const BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';        // back.out(1.4)
+  const rise = (px) => [{ opacity: 0, translate: '0 ' + px + 'px' }, { opacity: 1, translate: '0 0' }];
+  const play = (els, kf, opt) => {
     if (!can || !on()) return;
-    Array.prototype.forEach.call(els, function (el, i) {
-      try { el.animate(kf, { duration: opt.d, easing: opt.e || POWER2, delay: (opt.delay || 0) + i * (opt.step || 0), fill: 'backwards' }); } catch (e) {}
+    Array.prototype.forEach.call(els, (el, i) => {
+      try { el.animate(kf, { duration: opt.d, easing: opt.e || POWER2, delay: (opt.delay || 0) + i * (opt.step || 0), fill: 'backwards' }); } catch (e) { /* */ }
     });
-  }
+  };
 
-  // hero: title, tag, sub, CTAs drift in, then the terminal pops (the same beats as before)
-  play(all('.hero h1'), rise(34), { d: 700, e: POWER3 });
-  play(all('.hero .tag'), rise(16), { d: 500, delay: 350 });
-  play(all('.hero .sub'), rise(16), { d: 500, delay: 550 });
-  var ctaEnd = 800 + (all('.cta .btn').length - 1) * 90 + 400;
-  play(all('.cta .btn'), rise(12), { d: 400, delay: 800, step: 90 });
-  var termAt = ctaEnd - 250;
-  play(all('.term'), [{ opacity: 0, translate: '0 26px', scale: '0.97' }, { opacity: 1, translate: '0 0', scale: '1' }], { d: 600, e: BACK, delay: termAt });
-  play(all('.term-body span'), FADE, { d: 180, delay: termAt + 400, step: 50 });
-  play(all('nav .logo, nav .navlinks > *'), [{ opacity: 0, translate: '0 -12px' }, { opacity: 1, translate: '0 0' }], { d: 350, step: 50 });
+  // the opening: title, sub, the install bar, the CTAs drift in, then the terminal pops
+  play(document.querySelectorAll('.hero h1'), rise(34), { d: 700, e: POWER3 });
+  play(document.querySelectorAll('.hero .hero-badges'), rise(16), { d: 500, delay: 250 });
+  play(document.querySelectorAll('.hero .sub'), rise(16), { d: 500, delay: 500 });
+  play(document.querySelectorAll('.hero .install'), rise(18), { d: 550, delay: 700 });
+  play(document.querySelectorAll('.cta .btn'), rise(12), { d: 400, delay: 1000, step: 90 });
+  const termAt = 1000 + (document.querySelectorAll('.cta .btn').length - 1) * 90 + 150;
+  play(document.querySelectorAll('.term'), [{ opacity: 0, translate: '0 26px', scale: '0.97' }, { opacity: 1, translate: '0 0', scale: '1' }], { d: 600, e: BACK, delay: termAt });
+  play(document.querySelectorAll('.term-body span'), [{ opacity: 0 }, { opacity: 1 }], { d: 180, delay: termAt + 400, step: 50 });
+  play(document.querySelectorAll('.site-head .brand, .site-head .nav-menu > *'), [{ opacity: 0, translate: '0 -12px' }, { opacity: 1, translate: '0 0' }], { d: 350, step: 50 });
 
-  // sections + cards drift in as they scroll into view; the statistics count up
-  var seen = new WeakSet();
+  // the statistics count up when they scroll into view
+  let counted = false;
   function countUp(b) {
-    var to = Number(b.textContent) || 0, t0 = null;
-    function tick(t) {
-      if (t0 === null) t0 = t;
-      var p = Math.min(1, (t - t0) / 900), e = 1 - (1 - p) * (1 - p);   // power2.out
+    const to = Number(b.textContent) || 0;
+    let t0 = null;
+    function tick(now) {
+      if (t0 === null) t0 = now;
+      const p = Math.min(1, (now - t0) / 900), e = 1 - (1 - p) * (1 - p);   // power2.out
       b.textContent = String(Math.round(to * e));
       if (p < 1) requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
   }
-  function reveal(host, sel) {
-    if (seen.has(host)) return;
-    seen.add(host);
-    play(host, rise(22), { d: 500 });
-    if (sel) play(host.querySelectorAll(sel), rise(16), { d: 450, delay: 80, step: 60 });
-  }
   if ('IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting || !on()) return;
-        var t = en.target;
-        if (t.dataset.anim === 'stats') {
-          if (!seen.has(t)) {
-            seen.add(t);
-            if (can) t.querySelectorAll('.stat b').forEach(countUp);
-            play(t.querySelectorAll('.stat'), rise(16), { d: 450, step: 70 });
-          }
-          return;
-        }
-        var host = t.closest('section') || t;
-        reveal(host, t.dataset.anim === 'cards' ? '.card' : t.dataset.anim === 'steps' ? '.step' : t.dataset.anim === 'loop' ? '.node' : null);
-      });
-    }, { threshold: 0.25 });
-    all('h2.sec, p.secdesc, .stats').forEach(function (el) { io.observe(el); });
-    all('section .grid, section .steps, section .loop').forEach(function (el) {
-      el.setAttribute('data-anim', el.classList.contains('grid') ? 'cards' : el.classList.contains('steps') ? 'steps' : 'loop');
-      io.observe(el);
-    });
+    const io = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting || counted || !on()) continue;
+        counted = true;
+        if (can) en.target.querySelectorAll('.stat b').forEach(countUp);
+        io.disconnect();
+      }
+    }, { threshold: 0.4 });
+    for (const el of document.querySelectorAll('.stats')) io.observe(el);
   }
 
   /* the rain: decorative, behind everything. It follows the same switch, and it stops
-     while the tab is hidden instead of painting frames nobody sees */
-  var rain = (function () {
-    const cv = document.getElementById('rain'), cx = cv.getContext('2d');
+     while the tab is hidden instead of painting frames nobody sees. Light theme: off. */
+  const rain = (function () {
+    const cv = $('rain'), cx = cv.getContext('2d');
     const GLYPHS = '01✦HM自进化-{}<>/;$#'.split('');
     let W, H, cols, drops, speeds, raf = 0;
-    function fit(){
+    function fit() {
       W = cv.width = innerWidth; H = cv.height = innerHeight;
       cols = Math.floor(W / 16);
-      drops = Array.from({length: cols}, () => Math.random() * -H / 16);
-      speeds = Array.from({length: cols}, () => 0.45 + Math.random() * 0.75);
+      drops = Array.from({ length: cols }, () => Math.random() * -H / 16);
+      speeds = Array.from({ length: cols }, () => 0.45 + Math.random() * 0.75);
     }
-    function frame(){
+    function frame() {
       cx.fillStyle = 'rgba(11,30,58,0.14)';
       cx.fillRect(0, 0, W, H);
       cx.font = '14px Consolas, monospace';
-      for (let i = 0; i < cols; i++){
+      for (let i = 0; i < cols; i++) {
         const y = drops[i] * 16;
         const ch = GLYPHS[(Math.random() * GLYPHS.length) | 0];
         cx.fillStyle = Math.random() < 0.06 ? 'rgba(234,244,250,0.92)' : 'rgba(79,216,235,0.72)';
@@ -564,19 +1209,20 @@ document.getElementById('langBtn').addEventListener('click', toggleLang);
     addEventListener('resize', fit);
     fit();
     return {
-      start: function () { cancelAnimationFrame(raf); cv.style.display = ''; frame(); },
-      stop: function (hide) { cancelAnimationFrame(raf); cx.clearRect(0, 0, W, H); cv.style.display = hide ? 'none' : ''; }
+      start() { cancelAnimationFrame(raf); cv.style.display = ''; frame(); },
+      stop(hide) { cancelAnimationFrame(raf); cx.clearRect(0, 0, W, H); cv.style.display = hide ? 'none' : ''; },
     };
   })();
-  function syncRain() {
-    if (on() && !document.hidden) rain.start(); else rain.stop(!on());
-  }
+  const light = () => document.documentElement.dataset.theme === 'light';
+  function syncRain() { if (on() && !document.hidden && !light()) rain.start(); else rain.stop(true); }
   document.addEventListener('visibilitychange', syncRain);
+  // the theme switch in the bar turns the rain off in the light theme and on again in the dark one
+  new MutationObserver(syncRain).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   // what has already played stays; the switch governs the rain and what has not revealed
   // yet, and anything still playing comes to rest at once
   btn.addEventListener('click', function () {
-    try { localStorage.setItem('hmh-motion', off() ? 'on' : 'off'); } catch (e) {}
-    if (!on()) document.getAnimations().forEach(function (a) { if (!(a instanceof CSSTransition)) a.cancel(); });
+    try { localStorage.setItem('hmh-motion', off() ? 'on' : 'off'); } catch (e) { /* */ }
+    if (!on()) document.getAnimations().forEach((a) => { if (!(a instanceof CSSTransition)) a.cancel(); });
     syncBtn();
     syncRain();
   });
@@ -586,13 +1232,15 @@ document.getElementById('langBtn').addEventListener('click', toggleLang);
   /* code blocks become keyboard-scrollable, but only the ones that actually overflow:
      a tabindex on a block that fits would only add an empty tab stop */
   function tabStops() {
-    all('pre, .term-body').forEach(function (el) {
+    for (const el of document.querySelectorAll('pre, .term-body')) {
       if (el.scrollWidth > el.clientWidth + 1) el.tabIndex = 0; else el.removeAttribute('tabindex');
-    });
+    }
   }
   addEventListener('resize', tabStops);
   addEventListener('load', tabStops);   // again once the fonts are in: metrics move a little
+  document.addEventListener('hmh:lang', tabStops);
   tabStops();
+})();
 })();
 </script>
 </body>

@@ -59,6 +59,10 @@ jobs:
           exit 0
       - name: website guard (inline JS syntax + zh/en i18n symmetry + install cmd)
         run: node scripts/check-website.cjs
+      # every rule of the guard is tried on a page broken on purpose (about seven
+      # seconds): a rule that cannot fail is not checking
+      - name: website guard on broken pages (each rule must catch its own)
+        run: node scripts/check-website.mutants.cjs
       - name: evidence provenance (each manifest must describe the committed bytes)
         run: node scripts/audit-evidence-provenance.cjs website --strict
       # 2026-12-05: eight credentials sat in this repository for three months -

@@ -302,27 +302,64 @@ function manifestPayload(d) {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// the frame is the one every inner page of the site carries (scripts/check-website.cjs holds it)
+const CHROME = require('./site-chrome.cjs');
+const CANONICAL = 'https://swsgbl.github.io/hmharness/evidence-provenance.html';
+// a dataset directory is evidence-ds-YYYY-MM in the repository and evidence/ds-YYYY-MM/ on the site
+const sitePlace = (dir) => (/^evidence-ds-\d{4}-\d{2}$/.test(dir) ? dir.replace(/^evidence-/, 'evidence/') : null);
+
 function provenancePage(report) {
-  const rows = report.datasets.map((d) => {
-    const files = d.files.map((f) => '<tr><td><code>' + esc(f.path) + '</code></td><td><code>' + esc(f.sha256.slice(0, 16)) + '…</code></td><td>' + f.nonEmptyLines + '</td><td>' + f.recordsWithEventTime + '</td><td>' + (f.minEventTime ? esc(f.minEventTime.slice(0, 10)) : '—') + ' → ' + (f.maxEventTime ? esc(f.maxEventTime.slice(0, 10)) : '—') + '</td></tr>').join('');
-    return '<h2>' + esc(d.datasetDirectory) + ' <span class="st">' + esc(d.status) + '</span> <span class="fr">' + esc(d.freshness) + '</span></h2>' +
-      '<table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr>' +
-      '<tr><td>' + esc(d.labelledPeriod) + '</td><td>' + esc(d.periodStart || '—') + ' → ' + esc(d.periodEnd || '—') + '</td><td>' + esc(d.exportedAtUtc || 'unknown') + ' <span class="dim">(' + esc(d.exportedAtSource) + ')</span></td><td>' + esc(d.firstCommittedAtUtc || 'unknown') + '</td><td><code>' + esc(d.sourceCommit ? d.sourceCommit.slice(0, 10) : 'unknown') + '</code></td></tr></table>' +
+  const rows = report.datasets.map((d, i) => {
+    // the first sixteen signs of a checksum stay on one line (the dots after them broke off)
+    const files = d.files.map((f) => '<tr><td><code>' + esc(f.path) + '</code></td><td class="sha"><code>' + esc(f.sha256.slice(0, 16)) + '…</code></td><td>' + f.nonEmptyLines + '</td><td>' + f.recordsWithEventTime + '</td><td>' + (f.minEventTime ? esc(f.minEventTime.slice(0, 10)) : '—') + ' → ' + (f.maxEventTime ? esc(f.maxEventTime.slice(0, 10)) : '—') + '</td></tr>').join('');
+    const place = sitePlace(d.datasetDirectory);
+    return '<section class="prov" id="ds-' + (i + 1) + '">' +
+      '<div class="prov-head"><h2>' + (place ? '<a href="' + place + '/">' + esc(d.datasetDirectory) + '</a>' : esc(d.datasetDirectory)) + '</h2>' +
+      // the state is coloured by what it is: the two data attributes say, the classes only name
+      '<p class="prov-status" data-status="' + esc(d.status) + '" data-freshness="' + esc(d.freshness) + '"><span class="st">' + esc(d.status) + '</span> <span class="fr">' + esc(d.freshness) + '</span></p></div>' +
+      (d.status === 'OK' ? '' : '<p class="answer warn">' + esc(d.reason) + '</p>') +
+      // a table wider than a phone is scrolled inside its box, not cut off by the edge of the page
+      '<div class="table-wrap"><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr>' +
+      '<tr><td>' + esc(d.labelledPeriod) + '</td><td>' + esc(d.periodStart || '—') + ' → ' + esc(d.periodEnd || '—') + '</td><td>' + esc(d.exportedAtUtc || 'unknown') + ' <span class="dim">(' + esc(d.exportedAtSource) + ')</span></td><td>' + esc(d.firstCommittedAtUtc || 'unknown') + '</td><td><code>' + esc(d.sourceCommit ? d.sourceCommit.slice(0, 10) : 'unknown') + '</code></td></tr></table></div>' +
       '<p class="note">' + esc(d.freshnessReason) + ' 指纹 <code>' + esc(d.datasetFingerprint || '—') + '</code></p>' +
-      '<table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr>' + files + '</table>';
+      '<div class="table-wrap"><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr>' + files + '</table></div>' +
+      '</section>';
   }).join('');
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="dark">' +
-    '<title>hmharness · 证据血缘索引(evidence provenance)</title><style>' +
-    'html{color-scheme:dark}body{background:#081527;color:#DCE8F2;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;margin:0;line-height:1.65}' +
-    '.wrap{max-width:1000px;margin:0 auto;padding:32px 24px}a{color:#4FD8EB}h1{font-size:24px}h2{font-size:18px;color:#4FD8EB;border-bottom:1px solid rgba(79,216,235,.22);padding-bottom:6px;margin-top:36px}' +
-    'table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid rgba(79,216,235,.22);padding:5px 9px;text-align:left;overflow-wrap:anywhere}th{color:#8FA8C0;font-weight:600}' +
-    '.note{color:#8FA8C0;font-size:13px}code{background:rgba(79,216,235,.08);padding:1px 5px;border-radius:4px;word-break:break-all}' +
-    '.st{font-size:13px;color:#5dd39e}.fr{font-size:13px;color:#e0b34c}.dim{color:#8FA8C0}' +
-    '</style></head><body><main class="wrap"><h1>hmharness 证据血缘索引</h1>' +
-    '<p class="note">语义:目录名 ds-YYYY-MM 是导出时写下的<b>计划标签</b>(可为未来月份);<b>观测期 periodStart/periodEnd 由数据内容决定</b>;导出时间独立记录(来源:页面自证 generatedAt,或 git 首次入库上界)。数据无新增时如实标注 PRELABELLED / STALE / NO_NEW_DATA / NEEDS-DATA。原始 JSONL 永不改写,唯一的例外是移除已泄露的凭据(2026-12-05;每个文件改前改后的 sha256 记在 evidence/REDACTION-2026-12-05.md);本页与各目录 provenance-manifest.json 由 <code>node scripts/audit-evidence-provenance.cjs website --write</code> 确定性生成。</p>' +
-    rows +
-    '<footer style="margin-top:48px;color:#8FA8C0;font-size:12px;border-top:1px solid rgba(79,216,235,.22);padding-top:14px">hmharness evidence provenance · regenerated by scripts/audit-evidence-provenance.cjs --write</footer>' +
-    '</main></body></html>';
+  return CHROME.HEAD({
+    title: 'hmharness · 证据血缘索引(evidence provenance)',
+    desc: 'hmharness 每个证据数据集的来源提交、观测期、导出时间、文件指纹与新鲜度，由脚本从数据本身读出。',
+    canonical: CANONICAL,
+  }) + `
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+${CHROME.SKIP}
+${CHROME.NAV}
+<main id="main" class="evidence" data-toc data-nav="evidence/" tabindex="-1">
+<header class="page-head"><div class="wrap">
+  <div class="crumbs"><a href="./">首页</a> › <a href="evidence/">证据</a> › 血缘索引</div>
+  <h1>hmharness 证据血缘索引</h1>
+  <p class="summary">每个证据数据集从哪里来、覆盖哪段时间、文件有没有被改过：全部由脚本从数据本身读出，每次重算。</p>
+</div></header>
+
+<div class="wrap layout-toc">
+  <aside class="toc" aria-label="本页目录"><p class="toc-title">本页目录</p></aside>
+  <div>
+    <details class="toc-mobile"><summary>本页目录</summary><nav aria-label="本页目录"></nav></details>
+<section class="prov" id="how">
+<h2>怎么读这一页</h2>
+<p class="note">语义:目录名 ds-YYYY-MM 是导出时写下的<b>计划标签</b>(可为未来月份);<b>观测期 periodStart/periodEnd 由数据内容决定</b>;导出时间独立记录(来源:页面自证 generatedAt,或 git 首次入库上界)。数据无新增时如实标注 PRELABELLED / STALE / NO_NEW_DATA / NEEDS-DATA。原始 JSONL 永不改写,唯一的例外是移除已泄露的凭据(2026-12-05;每个文件改前改后的 sha256 记在 evidence/REDACTION-2026-12-05.md);本页与各目录 provenance-manifest.json 由 <code>node scripts/audit-evidence-provenance.cjs website --write</code> 确定性生成。</p>
+</section>
+${rows}
+<p class="note">hmharness evidence provenance · regenerated by <code>scripts/audit-evidence-provenance.cjs --write</code></p>
+  </div>
+</div>
+</main>
+${CHROME.FOOT}
+</body>
+</html>
+`;
 }
 
 function writeManifests(report) {

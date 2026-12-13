@@ -1,1 +1,89 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="dark"><title>hmharness · 证据血缘索引(evidence provenance)</title><style>html{color-scheme:dark}body{background:#081527;color:#DCE8F2;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;margin:0;line-height:1.65}.wrap{max-width:1000px;margin:0 auto;padding:32px 24px}a{color:#4FD8EB}h1{font-size:24px}h2{font-size:18px;color:#4FD8EB;border-bottom:1px solid rgba(79,216,235,.22);padding-bottom:6px;margin-top:36px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid rgba(79,216,235,.22);padding:5px 9px;text-align:left;overflow-wrap:anywhere}th{color:#8FA8C0;font-weight:600}.note{color:#8FA8C0;font-size:13px}code{background:rgba(79,216,235,.08);padding:1px 5px;border-radius:4px;word-break:break-all}.st{font-size:13px;color:#5dd39e}.fr{font-size:13px;color:#e0b34c}.dim{color:#8FA8C0}</style></head><body><main class="wrap"><h1>hmharness 证据血缘索引</h1><p class="note">语义:目录名 ds-YYYY-MM 是导出时写下的<b>计划标签</b>(可为未来月份);<b>观测期 periodStart/periodEnd 由数据内容决定</b>;导出时间独立记录(来源:页面自证 generatedAt,或 git 首次入库上界)。数据无新增时如实标注 PRELABELLED / STALE / NO_NEW_DATA / NEEDS-DATA。原始 JSONL 永不改写,唯一的例外是移除已泄露的凭据(2026-12-05;每个文件改前改后的 sha256 记在 evidence/REDACTION-2026-12-05.md);本页与各目录 provenance-manifest.json 由 <code>node scripts/audit-evidence-provenance.cjs website --write</code> 确定性生成。</p><h2>evidence-ds-2026-09 <span class="st">OK</span> <span class="fr">CURRENT</span></h2><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-09</td><td>2026-08-26T11:57:15.342Z → 2026-09-14T08:40:47.415Z</td><td>2026-09-14T08:44:53.339Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table><p class="note">Data covers the labelled month. 指纹 <code>71ab22e5205f5587</code></p><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-09/raw/insights.jsonl</code></td><td><code>b5f2d441c3eb901e…</code></td><td>458</td><td>458</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-09/raw/log.jsonl</code></td><td><code>6e6609013c651904…</code></td><td>94</td><td>94</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-09/raw/pareto-entries.jsonl</code></td><td><code>2cb3cbd5a0e3f495…</code></td><td>4</td><td>4</td><td>2026-09-14 → 2026-09-14</td></tr></table><h2>evidence-ds-2026-10 <span class="st">OK</span> <span class="fr">PRELABELLED</span></h2><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-10</td><td>2026-08-26T11:57:15.342Z → 2026-09-15T03:10:06.837Z</td><td>2026-09-15T05:18:53.914Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table><p class="note">Exported 2026-09-15, before label month 2026-10 began - the directory name is a forward-dated plan label; observation actually ends 2026-09-15. 指纹 <code>1f943f5c69ba3923</code></p><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-10/raw/insights.jsonl</code></td><td><code>b6e26cefbb118c66…</code></td><td>485</td><td>485</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-10/raw/log.jsonl</code></td><td><code>421de7362e6dccc3…</code></td><td>103</td><td>103</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-10/raw/pareto-entries.jsonl</code></td><td><code>2cb3cbd5a0e3f495…</code></td><td>4</td><td>4</td><td>2026-09-14 → 2026-09-14</td></tr></table><h2>evidence-ds-2026-11 <span class="st">OK</span> <span class="fr">PRELABELLED</span></h2><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-11</td><td>2026-08-26T11:57:15.342Z → 2026-09-15T09:27:45.461Z</td><td>2026-09-15T16:17:33.677Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table><p class="note">Exported 2026-09-15, before label month 2026-11 began - the directory name is a forward-dated plan label; observation actually ends 2026-09-15. 指纹 <code>6a27c0adb41719dc</code></p><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-11/raw/insights.jsonl</code></td><td><code>4ece7ab957ad8a2d…</code></td><td>489</td><td>489</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-11/raw/log.jsonl</code></td><td><code>7084ecbc43c9d925…</code></td><td>105</td><td>105</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-11/raw/pareto-entries.jsonl</code></td><td><code>e84c2d753e6d7a92…</code></td><td>7</td><td>7</td><td>2026-09-14 → 2026-09-15</td></tr></table><footer style="margin-top:48px;color:#8FA8C0;font-size:12px;border-top:1px solid rgba(79,216,235,.22);padding-top:14px">hmharness evidence provenance · regenerated by scripts/audit-evidence-provenance.cjs --write</footer></main></body></html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#070F1E">
+<title>hmharness · 证据血缘索引(evidence provenance)</title>
+<meta name="description" content="hmharness 每个证据数据集的来源提交、观测期、导出时间、文件指纹与新鲜度，由脚本从数据本身读出。">
+<link rel="canonical" href="https://swsgbl.github.io/hmharness/evidence-provenance.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="hmharness">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://swsgbl.github.io/hmharness/evidence-provenance.html">
+<meta property="og:title" content="hmharness · 证据血缘索引(evidence provenance)">
+<meta property="og:description" content="hmharness 每个证据数据集的来源提交、观测期、导出时间、文件指纹与新鲜度，由脚本从数据本身读出。">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B1E3A'/><circle cx='32' cy='18' r='9' fill='%234FD8EB'/><text x='32' y='52' font-size='26' font-weight='bold' text-anchor='middle' fill='white' font-family='monospace'>hm</text></svg>">
+<script>(function(){try{var s=localStorage.getItem('hmh-theme');document.documentElement.dataset.theme=s==='light'||s==='dark'?s:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<header class="site-head"><nav class="site-nav wrap" aria-label="站点导航">
+  <a class="brand" href="./" aria-label="hmharness 首页"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#0B1E3A"/><circle cx="32" cy="18" r="9" fill="#4FD8EB"/><text x="32" y="52" font-size="26" font-weight="bold" text-anchor="middle" fill="#fff" font-family="Consolas,monospace">hm</text></svg><span>hm</span><span class="brand-sub">hmharness</span></a>
+  <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="菜单"><i data-icon="menu" aria-hidden="true"></i></button>
+  <div class="nav-menu" id="site-menu">
+    <ul class="nav-links">
+      <li><a href="./#download">下载</a></li>
+      <li><a href="./#install">快速开始</a></li>
+      <li><a href="./#features">特性</a></li>
+      <li><a href="./#cognitive">认知层</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="evidence/">证据</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换到浅色"><i data-icon="sun" aria-hidden="true"></i></button>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub<i data-icon="external" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</nav></header>
+<main id="main" class="evidence" data-toc data-nav="evidence/" tabindex="-1">
+<header class="page-head"><div class="wrap">
+  <div class="crumbs"><a href="./">首页</a> › <a href="evidence/">证据</a> › 血缘索引</div>
+  <h1>hmharness 证据血缘索引</h1>
+  <p class="summary">每个证据数据集从哪里来、覆盖哪段时间、文件有没有被改过：全部由脚本从数据本身读出，每次重算。</p>
+</div></header>
+
+<div class="wrap layout-toc">
+  <aside class="toc" aria-label="本页目录"><p class="toc-title">本页目录</p></aside>
+  <div>
+    <details class="toc-mobile"><summary>本页目录</summary><nav aria-label="本页目录"></nav></details>
+<section class="prov" id="how">
+<h2>怎么读这一页</h2>
+<p class="note">语义:目录名 ds-YYYY-MM 是导出时写下的<b>计划标签</b>(可为未来月份);<b>观测期 periodStart/periodEnd 由数据内容决定</b>;导出时间独立记录(来源:页面自证 generatedAt,或 git 首次入库上界)。数据无新增时如实标注 PRELABELLED / STALE / NO_NEW_DATA / NEEDS-DATA。原始 JSONL 永不改写,唯一的例外是移除已泄露的凭据(2026-12-05;每个文件改前改后的 sha256 记在 evidence/REDACTION-2026-12-05.md);本页与各目录 provenance-manifest.json 由 <code>node scripts/audit-evidence-provenance.cjs website --write</code> 确定性生成。</p>
+</section>
+<section class="prov" id="ds-1"><div class="prov-head"><h2><a href="evidence/ds-2026-09/">evidence-ds-2026-09</a></h2><p class="prov-status" data-status="OK" data-freshness="CURRENT"><span class="st">OK</span> <span class="fr">CURRENT</span></p></div><div class="table-wrap"><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-09</td><td>2026-08-26T11:57:15.342Z → 2026-09-14T08:40:47.415Z</td><td>2026-09-14T08:44:53.339Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table></div><p class="note">Data covers the labelled month. 指纹 <code>71ab22e5205f5587</code></p><div class="table-wrap"><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-09/raw/insights.jsonl</code></td><td class="sha"><code>b5f2d441c3eb901e…</code></td><td>458</td><td>458</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-09/raw/log.jsonl</code></td><td class="sha"><code>6e6609013c651904…</code></td><td>94</td><td>94</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-09/raw/pareto-entries.jsonl</code></td><td class="sha"><code>2cb3cbd5a0e3f495…</code></td><td>4</td><td>4</td><td>2026-09-14 → 2026-09-14</td></tr></table></div></section><section class="prov" id="ds-2"><div class="prov-head"><h2><a href="evidence/ds-2026-10/">evidence-ds-2026-10</a></h2><p class="prov-status" data-status="OK" data-freshness="PRELABELLED"><span class="st">OK</span> <span class="fr">PRELABELLED</span></p></div><div class="table-wrap"><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-10</td><td>2026-08-26T11:57:15.342Z → 2026-09-15T03:10:06.837Z</td><td>2026-09-15T05:18:53.914Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table></div><p class="note">Exported 2026-09-15, before label month 2026-10 began - the directory name is a forward-dated plan label; observation actually ends 2026-09-15. 指纹 <code>1f943f5c69ba3923</code></p><div class="table-wrap"><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-10/raw/insights.jsonl</code></td><td class="sha"><code>b6e26cefbb118c66…</code></td><td>485</td><td>485</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-10/raw/log.jsonl</code></td><td class="sha"><code>421de7362e6dccc3…</code></td><td>103</td><td>103</td><td>2026-08-26 → 2026-09-14</td></tr><tr><td><code>evidence-ds-2026-10/raw/pareto-entries.jsonl</code></td><td class="sha"><code>2cb3cbd5a0e3f495…</code></td><td>4</td><td>4</td><td>2026-09-14 → 2026-09-14</td></tr></table></div></section><section class="prov" id="ds-3"><div class="prov-head"><h2><a href="evidence/ds-2026-11/">evidence-ds-2026-11</a></h2><p class="prov-status" data-status="OK" data-freshness="PRELABELLED"><span class="st">OK</span> <span class="fr">PRELABELLED</span></p></div><div class="table-wrap"><table><tr><th scope="col">标签期(计划)</th><th scope="col">观测期(数据决定)</th><th scope="col">导出时间</th><th scope="col">首次入库</th><th scope="col">sourceCommit</th></tr><tr><td>2026-11</td><td>2026-08-26T11:57:15.342Z → 2026-09-15T09:27:45.461Z</td><td>2026-09-15T16:17:33.677Z <span class="dim">(page-generatedAt)</span></td><td>2026-09-24T18:38:47.000Z</td><td><code>b04fefdb7f</code></td></tr></table></div><p class="note">Exported 2026-09-15, before label month 2026-11 began - the directory name is a forward-dated plan label; observation actually ends 2026-09-15. 指纹 <code>6a27c0adb41719dc</code></p><div class="table-wrap"><table><tr><th scope="col">文件</th><th scope="col">sha256(前 16)</th><th scope="col">行数</th><th scope="col">带时间样本</th><th scope="col">事件范围</th></tr><tr><td><code>evidence-ds-2026-11/raw/insights.jsonl</code></td><td class="sha"><code>4ece7ab957ad8a2d…</code></td><td>489</td><td>489</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-11/raw/log.jsonl</code></td><td class="sha"><code>7084ecbc43c9d925…</code></td><td>105</td><td>105</td><td>2026-08-26 → 2026-09-15</td></tr><tr><td><code>evidence-ds-2026-11/raw/pareto-entries.jsonl</code></td><td class="sha"><code>e84c2d753e6d7a92…</code></td><td>7</td><td>7</td><td>2026-09-14 → 2026-09-15</td></tr></table></div></section>
+<p class="note">hmharness evidence provenance · regenerated by <code>scripts/audit-evidence-provenance.cjs --write</code></p>
+  </div>
+</div>
+</main>
+<footer class="site-foot"><div class="wrap">
+  <div class="cols">
+    <div><h3>hmharness</h3><ul>
+      <li><a href="https://github.com/swsgbl/hmharness" target="_blank" rel="noopener">GitHub 仓库</a></li>
+      <li><a href="https://www.npmjs.com/package/@hmharness/cli" target="_blank" rel="noopener">npm 包 @hmharness/cli</a></li>
+      <li><a href="https://github.com/swsgbl/hmh-desktop" target="_blank" rel="noopener">桌面版仓库</a></li>
+    </ul></div>
+    <div><h3>文档</h3><ul>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.md" target="_blank" rel="noopener">README（中文）</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/README.en.md" target="_blank" rel="noopener">README（English）</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">参与贡献</a></li>
+      <li><a href="llms.txt">llms.txt</a> · <a href="llms-full.txt">llms-full.txt</a></li>
+    </ul></div>
+    <div><h3>指南与证据</h3><ul>
+      <li><a href="./#download">下载中心</a></li>
+      <li><a href="quickstart-matrix.html">快速开始验证矩阵</a></li>
+      <li><a href="device-loop-proof.html">设备回路证明</a></li>
+      <li><a href="ecosystem-radar.html">生态雷达防过时指南</a></li>
+      <li><a href="prompt-injection-guardrails.html">Prompt Injection 安全边界</a></li>
+      <li><a href="evidence-provenance.html">证据血缘索引</a> · <a href="evidence/">证据页</a></li>
+      <li><a href="https://github.com/swsgbl/hmharness/discussions/4" target="_blank" rel="noopener">环境反馈</a></li>
+    </ul></div>
+  </div>
+  <div class="legal"><b>非官方声明：</b>hmharness 是独立社区开源项目（MIT），与华为（Huawei）、开放原子开源基金会均无隶属、合作或背书关系。"HarmonyOS"、"鸿蒙"、"OpenHarmony"、"DevEco Studio" 等名称与标志归各自权利人所有，此处仅为描述性合理使用。<br>© 2026 hmharness contributors · MIT License</div>
+</div></footer>
+</body>
+</html>
