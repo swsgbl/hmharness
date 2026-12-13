@@ -61,7 +61,11 @@ async function makeTui(): Promise<TuiHandle> {
     setRawMode: stdin.setRawMode, resume: stdin.resume,
     setEncoding: stdin.setEncoding, pause: stdin.pause,
   };
-  stdout.write = () => true;
+  // not a black hole: the runner reports each test through this function a
+  // tick after the test, inside the next test's window (the full story is in
+  // tui-click.test.ts, where six results were being dropped). Only a frame of
+  // the runtime - a string carrying an escape sequence - is swallowed.
+  stdout.write = ((chunk: unknown, ...rest: unknown[]) => (typeof chunk === 'string' && chunk.includes('\x1b') ? true : (prev.write as (...a: unknown[]) => boolean).call(process.stdout, chunk, ...rest))) as typeof stdout.write;
   stdout.on = () => process.stdout;
   stdin.on = (_ev: string, fn: (d: string) => void) => { if (_ev === 'data') keyHandler = fn; return process.stdin; };
   stdin.setRawMode = () => process.stdin;

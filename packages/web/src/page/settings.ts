@@ -9,6 +9,18 @@ export const SETTINGS = `  /* ---- settings view (A1): providers CRUD + general 
      Every save rewrites config.json in place server-side and hot-swaps the
      in-memory cfg (same pattern as /api/locale); apiKey is never echoed back
      full — only hasKey + last 4 chars. No restart needed. */
+  /* A saved provider may have become the chat route: the server gives the
+     route to the first provider that can serve, and nothing else on screen
+     says so. The line stays a few seconds, then goes. */
+  var provMsgTimer = 0;
+  function noteRoute(d) {
+    var msg = document.getElementById('prov-msg');
+    if (!msg) return;
+    var on = !!(d && d.routed);
+    msg.textContent = on ? L.provNowCurrent : '';
+    if (provMsgTimer) { clearTimeout(provMsgTimer); provMsgTimer = 0; }
+    if (on) provMsgTimer = setTimeout(function () { msg.textContent = ''; }, 6000);
+  }
   function renderSettings() {
     if (!state) return;
     var box = document.getElementById('prov-list');
@@ -62,7 +74,7 @@ export const SETTINGS = `  /* ---- settings view (A1): providers CRUD + general 
       add.onclick = function () {
         fetch('/api/providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: p.name, baseUrl: p.baseUrl, model: p.model, apiKey: '' }) })
           .then(function (r2) { return r2.json().then(function (d2) { return { ok: r2.ok, d2: d2 }; }); })
-          .then(function (res) { if (res.d2 && res.d2.error) alert(res.d2.error); })
+          .then(function (res) { if (res.d2 && res.d2.error) alert(res.d2.error); noteRoute(res.d2); })
           .catch(function (e) { alert(String(e)); });
       };
       r.appendChild(nm); r.appendChild(env); r.appendChild(add);
@@ -206,7 +218,7 @@ export const SETTINGS = `  /* ---- settings view (A1): providers CRUD + general 
       payload.supportsVision = fVis.input.checked;
       fetch('/api/providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-        .then(function (res) { if (res.d && res.d.error) alert(errText(res.d)); })
+        .then(function (res) { if (res.d && res.d.error) alert(errText(res.d)); noteRoute(res.d); })
         .catch(function (e) { alert(String(e)); });
     };
     cancel.onclick = function () { form.remove(); };

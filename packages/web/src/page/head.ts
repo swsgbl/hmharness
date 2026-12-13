@@ -518,6 +518,7 @@ export const HEAD = `<!doctype html>
   .setrow input[type=number] { width:80px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:6px; padding:4px 8px; font:12px var(--mono); }
   #set-msg { color:var(--ok); font-size:12.5px; margin-left:10px; }
   #set-msg.err { color:var(--err); }
+  #prov-msg { color:var(--ok); font-size:12.5px; margin-left:10px; }
 
   /* ---- accessibility additions (2026-11-25, modern-web-guidance) ---- */
   /* headings wrap as a block, never leaving a lone word on the last line */

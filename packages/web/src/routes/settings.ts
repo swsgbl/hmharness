@@ -161,6 +161,7 @@ export async function handleSettingsRoute(
     // apiKey omitted = keep the stored key (the UI never round-trips
     // secrets); apiKey explicitly '' = clear it. Same for optional fields.
     try {
+      const before = cfg.routing?.chat;
       const fresh = await saveProvider(name, {
         baseUrl,
         model,
@@ -174,7 +175,9 @@ export async function handleSettingsRoute(
       cfg.providers = fresh.providers;
       cfg.routing = fresh.routing;
       broadcast('state', await stateObject());
-      json(res, 200, { ok: true, name });
+      // `routed`: the kernel gives the chat route to the first provider that
+      // can serve; the page says so, since nothing else on screen would
+      json(res, 200, { ok: true, name, routed: fresh.routing?.chat === name && before !== name });
     } catch (err) {
       json(res, 400, { error: String(err).slice(0, 200) });
     }

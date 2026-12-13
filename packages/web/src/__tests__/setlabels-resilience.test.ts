@@ -81,3 +81,11 @@ test('a bare document (almost everything missing) still sets the document langua
   assert.equal(doc.documentElement.lang, 'en');
   assert.equal(doc.title, 'hmh web');
 });
+
+test('a language switch clears the line a provider save left: it was written in the other language', () => {
+  const doc = fakeDoc(ALL);
+  const line = doc.getElementById('prov-msg')!;
+  line.textContent = '已设为当前模型，直接发消息即可';
+  setLabelsFor(doc)('en');
+  assert.equal(line.textContent, '', 'no Chinese left on an English page');
+});
