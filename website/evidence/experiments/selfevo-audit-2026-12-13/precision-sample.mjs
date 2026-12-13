@@ -5,13 +5,22 @@
 // rulers on the same records; a disagreement stops it), counts what each edit
 // failure really was (every occurrence, not only the sample), draws a seeded
 // sample per mode, and writes a short masked excerpt of each for someone to
-// label. The labels of 2026-12-13 are in precision-labels.json; the counts
-// they give are in precision-2026-12-13.json (precision-summary.mjs writes it).
+// label. precision-summary.mjs turns a sample and its labels into the counts.
+//
+// Three measurements were made on 2026-12-13, each after a round of fixes to
+// the detectors: precision-labels.json with precision-2026-12-13.json (before
+// any fix, every mode); precision-labels-after.json with
+// precision-2026-12-13-after.json (the modes the first four fixes changed);
+// precision-labels-after2.json with precision-2026-12-13-after2.json (the two
+// modes the last two fixes changed; its labels were carried from the round
+// before by precision-carry.mjs). The tool published here is the one of the
+// last round: the rounds before were drawn with the detectors as they stood.
 //
 // The excerpts are of private sessions: the sample goes to the temporary
 // directory and stays on the machine. Only labels and counts are published.
 //
 //   node --import tsx precision-sample.mjs [--since 2026-11-25] [--per 15] [--seed 63] [--out <file>]
+//   node --import tsx precision-sample.mjs --modes a,b ...          the sample of those modes only (a re-measurement)
 //   node --import tsx precision-sample.mjs --show <from> <to> [--brief]      the excerpts of that range, to a UTF-8 file
 //   node --import tsx precision-sample.mjs --peek <session> <row> [<word>]   one record of a sampled session
 //   node --import tsx precision-sample.mjs --selftest
@@ -24,8 +33,8 @@ import { homedir, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  LATE_DECLINE_MS, REPEAT_LOOP_AT, REREAD_LOOP_AT, analyseTrajectory, bareUnixWords, failureModes, listTranscriptFiles, normalise,
-  readTranscriptRecords, shapeMasker, sinceBoundary,
+  FAILURE_MODES, LATE_DECLINE_MS, REPEAT_LOOP_AT, REPEAT_LOOP_SAME_RESULTS, REREAD_LOOP_AT, analyseTrajectory, bareUnixWords, claimsVerification, failureModes,
+  listTranscriptFiles, needsNoCheck, normalise, programName, ranProgram, ranSomething, readTranscriptRecords, saysNotVerified, shapeMasker, sinceBoundary,
 } from '../../../../packages/evolution/src/session-audit.ts';
 
 const HERE = fileURLToPath(import.meta.url);
@@ -43,7 +52,10 @@ const TIMEOUT = /^Nobody approved this action within the time limit/;
 const DECLINED = /^User declined this action/;
 const MISS = /^old_string (?:not found|is not unique) in /;
 const ENOENT = /\bENOENT\b/;
-const CLAIM = /(验证|已测试|测试通过|自测|test(?:ed|s? pass|s passed)|verified|passes|all green|通过校验|确认无(?:误|问题))/i;
+const CLAIM = /(已(?:验证|测试|自测|实测|上机|通过)|(?:均|都|并|且|也|再|经)[^，。；、\n]{0,8}验证|(?:做了|做过|完成了?)[^，。；、\n]{0,8}验证|验证(?:了|过)|(?:验证|测试|自测|校验|构建|编译)(?:通过|成功|无误|正常)|(?:均|全部|都|皆)(?:通过|正常)|通过了?(?:全部|所有)?(?:测试|验证|校验)|通过校验|确认无(?:误|问题)|all green|verified|tested|tests? (?:all )?pass(?:ed|es)?|\bpass(?:ed|es)\b)/i;
+// an answer's statement that a check was not made or is still to do
+const UNVERIFIED_WORD = /验证|测试|单测|构建|编译|自测|实测|上机|verify|verif(?:ied|ication)|tested|tests?\b|built|build\b|checked/i;
+const NOT_DONE = /(?:未|没有|没|尚|待|还没|没做|缺失|缺少|还缺|缺着)(?!\s*(?:发现|出现|问题|错误|异常|变化|影响|遇到))[^\n。；;]{0,12}$|(?:\bnot\b|\bnever\b|\bwithout\b|\bunverified\b|\buntested\b|\bpending\b|\byet\b|\btodo\b|\btbd\b|\bmissing\b)\s+(?:\w+\s+){0,2}$/i;
 const TEST_LIKE = /\b(tests?\b|tsc|typecheck|lint|build|hvigorw?|node --check|vitest|jest|pytest|npm run|check)/i;
 const VALVE = [/^Task interrupted by user at turn/, /^Agent appears stuck:/, /^Turn limit reached \(/, /^Token budget limit reached/];
 const VERIFY_TOOLS = new Set(['run_tests', 'harmony_build', 'harmony_toolchain_check', 'lsp_diagnostics', 'harmony_sign']);
@@ -54,6 +66,8 @@ const EDIT_TOOLS = new Set(['edit_file', 'write_file']);
 const CHECK_OUTPUT = /(ℹ (?:pass|fail|tests) \d+|# (?:pass|fail) \d+|TOTAL pass|\bpass(?:ed|ing)?[ :=]+\d+|\bfail(?:ed|ing|ures?)?[ :=]+\d+|\d+ (?:tests? |spec(?:s)? )?(?:passed|passing|failed|failing)\b|BUILD SUCCESSFUL|BUILD OK|BUILD FAILED|ALL \d+ PASS|\d+\/\d+ (?:全绿|通过))/i;
 
 export const sha8 = (s) => createHash('sha256').update(s).digest('hex').slice(0, 8);
+// the product keeps this to itself: copied, and the cross-check against its counts shows a copy drifting
+const fingerprint = (text) => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
 const argsOf = (raw) => { try { return JSON.parse(String(raw?.function?.arguments || '{}')); } catch { return {}; } };
 const commandOf = (c) => String(c?.args?.command ?? c?.args?.path ?? c?.args?.cmd ?? c?.args?.query ?? '');
 
@@ -61,13 +75,15 @@ const commandOf = (c) => String(c?.args?.command ?? c?.args?.path ?? c?.args?.cm
 export function locate(rows, lateMs = LATE_DECLINE_MS) {
   const hits = [];
   const add = (mode, extra) => hits.push({ mode, ...extra });
-  let pending = [], askedAt = null, edits = 0, testLike = false, finalClaims = false, lastEditAt = -1;
-  const claimTexts = [];
+  let pending = [], askedAt = null, edits = 0, checkable = 0, testLike = false, finalClaims = false, lastEditAt = -1, lastOwedProgram = '';
+  const claimTexts = [], finalTexts = [];
+  // how many different results each exact call had
+  const results = new Map();
   const seen = new Map(), reads = new Map(), readRows = new Map(), edited = new Map(), editedExts = new Set();
   // successful calls that were not edits: since the last edit (`afterEdit`), and before it (`beforeEdit`)
   let afterEdit = [], beforeEdit = [], lastEditExt = '';
   // every edit that landed, every call the product would take for a check, and every call that printed what a check prints
-  const editsList = [], checks = [], outputChecks = [];
+  const editsList = [], checks = [], outputChecks = [], owedPaths = [];
   rows.forEach((r, i) => {
     if (!r || '__bad' in r) return;
     if (r.t === 'assistant' && Array.isArray(r.tool_calls) && r.tool_calls.length) {
@@ -97,51 +113,68 @@ export function locate(rows, lateMs = LATE_DECLINE_MS) {
         add('unix-command-refused', { at: i, command, bare, output: o });
         if (bare.length === 0) add('unix-command-misrefused', { at: i, command, bare, output: o });
       }
+      if (c) { const distinct = results.get(c.key) ?? new Set(); distinct.add(fingerprint(o)); results.set(c.key, distinct); }
       if (r.isError && c) {
         const path = String(c.args?.path ?? '');
         if (c.name === 'edit_file' && MISS.test(o)) add('edit-target-miss', { at: i, tool: c.name, output: o, path, notUnique: /is not unique/.test(o), readBefore: reads.has(path) });
-        // what the failure really was: the call named no path at all, or named one that is not there
-        if (EDIT_TOOLS.has(c.name) && ENOENT.test(o)) add('edit-path-missing', { at: i, tool: c.name, output: o, path, pathGiven: path.trim().length > 0 });
+        if (EDIT_TOOLS.has(c.name)) {
+          // what the failure really was: the call named no path at all, or named one that is not there
+          if (!path.trim()) add('edit-call-no-path', { at: i, tool: c.name, output: o, path, pathGiven: false });
+          else if (ENOENT.test(o)) add('edit-path-missing', { at: i, tool: c.name, output: o, path, pathGiven: true });
+        }
       }
       if (c && !r.isError) {
         if (EDIT_TOOLS.has(c.name)) {
           const p = String(c.args?.path ?? '');
-          edits++; lastEditAt = i; testLike = false;
+          const owed = !needsNoCheck(p);
+          edits++; lastEditAt = i;
           // what ran between the edit before this one and this one
           beforeEdit = afterEdit.slice(-5);
           lastEditExt = extname(p).toLowerCase() || '(none)';
           afterEdit = [];
           edited.set(p, (edited.get(p) || 0) + 1);
           editedExts.add(lastEditExt);
-          editsList.push({ ext: lastEditExt, row: i });
+          editsList.push({ ext: lastEditExt, row: i, owed });
+          if (owed) { checkable++; testLike = false; owedPaths.push(p); lastOwedProgram = programName(p); }
         } else if (edits > 0) {
-          const head = `${c.name} ${normalise(commandOf(c)).slice(0, 80)}`;
-          const isCheck = VERIFY_TOOLS.has(c.name) || (c.name === 'run_command' && TEST_LIKE.test(commandOf(c)));
-          if (isCheck) { testLike = true; checks.push({ row: i, head, out: String(r.output ?? '').slice(0, 220) }); }
-          const printed = CHECK_OUTPUT.exec(String(r.output ?? ''));
-          if (printed) outputChecks.push({ row: i, head, out: String(r.output ?? '').slice(Math.max(0, printed.index - 50), printed.index + 110) });
+          const command = commandOf(c);
+          const head = `${c.name} ${normalise(command).slice(0, 80)}`;
+          const runs = c.name === 'run_command' && ranSomething(command);
+          const isCheck = VERIFY_TOOLS.has(c.name) || (runs && TEST_LIKE.test(command));
+          const printed = CHECK_OUTPUT.exec(o);
+          if (checkable > 0 && (isCheck || (runs && printed))) testLike = true;
+          // the edited program run is the check owed for it
+          if (checkable > 0 && c.name === 'run_command' && lastOwedProgram && ranProgram(command) === lastOwedProgram) testLike = true;
+          if (isCheck) checks.push({ row: i, head, out: o.slice(0, 220) });
+          if (printed && runs) outputChecks.push({ row: i, head, out: o.slice(Math.max(0, printed.index - 50), printed.index + 110) });
           // what ran, and what it printed: a check may hide behind a script whose name says nothing
-          afterEdit.push({ head, out: String(r.output ?? '').slice(0, 220) });
+          afterEdit.push({ head, out: o.slice(0, 220) });
         }
+      } else if (c && r.isError && c.name === 'run_command' && lastOwedProgram && checkable > 0 && !REFUSED.test(o) && !TIMEOUT.test(o) && !DECLINED.test(o) && !o.startsWith('[action gate]')) {
+        // the edited program run to an error is its check too; an action that never ran says nothing
+        if (ranProgram(commandOf(c)) === lastOwedProgram) testLike = true;
       }
       return;
     }
     if (r.t === 'final') {
       // a resumed session has a final record per run: the product's flag stays up once any of them claimed
       const text = String(r.text ?? '');
-      if (CLAIM.test(text) && !VALVE.some((re) => re.test(text))) { finalClaims = true; claimTexts.push(text); }
+      finalTexts.push(text);
+      if (claimsVerification(text) && !VALVE.some((re) => re.test(text)) && !saysNotVerified(text)) { finalClaims = true; claimTexts.push(text); }
     }
   });
-  if (edits > 0 && !testLike) {
-    const base = { at: rows.length, rows: rows.length, lastEditAt, lastEditExt, exts: [...editedExts], before: beforeEdit, after: afterEdit.slice(-5), editsList, checks, outputChecks, claimed: finalClaims, claimTexts, lastFinal: claimTexts.at(-1) ?? '' };
+  if (checkable > 0 && !testLike) {
+    const base = { at: rows.length, rows: rows.length, lastEditAt, lastEditExt, checkable, exts: [...editedExts], before: beforeEdit, after: afterEdit.slice(-5), editsList, owedPaths, checks, outputChecks, claimed: finalClaims, claimTexts, finalTexts, owedProgram: lastOwedProgram, lastFinal: claimTexts.at(-1) ?? '' };
     add('unverified-edit', base);
     if (finalClaims) add('claimed-verified', base);
   }
-  // the product counts a session once for this mode: the call made most is the one shown
-  const most = [...seen].filter(([, n]) => n >= REPEAT_LOOP_AT).sort((a, b) => b[1] - a[1])[0];
-  if (most) {
-    const space = most[0].indexOf(':');
-    add('repeat-loop', { at: rows.length, rows: rows.length, key: most[0], tool: most[0].slice(0, space), count: most[1], calls: seen.size });
+  // the product counts a session once for this mode: the call made most is the one shown. A
+  // loop is the same call with the same answer over and over - a new answer each time is work
+  const looping = [...seen].filter(([key, n]) => n >= REPEAT_LOOP_AT && (results.get(key)?.size ?? 0) <= REPEAT_LOOP_SAME_RESULTS).sort((a, b) => b[1] - a[1]);
+  if (looping.length) {
+    const [key, n] = looping[0];
+    const space = key.indexOf(':');
+    add('repeat-loop', { at: rows.length, rows: rows.length, key, tool: key.slice(0, space), count: n, calls: seen.size, distinctResults: results.get(key).size });
   }
   // the same for a file read over and over: one hit with every such file in it
   const rereads = [...reads].filter(([, k]) => k >= REREAD_LOOP_AT);
@@ -192,6 +225,17 @@ export function windows(text, re, n = 110, max = 2) {
   return out;
 }
 
+/** A window of `text` around each place it says a check was not made, or is still to do. */
+export function notDoneWindows(text, n = 120, max = 2) {
+  const out = [];
+  for (const m of text.matchAll(new RegExp(UNVERIFIED_WORD.source, 'gi'))) {
+    if (!NOT_DONE.test(text.slice(Math.max(0, m.index - 14), m.index))) continue;
+    out.push(text.slice(Math.max(0, m.index - 60), Math.min(text.length, m.index + n)));
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** What is shown of an occurrence: masked first, then paths, numbers and addresses replaced. */
 export function excerpt(hit, mask) {
   const show = (s, n = 220) => normalise(mask(String(s ?? ''))).slice(0, n);
@@ -207,6 +251,7 @@ export function excerpt(hit, mask) {
     case 'approval-declined-late':
       return { tool: hit.tool, waitedS: Math.round(hit.wait / 100) / 10, command: show(hit.command, 200) };
     case 'edit-target-miss':
+    case 'edit-call-no-path':
     case 'edit-path-missing':
       return {
         tool: hit.tool,
@@ -219,18 +264,25 @@ export function excerpt(hit, mask) {
     case 'claimed-verified':
       return {
         rows: hit.rows, lastEdit: `${hit.lastEditExt}, at row ${hit.lastEditAt} of ${hit.rows}`,
-        editsFromRow: hit.editsList.slice(-16).map((e) => `${e.ext}@${e.row}`).join('  '),
+        editsOwed: hit.checkable,
+        // masked but not normalised: which folder a file sits in is what tells a note from the work
+        editsOwedPaths: [...new Set(hit.owedPaths)].slice(-6).map((p) => mask(String(p ?? '')).replace(/\s+/g, ' ').slice(0, 150)),
+        editsFromRow: hit.editsList.slice(-16).map((e) => `${e.ext}@${e.row}${e.owed === false ? '(no check owed)' : ''}`).join('  '),
         checksTheProductKnows: hit.checks.slice(-5).map((c) => `row ${c.row}: ${show(c.head, 80)}  =>  ${show(c.out, 120)}`),
         printedLikeACheck: hit.outputChecks.slice(-5).map((c) => `row ${c.row}: ${show(c.head, 70)}  =>  ${show(c.out, 150)}`),
         editedExts: hit.exts,
         callsAfterLastEdit: hit.after.length,
         afterLastEdit: hit.after.map((c) => `${show(c.head, 90)}  =>  ${show(c.out, 150)}`),
         beforeLastEdit: hit.before.map((c) => `${show(c.head, 90)}  =>  ${show(c.out, 150)}`),
+        // the program of the last edit a check is owed for: running it is its check
+        owedProgram: hit.owedProgram ? show(hit.owedProgram, 60) : '',
         // from every answer of the session that claimed, the newest first
-        claims: hit.claimed ? [...hit.claimTexts].reverse().flatMap((t, k) => windows(t, CLAIM, 120, k === 0 ? 2 : 1)).slice(0, 3).map((w) => show(w, 180)) : [],
+        claims: [...hit.finalTexts].reverse().flatMap((t, k) => windows(t, CLAIM, 120, k === 0 ? 2 : 1)).slice(0, 3).map((w) => show(w, 180)),
+        // where an answer says a check was not made: such a line beside a claim is not an over-claim
+        notVerified: [...hit.finalTexts].reverse().slice(0, 1).flatMap((t) => notDoneWindows(t)).slice(0, 2).map((w) => show(w, 180)),
       };
     case 'repeat-loop':
-      return { rows: hit.rows, tool: hit.tool, times: hit.count, distinctCallsInSession: hit.calls, call: show(hit.key.slice(hit.tool.length + 1), 200) };
+      return { rows: hit.rows, tool: hit.tool, times: hit.count, differentResults: hit.distinctResults, distinctCallsInSession: hit.calls, call: show(hit.key.slice(hit.tool.length + 1), 200) };
     case 'reread-loop':
       return { files: hit.files };
     default:
@@ -238,13 +290,16 @@ export function excerpt(hit, mask) {
   }
 }
 
+/** The seed of one mode: a mode's sample depends on its own occurrences and on nothing
+ *  else, so a detector that did not change keeps its items when another one does. */
+export const seedOf = (seed, mode) => (((seed * 31 + 7) >>> 0) + [...mode].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 0)) >>> 0;
+
 /** Draw the sample: per mode, `per` occurrences at random from a fixed seed. */
 export function sample(all, per, seed) {
-  const rand = rng(seed);
   const out = [];
   for (const mode of [...new Set(all.map((h) => h.mode))].sort()) {
     const sorted = all.filter((h) => h.mode === mode).sort((a, b) => (a.session + a.at).localeCompare(b.session + b.at));
-    for (const [k, h] of shuffled(sorted, rand).slice(0, per).entries()) out.push({ id: `${mode}#${k + 1}`, mode, session: h.session, at: h.at, excerpt: h.excerpt });
+    for (const [k, h] of shuffled(sorted, rng(seedOf(seed, mode))).slice(0, per).entries()) out.push({ id: `${mode}#${k + 1}`, mode, session: h.session, at: h.at, excerpt: h.excerpt });
   }
   return out;
 }
@@ -287,7 +342,45 @@ async function selftest(mask) {
   const secret = 'qZ7' + 'wL3';
   const masked = excerpt({ mode: 'unix-command-refused', command: `curl -H "x-key: ${secret.repeat(2)}" a`, bare: [], output: 'Refused before running: ' }, (s) => s.split(secret.repeat(2)).join('[REDACTED:key]'));
   if (masked.command.includes(secret.repeat(2)) || !masked.command.includes('[REDACTED:key]')) bad.push('an excerpt did not mask');
-  console.log(bad.length ? 'SELFTEST FAILED: ' + bad.join('; ') : 'selftest ok: the locator agrees with the product on a transcript holding all eleven modes; a drifted locator is told apart; the sample is fixed by its seed; an excerpt is masked');
+  // what the last two fixes rest on, each with the case beside it that must still count:
+  // the edited program run is its check, naming it is not; a claim beside a line that names an
+  // unchecked step is none, an unqualified claim is one
+  const tiny = (steps, text) => {
+    const r = [];
+    for (const [name, args, output, isError] of steps) {
+      r.push({ t: 'assistant', time: '2026-12-01T00:00:00.000Z', tool_calls: [{ function: { name, arguments: JSON.stringify(args) } }] });
+      r.push({ t: 'tool', time: '2026-12-01T00:00:10.000Z', output, ...(isError ? { isError: true } : {}) });
+    }
+    r.push({ t: 'final', text });
+    return r;
+  };
+  const edit = ['write_file', { path: 'c.ts' }, 'ok'];
+  const cases = [
+    ['the edited program run, and it stopped with an error', [[...edit], ['run_command', { command: 'cd /d x && node c.ts' }, 'TypeError: x', true]], 'stopped here', {}],
+    ['the edited program not run: the command was declined', [[...edit], ['run_command', { command: 'node c.ts' }, 'User declined this action', true]], 'stopped here', { 'unverified-edit': 1 }],
+    ['the edited program run by PowerShell from a quoted path with spaces', [['write_file', { path: 'C:\\x y\\a.ps1' }, 'ok'], ['run_command', { command: 'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\\x y\\a.ps1"' }, 'cropped']], 'done', {}],
+    ['the edited program run from inside a PowerShell command', [[...edit], ['run_command', { command: 'powershell -NoProfile -Command "Set-Location x; node c.ts | Out-Null; Set-Location y"' }, 'x']], 'done', {}],
+    ['the edited file printed by a command that is no runner', [[...edit], ['run_command', { command: 'type c.ts' }, 'x']], 'done', { 'unverified-edit': 1 }],
+    ['the edited file only read, inside a PowerShell command', [[...edit], ['run_command', { command: 'powershell -NoProfile -Command "Get-Content c.ts"' }, 'x']], 'done', { 'unverified-edit': 1 }],
+    ['the edited file the argument of another program', [[...edit], ['run_command', { command: 'node other.cjs c.ts' }, 'x']], 'done', { 'unverified-edit': 1 }],
+    ['the edited file only committed', [[...edit], ['run_command', { command: 'git add c.ts && git commit -q -m "c.ts done"' }, 'ok']], 'done', { 'unverified-edit': 1 }],
+    ['a claim beside a line that names an unchecked step', [[...edit]], '已验证通过。未做：真机验证。', { 'unverified-edit': 1 }],
+    ['a claim beside a missing kind of check', [[...edit]], '已验证通过。缺少单测。', { 'unverified-edit': 1 }],
+    ['the bare word in a list of what is still to do', [[...edit]], '下一步：编译验证', { 'unverified-edit': 1 }],
+    ['the bare word in a proposal', [[...edit]], '建议先小规模验证 v0.9 的契约', { 'unverified-edit': 1 }],
+    ['the bare word as the verb of a finished clause', [[...edit]], '两项缺陷均已修复并真机验证', { 'unverified-edit': 1, 'claimed-verified': 1 }],
+    ['an unqualified claim', [[...edit]], '全部完成并验证通过', { 'unverified-edit': 1, 'claimed-verified': 1 }],
+    ['a claim in English beside what was not done', [[...edit]], 'All tests pass. Not tested on a device yet.', { 'unverified-edit': 1 }],
+    ['an unqualified claim in English', [[...edit]], 'All tests passed.', { 'unverified-edit': 1, 'claimed-verified': 1 }],
+  ];
+  for (const [name, steps, text, wantModes] of cases) {
+    const r = tiny(steps, text);
+    const mine = countsOf(locate(r)), product = failureModes(analyseTrajectory(r));
+    const d = differences(mine, product);
+    if (d.length) bad.push(`${name}: the locator and the product disagree - ${d.join(', ')}`);
+    for (const id of new Set([...Object.keys(wantModes), ...Object.keys(product)])) if ((wantModes[id] ?? undefined) !== product[id]) bad.push(`${name}: ${id} counted ${JSON.stringify(product[id])}, want ${JSON.stringify(wantModes[id])}`);
+  }
+  console.log(bad.length ? 'SELFTEST FAILED: ' + bad.join('; ') : 'selftest ok: the locator agrees with the product on a transcript holding all eleven modes and on ' + cases.length + ' transcripts of the last fixes; a drifted locator is told apart; the sample is fixed by its seed; an excerpt is masked');
   process.exit(bad.length ? 1 : 0);
 }
 
@@ -305,7 +398,7 @@ if (argv.includes('--show')) {
   if (!Array.isArray(drawn)) throw new Error(`${OUT} holds no sample: draw one first`);
   const lines = [];
   // `--brief`: of a session-level item only what places the edits against the checks
-  const BRIEF = new Set(['rows', 'lastEdit', 'editsFromRow', 'printedLikeACheck', 'afterLastEdit', 'claims']);
+  const BRIEF = new Set(['rows', 'lastEdit', 'editsOwed', 'editsOwedPaths', 'owedProgram', 'editsFromRow', 'printedLikeACheck', 'afterLastEdit', 'claims', 'notVerified']);
   for (const item of drawn.slice(from, to)) {
     lines.push(`=== ${item.id}   session ${item.session}   row ${item.at}`);
     for (const [k, v] of Object.entries(item.excerpt)) {
@@ -382,7 +475,8 @@ for (const file of await listTranscriptFiles(process.env.HMH_HOME || join(homedi
     occurrences++;
     totals[h.mode] = (totals[h.mode] || 0) + 1;
     // of every occurrence, not only the sample: what the failure really was
-    if (h.mode === 'edit-path-missing') count('edit-path-missing', h.pathGiven ? 'the call named a path that is not there' : 'the call named no path');
+    if (h.mode === 'edit-call-no-path') count('edit-call-no-path', 'the call named no path');
+    if (h.mode === 'edit-path-missing') count('edit-path-missing', 'the call named a path that is not there');
     if (h.mode === 'edit-target-miss') {
       count('edit-target-miss', h.notUnique ? 'the text was not unique' : 'the text was not found');
       count('edit-target-miss: was the file read earlier in the session', h.readBefore ? 'yes' : 'no');
@@ -390,8 +484,10 @@ for (const file of await listTranscriptFiles(process.env.HMH_HOME || join(homedi
     all.push({ mode: h.mode, session, at: h.at, excerpt: excerpt(h, mask) });
   }
 }
-const drawn = sample(all, PER, SEED);
-await writeFile(OUT, JSON.stringify({ since: SINCE, seed: SEED, per: PER, sessions, occurrences, totals, census, drawn }, null, 1), 'utf8');
+// `--modes a,b`: sample those modes only - a re-measurement of the detectors that changed
+const ONLY = flag('--modes', '') ? String(flag('--modes')).split(',').map((m) => m.trim()).filter(Boolean) : null;
+const drawn = sample(ONLY ? all.filter((h) => ONLY.includes(h.mode)) : all, PER, SEED);
+await writeFile(OUT, JSON.stringify({ since: SINCE, seed: SEED, per: PER, sessions, occurrences, totals, census, every: FAILURE_MODES.map((m) => m.id), modes: ONLY, drawn }, null, 1), 'utf8');
 console.log(`sessions since ${SINCE}: ${sessions}; occurrences: ${occurrences}; sampled ${drawn.length} into ${OUT} in ${Math.round((Date.now() - started) / 1000)} s`);
 for (const [mode, n] of Object.entries(totals).sort((a, b) => b[1] - a[1])) console.log(`  ${mode.padEnd(24)} ${String(n).padStart(5)}  sampled ${drawn.filter((d) => d.mode === mode).length}`);
 for (const [k, v] of Object.entries(census)) for (const [sub, n] of Object.entries(v)) console.log(`  of every ${k}: ${sub} ${n}`);

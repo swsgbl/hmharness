@@ -48,32 +48,37 @@ export function wilson(x, n, z = 1.96) {
 }
 const pct = (p) => `${Math.round(p * 100)}%`;
 
-const modes = [...new Set([...Object.keys(sample.totals), ...ids.map((id) => id.replace(/#\d+$/, ''))])].sort();
+const modes = [...new Set([...(sample.every ?? []), ...Object.keys(sample.totals), ...ids.map((id) => id.replace(/#\d+$/, ''))])].sort();
 const rows = [];
 for (const mode of modes) {
   const items = sample.drawn.filter((d) => d.mode === mode);
   const n = items.length;
+  const occurrences = sample.totals[mode] || 0;
   const yes = items.filter((d) => labels[d.id] === 'yes').length;
   const unsure = items.filter((d) => labels[d.id] === 'unsure').length;
   const no = items.filter((d) => String(labels[d.id]).startsWith('no:'));
   const byReason = {};
   for (const d of no) { const r = labels[d.id].slice(3); byReason[r] = (byReason[r] || 0) + 1; }
   rows.push({
-    mode, occurrences: sample.totals[mode] || 0, sampled: n, yes, no: no.length, unsure, noByReason: byReason,
+    mode, occurrences, sampled: n, yes, no: no.length, unsure, noByReason: byReason,
     precision: n ? yes / n : null,
     // the unsure items counted as not the failure, and as the failure
     interval95: n ? [wilson(yes, n)[0], wilson(yes + unsure, n)[1]] : null,
+    // a mode that was not drawn had occurrences; it was measured in another round or not at all
+    state: n ? 'measured' : occurrences ? 'not drawn' : 'no occurrence',
   });
 }
 const line = (r) => r.sampled
   ? `${r.mode.padEnd(24)} of ${String(r.occurrences).padStart(4)}: sampled ${String(r.sampled).padStart(2)}  yes ${String(r.yes).padStart(2)}  no ${String(r.no).padStart(2)}  unsure ${r.unsure}  precision ${pct(r.precision).padStart(4)} (95% ${pct(r.interval95[0])} to ${pct(r.interval95[1])})${Object.keys(r.noByReason).length ? '  no because: ' + Object.entries(r.noByReason).map(([k, v]) => `${k} ${v}`).join(', ') : ''}`
-  : `${r.mode.padEnd(24)} of    0: no occurrence in these sessions - nothing to label (its known-answer test is all there is)`;
+  : r.occurrences
+    ? `${r.mode.padEnd(24)} of ${String(r.occurrences).padStart(4)}: not drawn in this sample - nothing was labelled for it here`
+    : `${r.mode.padEnd(24)} of    0: no occurrence in these sessions - nothing to label`;
 for (const r of rows) console.log(line(r));
 
 const out = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : null;
 if (out) {
   await writeFile(out, JSON.stringify({
-    about: labels._about, reasons, sample: { since: sample.since, seed: sample.seed, per: sample.per, sessions: sample.sessions, occurrences: sample.occurrences },
+    about: labels._about, ...(labels._notes ? { notes: labels._notes } : {}), reasons, sample: { since: sample.since, seed: sample.seed, per: sample.per, sessions: sample.sessions, occurrences: sample.occurrences, modesDrawn: sample.modes ?? null },
     censusOfEveryOccurrence: sample.census, modes: rows,
     labels: sample.drawn.map((d) => ({ id: d.id, session: d.session, row: d.at, label: labels[d.id] })),
   }, null, 1) + '\n', 'utf8');
