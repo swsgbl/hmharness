@@ -31,8 +31,9 @@ const ENTRY = [
   '',
   '**环境适配器里带引号的命令**:Windows 上 `runShell` 把命令再转义了一层,引号全成了字面量——`node -e "console.log(1)"` 求值的是字符串本身,什么都不输出。鸿蒙适配器的 hdc 命令和终端环境都受影响。',
   '**浏览器扩展的配对不再被过期的存储回答打断**:后台脚本启动时会向存储读不止一次配对信息。一次在修改之前发出、之后才返回的读取,带回来的是“没有令牌”,被当成现状采用,刚拿到的令牌就在内存里被清掉,扩展停在未配对(这一版发版检查时在 Edge 上撞到 1 次)。现在只有读取发出之后内存里没有变化、也没有写入在途的回答才被采用;写入完成之后不再留下误导的“挂起”标记。',
+  '**桌面模式的主机不再把“还没写完的锁”当成“没人占用”**:单实例的锁文件是原地改写的,有一瞬间是空文件;另一个主机恰好在这一瞬间读到它,就会当成没有人在用而启动。现在读到空的或不完整的锁会稍等再读几次,仍然读不出才当作没有。同一处的测试也修了:它曾在这个瞬间读到空文件而失败,又因为失败排在清理之前,把拉起的主机进程留在了后台,CI 的测试进程因此永不退出(这一版发版时挂了 17 分钟,手动取消后才拿到日志)。现在它等锁写完再读,并且无论断言是否成立都清理自己拉起的进程;CI 的工作加了 45 分钟的上限。',
   '',
-  `**测试**:CI 实测 ${CI.tests}(${CI.pass} 通过 / ${CI.skipped} 跳过;另有脚本测试不计入)。这一版净增 73 条测试,136 个突变全部被为它们写的测试抓到。`,
+  `**测试**:CI 实测 ${CI.tests}(${CI.pass} 通过 / ${CI.skipped} 跳过;另有脚本测试不计入)。这一版净增 77 条测试,140 个突变全部被为它们写的测试抓到。`,
 ].join('\n');
 const edits = [
   ['CHANGELOG.md', [[`## [${PREV}] - 2026-12-05`, `${ENTRY}\n\n## [${PREV}] - 2026-12-05`]]],
@@ -103,7 +104,7 @@ for (const inst of ['scripts/install-kaihongos.cjs', 'packages/cli/board/install
 const rnPath = 'packages/cli/release-notes.json';
 const rn = JSON.parse(readFileSync(rnPath, 'utf8'));
 if (rn.notes.some((n) => n.v === V)) throw new Error('release-notes.json already carries ' + V);
-rn.notes.unshift({ v: V, date: DATE, note: '修复: 中文 Windows 上命令输出不再乱码(按控制台代码页读); 在 cmd 里写 cat / head / tail / wc / grep / ls / which 会翻译成等价命令照做, 引号里的 Unix 词不再误拒; 审批无人应答时如实说超时, 同一任务后续只等 30 秒; 自进化门禁两臂抽样对等、基线不可用就停、留出集否决后撤回晋级; 环境适配器带引号的命令不再被弄坏; 浏览器扩展的配对不再被过期的存储回答打断' });
+rn.notes.unshift({ v: V, date: DATE, note: '修复: 中文 Windows 上命令输出不再乱码(按控制台代码页读); 在 cmd 里写 cat / head / tail / wc / grep / ls / which 会翻译成等价命令照做, 引号里的 Unix 词不再误拒; 审批无人应答时如实说超时, 同一任务后续只等 30 秒; 自进化门禁两臂抽样对等、基线不可用就停、留出集否决后撤回晋级; 环境适配器带引号的命令不再被弄坏; 浏览器扩展的配对不再被过期的存储回答打断; 桌面模式读到没写完的锁不再当成没人占用' });
 done.push([rnPath, JSON.stringify(rn, null, 2) + '\n']);
 // ---- all checks passed: write ----
 for (const [f, t] of done) writeFileSync(f, t, 'utf8');

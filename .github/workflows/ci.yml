@@ -6,6 +6,10 @@ on:
 
 jobs:
   verify:
+    # a run takes about 12 minutes. Without a limit a test that does not exit
+    # (a failing test that leaves a server running) holds the job for the
+    # 6-hour default - run 49049776069 was cancelled by hand after 20 minutes
+    timeout-minutes: 45
     # windows-latest: the project is Windows-first (hdc/hvigor toolchain,
     # path semantics in tests) — several tests encode win32 path behavior
     # (absolute-path detection, case tolerance) that inverts on Linux

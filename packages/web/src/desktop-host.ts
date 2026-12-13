@@ -17,6 +17,7 @@
 import { startServer } from './server.ts';
 import { homeDir } from '@hmharness/kernel';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { readLockFile } from './lock-file.ts';
 import { join } from 'node:path';
 
 const token = process.env.HMH_DESKTOP_TOKEN ?? '';
@@ -37,13 +38,11 @@ function pidAlive(pid: number): boolean {
   }
 }
 let owner: { pid: number; port: number } | null = null;
-try {
-  const prev = JSON.parse(readFileSync(lockPath, 'utf8')) as { pid?: unknown; port?: unknown };
-  if (typeof prev.pid === 'number' && pidAlive(prev.pid)) {
-    owner = { pid: prev.pid, port: typeof prev.port === 'number' ? prev.port : 0 };
-  }
-} catch {
-  // no lock, or unreadable/corrupt - claimable
+// read through readLockFile: a claim is rewritten in place and reads empty for
+// an instant; an empty lock must not read as "no claim"
+const prev = await readLockFile(lockPath);
+if (prev && typeof prev.pid === 'number' && pidAlive(prev.pid)) {
+  owner = { pid: prev.pid, port: typeof prev.port === 'number' ? prev.port : 0 };
 }
 if (owner) {
   process.stderr.write(`[hmh desktop-host] another desktop-host (pid ${owner.pid}, port ${owner.port}) already owns this HMH_HOME - refusing to start (single-instance, P0-C); this process never kills the other\n`);
