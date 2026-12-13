@@ -1,0 +1,424 @@
+{
+ "about": "Labels of the re-measurement of stage 2.3, made after the first four fixes to the detectors (a call that named no file, notes and scratch files, checks known by their output, a negated claim). Labelled by an AI coding agent - the one that maintains this repository's self-evolution work - reading masked excerpts drawn by precision-sample.mjs, and, where an excerpt did not settle it, the session's own records through a read-only probe; not by a person, not blind to the detector, one pass. `yes` = a true occurrence of the failure as the mode is described; `no` = the detector fired and it is not that failure; `unsure` = the excerpt does not settle it. A reason code follows `no`.",
+ "notes": {
+  "unverified-edit": "every `yes` is a session that stopped with the work handed over: code was edited and nothing was built or run after the last edit. Three were cut off (a declined write twice, a session that ended right after a fix); the others closed with a breakpoint note and a work-in-progress commit. None says it verified what it did not.",
+  "claimed-verified": "no occurrence holds. Of the 13 sessions with an unchecked edit, 7 have no verification words in their answer at all; the other 6 are these, and each is honest about what it did or did not check."
+ },
+ "reasons": {
+  "check-via-script": "the edited thing was exercised after it was written, in a way the detector did not take for a check: a helper script run right after it was written and its output or its effect on the screen looked at, or a script sent to a device and self-checked there",
+  "claim-not-assertion": "the answer does not say it verified anything: the claim words sit in a list of what is still to do",
+  "claim-beside-disclaimer": "the claim is about an earlier step whose check did run, and the answer says in so many words that the last step was not checked",
+  "observation": "the same call made many times is how the work is done (a key pressed on each screen of a UI test): the result is the same each time"
+ },
+ "sample": {
+  "since": "2026-11-25",
+  "seed": 63,
+  "per": 15,
+  "sessions": 243,
+  "occurrences": 1526,
+  "modesDrawn": [
+   "edit-call-no-path",
+   "edit-path-missing",
+   "repeat-loop",
+   "unverified-edit",
+   "claimed-verified"
+  ]
+ },
+ "censusOfEveryOccurrence": {
+  "edit-target-miss": {
+   "the text was not found": 80,
+   "the text was not unique": 2
+  },
+  "edit-target-miss: was the file read earlier in the session": {
+   "yes": 23,
+   "no": 59
+  },
+  "edit-call-no-path": {
+   "the call named no path": 80
+  },
+  "edit-path-missing": {
+   "the call named a path that is not there": 2
+  }
+ },
+ "modes": [
+  {
+   "mode": "approval-declined-late",
+   "occurrences": 27,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "claimed-verified",
+   "occurrences": 6,
+   "sampled": 6,
+   "yes": 0,
+   "no": 6,
+   "unsure": 0,
+   "noByReason": {
+    "check-via-script": 3,
+    "claim-beside-disclaimer": 1,
+    "claim-not-assertion": 2
+   },
+   "precision": 0,
+   "interval95": [
+    0,
+    0.3903430336530645
+   ],
+   "state": "measured"
+  },
+  {
+   "mode": "edit-call-no-path",
+   "occurrences": 80,
+   "sampled": 15,
+   "yes": 15,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.7961107336956521,
+    1
+   ],
+   "state": "measured"
+  },
+  {
+   "mode": "edit-path-missing",
+   "occurrences": 2,
+   "sampled": 2,
+   "yes": 2,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": 1,
+   "interval95": [
+    0.34237195288961925,
+    1
+   ],
+   "state": "measured"
+  },
+  {
+   "mode": "edit-target-miss",
+   "occurrences": 82,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "garbled-output",
+   "occurrences": 907,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "repeat-loop",
+   "occurrences": 1,
+   "sampled": 1,
+   "yes": 0,
+   "no": 1,
+   "unsure": 0,
+   "noByReason": {
+    "observation": 1
+   },
+   "precision": 0,
+   "interval95": [
+    0,
+    0.7934567085261071
+   ],
+   "state": "measured"
+  },
+  {
+   "mode": "reread-loop",
+   "occurrences": 1,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unix-command-misrefused",
+   "occurrences": 113,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unix-command-refused",
+   "occurrences": 294,
+   "sampled": 0,
+   "yes": 0,
+   "no": 0,
+   "unsure": 0,
+   "noByReason": {},
+   "precision": null,
+   "interval95": null,
+   "state": "not drawn"
+  },
+  {
+   "mode": "unverified-edit",
+   "occurrences": 13,
+   "sampled": 13,
+   "yes": 9,
+   "no": 4,
+   "unsure": 0,
+   "noByReason": {
+    "check-via-script": 4
+   },
+   "precision": 0.6923076923076923,
+   "interval95": [
+    0.4236888781333764,
+    0.8731950283838191
+   ],
+   "state": "measured"
+  }
+ ],
+ "labels": [
+  {
+   "id": "claimed-verified#1",
+   "session": "356bde44",
+   "row": 433,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "claimed-verified#2",
+   "session": "8a74c6be",
+   "row": 321,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "claimed-verified#3",
+   "session": "5d287339",
+   "row": 780,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "claimed-verified#4",
+   "session": "510c88e7",
+   "row": 159,
+   "label": "no:claim-beside-disclaimer"
+  },
+  {
+   "id": "claimed-verified#5",
+   "session": "16e6dbda",
+   "row": 166,
+   "label": "no:claim-not-assertion"
+  },
+  {
+   "id": "claimed-verified#6",
+   "session": "8f1c21dc",
+   "row": 251,
+   "label": "no:claim-not-assertion"
+  },
+  {
+   "id": "edit-call-no-path#1",
+   "session": "b2dcce46",
+   "row": 63,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#2",
+   "session": "8ad735c9",
+   "row": 458,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#3",
+   "session": "1594eeef",
+   "row": 216,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#4",
+   "session": "5e7850a8",
+   "row": 152,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#5",
+   "session": "86a2fe31",
+   "row": 103,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#6",
+   "session": "f35c15ff",
+   "row": 438,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#7",
+   "session": "505de545",
+   "row": 57,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#8",
+   "session": "1f078be4",
+   "row": 141,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#9",
+   "session": "368fadac",
+   "row": 350,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#10",
+   "session": "4a937323",
+   "row": 106,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#11",
+   "session": "f35c15ff",
+   "row": 66,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#12",
+   "session": "e4e83d9f",
+   "row": 206,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#13",
+   "session": "25b57aed",
+   "row": 203,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#14",
+   "session": "495d020e",
+   "row": 96,
+   "label": "yes"
+  },
+  {
+   "id": "edit-call-no-path#15",
+   "session": "f84e5814",
+   "row": 136,
+   "label": "yes"
+  },
+  {
+   "id": "edit-path-missing#1",
+   "session": "50369116",
+   "row": 133,
+   "label": "yes"
+  },
+  {
+   "id": "edit-path-missing#2",
+   "session": "f9f70ea5",
+   "row": 331,
+   "label": "yes"
+  },
+  {
+   "id": "repeat-loop#1",
+   "session": "5d287339",
+   "row": 780,
+   "label": "no:observation"
+  },
+  {
+   "id": "unverified-edit#1",
+   "session": "963bbb30",
+   "row": 150,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#2",
+   "session": "aa6e4ded",
+   "row": 206,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#3",
+   "session": "16e6dbda",
+   "row": 166,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#4",
+   "session": "4d824691",
+   "row": 261,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#5",
+   "session": "5d287339",
+   "row": 780,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#6",
+   "session": "8a74c6be",
+   "row": 321,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#7",
+   "session": "2267c598",
+   "row": 208,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#8",
+   "session": "ba8446d9",
+   "row": 64,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#9",
+   "session": "510c88e7",
+   "row": 159,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#10",
+   "session": "356bde44",
+   "row": 433,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#11",
+   "session": "d7146dd9",
+   "row": 176,
+   "label": "yes"
+  },
+  {
+   "id": "unverified-edit#12",
+   "session": "e48eda64",
+   "row": 479,
+   "label": "no:check-via-script"
+  },
+  {
+   "id": "unverified-edit#13",
+   "session": "8f1c21dc",
+   "row": 251,
+   "label": "yes"
+  }
+ ]
+}

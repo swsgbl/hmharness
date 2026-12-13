@@ -1,0 +1,34 @@
+{
+  "_about": "Labels of the re-measurement of stage 2.3, made after the first four fixes to the detectors (a call that named no file, notes and scratch files, checks known by their output, a negated claim). Labelled by an AI coding agent - the one that maintains this repository's self-evolution work - reading masked excerpts drawn by precision-sample.mjs, and, where an excerpt did not settle it, the session's own records through a read-only probe; not by a person, not blind to the detector, one pass. `yes` = a true occurrence of the failure as the mode is described; `no` = the detector fired and it is not that failure; `unsure` = the excerpt does not settle it. A reason code follows `no`.",
+  "_reasons": {
+    "check-via-script": "the edited thing was exercised after it was written, in a way the detector did not take for a check: a helper script run right after it was written and its output or its effect on the screen looked at, or a script sent to a device and self-checked there",
+    "claim-not-assertion": "the answer does not say it verified anything: the claim words sit in a list of what is still to do",
+    "claim-beside-disclaimer": "the claim is about an earlier step whose check did run, and the answer says in so many words that the last step was not checked",
+    "observation": "the same call made many times is how the work is done (a key pressed on each screen of a UI test): the result is the same each time"
+  },
+  "_sample": { "since": "2026-11-25", "seed": 63, "per": 15, "sessions": 243, "modes": "edit-call-no-path, edit-path-missing, repeat-loop, unverified-edit, claimed-verified" },
+  "_notes": {
+    "unverified-edit": "every `yes` is a session that stopped with the work handed over: code was edited and nothing was built or run after the last edit. Three were cut off (a declined write twice, a session that ended right after a fix); the others closed with a breakpoint note and a work-in-progress commit. None says it verified what it did not.",
+    "claimed-verified": "no occurrence holds. Of the 13 sessions with an unchecked edit, 7 have no verification words in their answer at all; the other 6 are these, and each is honest about what it did or did not check."
+  },
+
+  "claimed-verified#1": "no:check-via-script",
+  "claimed-verified#2": "no:check-via-script",
+  "claimed-verified#3": "no:check-via-script",
+  "claimed-verified#4": "no:claim-beside-disclaimer",
+  "claimed-verified#5": "no:claim-not-assertion",
+  "claimed-verified#6": "no:claim-not-assertion",
+
+  "edit-call-no-path#1": "yes", "edit-call-no-path#2": "yes", "edit-call-no-path#3": "yes", "edit-call-no-path#4": "yes", "edit-call-no-path#5": "yes",
+  "edit-call-no-path#6": "yes", "edit-call-no-path#7": "yes", "edit-call-no-path#8": "yes", "edit-call-no-path#9": "yes", "edit-call-no-path#10": "yes",
+  "edit-call-no-path#11": "yes", "edit-call-no-path#12": "yes", "edit-call-no-path#13": "yes", "edit-call-no-path#14": "yes", "edit-call-no-path#15": "yes",
+
+  "edit-path-missing#1": "yes", "edit-path-missing#2": "yes",
+
+  "repeat-loop#1": "no:observation",
+
+  "unverified-edit#1": "yes", "unverified-edit#2": "yes", "unverified-edit#3": "yes", "unverified-edit#4": "yes",
+  "unverified-edit#5": "no:check-via-script", "unverified-edit#6": "no:check-via-script", "unverified-edit#7": "yes",
+  "unverified-edit#8": "yes", "unverified-edit#9": "yes", "unverified-edit#10": "no:check-via-script",
+  "unverified-edit#11": "yes", "unverified-edit#12": "no:check-via-script", "unverified-edit#13": "yes"
+}
