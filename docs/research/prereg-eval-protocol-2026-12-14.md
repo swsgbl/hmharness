@@ -107,7 +107,8 @@
 | 示例与自测 | `website/evidence/experiments/selfevo-audit-2026-12-13/`：`prereg-power.mjs`（样本量）、`prereg-stages.mjs`（阶段 0 的读数与一份示例报告） |
 | agentic 任务的格式、判定、三条不用模型的对照（第 3 节） | `packages/evaluation/src/`：`agentic-task.ts`、`agentic-judge.ts`、`agentic-controls.ts`；命令行 `hmh bench --agentic=<目录>` |
 | agentic 运行的驱动：隔离的运行目录、围栏、越界写的记录（第 3、6.2 节） | `packages/cli/src/`：`agentic-driver.ts`、`agentic-oob-guard.ts`、`agentic-child-guard.ts`（越界写只记录、不拦截——6.2 说的「隔离破损算仪器的失败」靠的是读 trace，不是靠拦住） |
-| agentic 运行器（两条臂、顺序、阶段 0 / 阶段 1、报告）与冒烟对照 | 还在 `.audit/agentic`（未入库）；编排器是阶段 3.4 第三支的下半 |
+| agentic 运行的编排（两条臂、运行的顺序、阶段 0 / 阶段 1、重跑、报告；第 5、6.2、6.4、8 节） | `packages/cli/src/agentic-run.ts`；命令行 `hmh bench --agentic=<目录> --stage0 \| --stage1 --config=<文件> --seed=N`。每次运行一行 `runs.jsonl`；种子、模型名、任务集与两条臂技能的指纹写在 `plan.json` 里，换了哪样都拒绝续跑；阶段 1 里丢了一侧，整对进下一次尝试；仪器故障单列、停下，修好后从记录结束的地方接着跑 |
+| 11 月 25 日的冒烟对照（未入库的仪器） | 还在 `.audit/agentic`；它读本机真实主目录里的服务商配置，不用于预注册的评估 |
 
 ## 10. 开销
 
