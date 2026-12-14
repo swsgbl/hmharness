@@ -109,6 +109,7 @@
 | agentic 运行的驱动：隔离的运行目录、围栏、越界写的记录（第 3、6.2 节） | `packages/cli/src/`：`agentic-driver.ts`、`agentic-oob-guard.ts`、`agentic-child-guard.ts`（越界写只记录、不拦截——6.2 说的「隔离破损算仪器的失败」靠的是读 trace，不是靠拦住） |
 | agentic 运行的编排（两条臂、运行的顺序、阶段 0 / 阶段 1、重跑、报告；第 5、6.2、6.4、8 节） | `packages/cli/src/agentic-run.ts`；命令行 `hmh bench --agentic=<目录> --stage0 \| --stage1 --config=<文件> --seed=N`。每次运行一行 `runs.jsonl`；种子、模型名、任务集与两条臂技能的指纹写在 `plan.json` 里，换了哪样都拒绝续跑；阶段 1 里丢了一侧，整对进下一次尝试；仪器故障单列、停下，修好后从记录结束的地方接着跑 |
 | 任务集本身（第 3 节：至少 15 道，每道取自真实缺陷的一次修复） | `tasks/agentic/`：15 道，工作区与参考解都是修复前后那一刻的字节；`tasks/README.md` 是索引与入库规则。`node --import tsx scripts/check-agentic-tasks.mts tasks/agentic` 不调模型：读结构（`packages/evaluation/src/agentic-set.ts`）、把每个工作区与参考解文件对着它指名的提交逐字节比、把来源里的 PR 号对着主干的合并提交读；克隆里没有那个提交时说的是「历史不全」而不是「文件不对」。CI 每次推送都跑。这一格只是指路，不改协议的任何一条规则 |
+| 模型与采样的声明、选型小样（第 2、4 节：阶段 0 之前写明，全程不变） | `website/evidence/experiments/prereg-eval-2026-12-14/`：`model.md`（声明）、`README.md`（小样与选法）、`calibration-plan.md`（看结果之前写定的规则）、`calibration-runs-2026-12-14.json`（十条记录，原样）。这一格只是指路，不改协议的任何一条规则 |
 | 11 月 25 日的冒烟对照（未入库的仪器） | 还在 `.audit/agentic`；它读本机真实主目录里的服务商配置，不用于预注册的评估 |
 
 ## 10. 开销
