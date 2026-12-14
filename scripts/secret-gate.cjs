@@ -11,7 +11,7 @@
  *      matches no key shape), or spelled out by a literal assembled from
  *      parts. Three of the eight had a shape no pattern knew; only this
  *      detector sees those.
- *   2. a key shape (sk-, ark-, npm_, ghp_, zhipu, freellmapi-, nvapi-)
+ *   2. a key shape (sk-, ark-, npm_, ghp_, zhipu, freellmapi-, nvapi-, rc-)
  *   3. a literal assembled from parts that hides a token-like string - the way
  *      four real credentials were written into a test file
  * Both "assembled" detectors run on every text file, data included: a session
@@ -43,6 +43,9 @@ const SHAPES = [
   { name: 'zhipu key', label: 'zhipu-[REDACTED]', re: /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/g },
   { name: 'freellmapi key', label: 'freellmapi-[REDACTED]', re: /\bfreellmapi-[A-Za-z0-9-]{16,}/g },
   { name: 'nvidia key', label: 'nvapi-[REDACTED]', re: /\bnvapi-[A-Za-z0-9_-]{20,}/g },
+  // AMD Radeon Cloud (2026-12-14): "rc-" and a run of hexadecimal digits. Only a long
+  // run counts - "rc-1234" is how a release candidate is named.
+  { name: 'amd key', label: 'rc-[REDACTED]', re: /\brc-[0-9a-f]{32,}/g },
 ];
 // ['npm', 'aB3...'].join('_'): two or three quoted pieces, one of them a long
 // mixed letter/digit run. Samples that are meant as samples build their pieces

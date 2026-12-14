@@ -21,6 +21,8 @@ const npmTok = ['npm', mix.repeat(2) + 'xy'].join('_');
 const zhipu = '0123456789abcdef0123456789abcdef.' + mix;
 const freellm = ['freellmapi', mix.repeat(3)].join('-');
 const nvapi = ['nvapi', mix.repeat(2) + '-AB'].join('-');
+// the AMD Radeon Cloud shape: a run of digits that repeats, so it is no one's key
+const amd = ['rc', '0123456789abcdef'.repeat(3)].join('-');
 // a key whose shape no pattern knows: lowercase, digits, underscores
 const odd = 'ws_' + 'a1b2c3d4e5f6g7h8'.repeat(2);
 
@@ -35,6 +37,7 @@ test('redactSecrets: every key shape is masked, ordinary content untouched', () 
     [`zhipu ${zhipu} plan`, 'zhipu zhipu-[REDACTED] plan'],
     [`relay ${freellm} v1`, 'relay freellmapi-[REDACTED] v1'],
     [`nvidia ${nvapi} ok`, 'nvidia nvapi-[REDACTED] ok'],
+    [`amd ${amd} ok`, 'amd rc-[REDACTED] ok'],
   ];
   for (const [input, want] of cases) {
     // the control: the sample really is in the input, and the output is not the input
@@ -42,6 +45,8 @@ test('redactSecrets: every key shape is masked, ordinary content untouched', () 
     assert.equal(redactSecrets(input), want);
   }
   assert.equal(redactSecrets('build the app and run tests'), 'build the app and run tests');
+  // the same start, a release candidate's name: too short to be a key, and it stays
+  assert.equal(redactSecrets('release candidate rc-1234abcd and v1.0-rc.2'), 'release candidate rc-1234abcd and v1.0-rc.2');
 });
 
 test('a configured key of a shape no pattern knows is removed when, and only when, it is known', () => {
@@ -139,7 +144,7 @@ test('readInsights: an older row that carries a configured key is returned with 
 });
 
 test('the repository gate and the product know the same key shapes and the same credential fields', () => {
-  for (const s of [sk, ark, ghp, npmTok, zhipu, freellm, nvapi]) {
+  for (const s of [sk, ark, ghp, npmTok, zhipu, freellm, nvapi, amd]) {
     const shapeHits = gate.scanText(`x ${s} y`, []).filter((f: { detector: string }) => gate.SHAPES.some((x: { name: string }) => x.name === f.detector));
     assert.equal(shapeHits.length, 1, 'the gate does not flag a shape the product redacts');
     assert.notEqual(redactSecrets(`x ${s} y`), `x ${s} y`, 'the product does not redact a shape the gate flags');
