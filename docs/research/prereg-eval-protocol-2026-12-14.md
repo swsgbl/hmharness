@@ -103,7 +103,8 @@
 | 样本量与功效（第 5 节） | 同上：`runsNeeded`、`powerAt` |
 | 配对与判定（6.1） | 同上：`pairRuns`、`pairedOutcome`；精确尾概率是 `paired.ts` 的 `worseTail` |
 | 示例与自测 | `website/evidence/experiments/selfevo-audit-2026-12-13/prereg-power.mjs` |
-| agentic 运行器、判定、四重对照（第 3 节） | `.audit/agentic`（未产品化；阶段 3.4 搬进 `packages/evaluation`） |
+| agentic 任务的格式、判定、三条不用模型的对照（第 3 节） | `packages/evaluation/src/`：`agentic-task.ts`、`agentic-judge.ts`、`agentic-controls.ts`；命令行 `hmh bench --agentic=<目录>` |
+| agentic 运行器与冒烟对照（第 3、6.2 节） | 还在 `.audit/agentic`（未入库；阶段 3.4 的第三支搬进产品） |
 
 ## 10. 开销
 
