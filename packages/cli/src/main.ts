@@ -581,6 +581,10 @@ usage:
                            stage 1: both arms in the published order, then
                              the report. [--control-skills=<dir>] for a shared
                              baseline, [--max-tokens=N] to stop starting runs
+                           either stage: [--provider-wait=N]: no attempt is
+                             taken while the provider's endpoint does not
+                             answer; it is waited for up to N seconds (30
+                             minutes unless said; 0: not at all)
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
@@ -770,6 +774,7 @@ flags:
             stage1: rest.includes('--stage1'),
             seed: flag('seed') === undefined ? undefined : Number(flag('seed')),
             maxTokens: flag('max-tokens') === undefined ? undefined : Number(flag('max-tokens')),
+            providerWaitS: flag('provider-wait') === undefined ? undefined : Number(flag('provider-wait')),
             log: (line: string) => { stdout.write(line + '\n'); },
           });
           stdout.write(`\n${reportText(report)}\n`);

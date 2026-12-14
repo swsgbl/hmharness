@@ -23,11 +23,16 @@
  *   lost, the attempt is lost with it, and both sides go to the next attempt
  *   - the one that had already passed included. At most twice; then the
  *   pair is void.
- * - A provider's fault is run again at once. A fault of the instrument - a
- *   write outside the run, a judge that cannot read what it got, a driver
- *   that did not end - stops the evaluation: it is repaired first, and the
- *   next call goes on where the record says. Instrument faults are counted
- *   on their own and are never a task's failure.
+ * - A provider's fault is run again. Before every attempt the provider's
+ *   endpoint is asked whether it answers at all; while it does not, the
+ *   attempt waits: an endpoint that is down takes the attempt in its way,
+ *   and must not take the two after it as well (2026-12-15: one that was
+ *   down for an hour took three attempts from a run and voided it). An
+ *   endpoint still down when the wait is over stops the evaluation - nothing
+ *   was taken, and the next call goes on where the record says. So does a
+ *   fault of the instrument - a write outside the run, a judge that cannot
+ *   read what it got, a driver that did not end: it is repaired first.
+ *   Instrument faults are counted on their own and are never a task's failure.
  * - A run directory that a run left without ending (the command was stopped)
  *   is not built on: it is put beside the run, named --unfinished-N, and the
  *   run starts over clean - nothing of a half-finished run reaches the next.
@@ -291,10 +296,82 @@ export function driverExecutor(setup: DriverSetup): Execute {
   };
 }
 
+/* ------------------------------ the provider's endpoint ------------------------------ */
+
+const WAITS = 'waits.jsonl';
+/** How long one probe of the provider's endpoint may take, and how long until it is asked again while it does not answer. */
+const ASK_MS = 10_000;
+const AGAIN_MS = 30_000;
+/** How long an attempt waits for the provider's endpoint, in seconds, unless the command says otherwise. */
+export const PROVIDER_WAIT_S = 30 * 60;
+
+/** A wait before an attempt: when it began and ended, how many probes it took, and whether the endpoint answered in the end. */
+export interface EndpointWait { from: number; until: number; asks: number; answered: boolean }
+
+/** The endpoint as it is asked: the model list of the provider's base address. */
+const askedUrl = (baseUrl: string): string => `${baseUrl.replace(/\/+$/, '')}/models`;
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Whether the endpoint answers at all. Any status is an answer - an unauthenticated GET is refused with a 401, and that too says the way is open; only when nothing comes back is it down. No key is sent. */
+async function answers(url: string, timeoutMs: number): Promise<boolean> {
+  try { await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' }); return true; } catch { return false; }
+}
+
+/** No attempt is taken while the provider's endpoint does not answer. Asked
+ *  once before every attempt; while it does not answer, asked again every
+ *  half minute, for at most as long as the command allows. A wait is said as
+ *  it begins and as it ends, and is one line of waits.jsonl. Returns true
+ *  when the evaluation stops here: the endpoint is still down, nothing was
+ *  taken, and the next call goes on where the record says. */
+export async function endpointReady(ctx: Ctx, key: Key): Promise<boolean> {
+  // nothing to ask: no endpoint is named (a test that brings its own executor), or the command said not to wait
+  if (ctx.endpoint === undefined) return false;
+  const waitMs = (ctx.opts.providerWaitS ?? PROVIDER_WAIT_S) * 1000;
+  if (waitMs <= 0) return false;
+  // a short wait is asked short and often, so that a test need not sit through half an hour of it
+  const askMs = Math.min(ASK_MS, Math.floor(waitMs / 3)), againMs = Math.min(AGAIN_MS, Math.floor(waitMs / 10));
+  const url = askedUrl(ctx.endpoint);
+  const name = `${key.task.meta.id} ${key.arm} ${key.run}`;
+  const from = Date.now();
+  if (await answers(url, askMs)) return false;
+  ctx.opts.log?.(`${name}: the provider's endpoint does not answer - no attempt is taken until it does (waiting up to ${Math.round(waitMs / 1000)} s)`);
+  let asks = 1;
+  let answered = false;
+  while (!answered && Date.now() - from + askMs <= waitMs) {
+    await sleep(againMs);
+    asks++;
+    answered = await answers(url, askMs);
+  }
+  const wait: EndpointWait = { from, until: Date.now(), asks, answered };
+  ctx.waits.push(wait);
+  appendFileSync(join(ctx.opts.out, WAITS), JSON.stringify(wait) + '\n');
+  if (answered) {
+    ctx.opts.log?.(`${name}: the provider's endpoint answers again after ${Math.round((wait.until - from) / 1000)} s`);
+    return false;
+  }
+  ctx.stopped = `${name}: the provider's endpoint has not answered for ${Math.round(waitMs / 1000)} s, no further attempt was taken - run the same command again to go on from the records`;
+  return true;
+}
+
 /* ------------------------------ the two stages ------------------------------ */
 
 interface Key { stage: 0 | 1; task: AgenticTask; arm: Arm; run: number }
-interface Ctx { opts: RunOptions; tasks: readonly AgenticTask[]; seed: number; records: RunLine[]; file: string; execute: Execute; runsDone: number; stopped: string | null; /** said when a node_modules sits above the out directory (isolationOf) */ under?: string }
+interface Ctx {
+  opts: RunOptions;
+  tasks: readonly AgenticTask[];
+  seed: number;
+  records: RunLine[];
+  file: string;
+  execute: Execute;
+  runsDone: number;
+  stopped: string | null;
+  /** said when a node_modules sits above the out directory (isolationOf) */
+  under?: string;
+  /** the provider's base address, asked before every attempt; undefined when no provider is named */
+  endpoint?: string;
+  /** the waits before attempts in this call */
+  waits: EndpointWait[];
+}
 
 /** One run of one attempt: the driver's answer, on record the moment it is in. */
 async function runOnce(ctx: Ctx, key: Key, attempt: number): Promise<Outcome> {
@@ -331,6 +408,7 @@ async function oneRun(ctx: Ctx, key: Key): Promise<boolean> {
   let lost = false;
   for (let attempt = stand.nextAttempt; attempt < MAX_ATTEMPTS; attempt++) {
     if (overBudget(ctx)) return true;
+    if (await endpointReady(ctx, key)) return true;
     const out = await runOnce(ctx, key, attempt);
     if (out.kind === 'judged') return false;
     if (out.fault === 'instrument') return stopFor(ctx, key, out);
@@ -409,9 +487,11 @@ async function plannedRun(ctx: Ctx, plan: readonly PlannedRun[], turn: ReadonlyM
     const next = ARMS.filter((arm) => !mine.some((r) => r.arm === arm && r.attempt === attempt) && at(arm) <= i).sort((a, b) => at(a) - at(b))[0];
     if (next === undefined) return false;
     if (overBudget(ctx)) return true;
-    const out = await runOnce(ctx, { stage: 1, task, arm: next, run: key.run }, attempt);
+    const taking: Key = { stage: 1, task, arm: next, run: key.run };
+    if (await endpointReady(ctx, taking)) return true;
+    const out = await runOnce(ctx, taking, attempt);
     if (out.kind === 'fault') {
-      if (out.fault === 'instrument') return stopFor(ctx, { stage: 1, task, arm: next, run: key.run }, out);
+      if (out.fault === 'instrument') return stopFor(ctx, taking, out);
       lost = true;
     }
   }
@@ -522,6 +602,10 @@ export interface RunOptions {
   /** for tests: the controls, and whatever stands in for the driver */
   check?: typeof checkTaskSet;
   execute?: Execute;
+  /** for tests: the endpoint asked before every attempt - with the real driver it is the provider's base address, and a test that brings its own executor names none and is never asked */
+  endpoint?: string;
+  /** how long an attempt waits, in seconds, for the provider's endpoint when it does not answer: half an hour unless said, not at all on 0 */
+  providerWaitS?: number;
 }
 
 export interface RunReport {
@@ -542,10 +626,20 @@ export interface RunReport {
   nullArm: { runs: number; median: number | null };
   /** said when a node_modules sits above the out directory and no checkout does: the reading keeps the place */
   under?: string;
+  /** the waits before attempts in this call: how many, and how long in all - no attempt was taken in them */
+  waited?: { times: number; ms: number };
 }
 
 /** What every report of this directory says, whatever stage was asked for. */
-const finished = (ctx: Ctx): Pick<RunReport, 'stopped' | 'runsDone' | 'instrumentFaults' | 'spent' | 'nullArm' | 'under'> => ({ stopped: ctx.stopped, runsDone: ctx.runsDone, instrumentFaults: ctx.records.filter((r) => r.fault === 'instrument').length, spent: spentOf(ctx.records), nullArm: nullArmOf(ctx.records), under: ctx.under });
+const finished = (ctx: Ctx): Pick<RunReport, 'stopped' | 'runsDone' | 'instrumentFaults' | 'spent' | 'nullArm' | 'under' | 'waited'> => ({
+  stopped: ctx.stopped,
+  runsDone: ctx.runsDone,
+  instrumentFaults: ctx.records.filter((r) => r.fault === 'instrument').length,
+  spent: spentOf(ctx.records),
+  nullArm: nullArmOf(ctx.records),
+  under: ctx.under,
+  waited: { times: ctx.waits.length, ms: ctx.waits.reduce((n, w) => n + w.until - w.from, 0) },
+});
 
 const pct = (x: number | null | undefined): string => (x === null || x === undefined ? '?' : `${(x * 100).toFixed(1)}%`);
 const num = (x: number | null | undefined, digits = 3): string => (x === null || x === undefined ? '?' : x.toFixed(digits));
@@ -579,6 +673,7 @@ export function reportText(report: RunReport): string {
     out.push(report.secondCount.length ? `  SECOND COUNT DIFFERS:\n${report.secondCount.map((d) => `    ${d}`).join('\n')}` : '  second count: agrees');
   }
   if (report.under) out.push(`  WHERE THE WORKSPACES SAT: ${report.under}`);
+  if (report.waited?.times) out.push(`  waited for the provider's endpoint: ${report.waited.times} time${report.waited.times === 1 ? '' : 's'}, ${Math.round(report.waited.ms / 1000)} s in all - no attempt was taken meanwhile`);
   out.push(`  instrument faults on record: ${report.instrumentFaults} - listed, not counted as failures`);
   out.push(report.stopped ? `STOPPED: ${report.stopped}` : `done: ${report.runsDone} run${report.runsDone === 1 ? '' : 's'} started by this call`);
   return out.join('\n');
@@ -594,6 +689,7 @@ export function reportText(report: RunReport): string {
 export async function runAgentic(opts: RunOptions): Promise<RunReport> {
   if (opts.seed !== undefined && !Number.isSafeInteger(opts.seed)) throw new Error('the seed must be a whole number');
   if (opts.maxTokens !== undefined && !(Number.isSafeInteger(opts.maxTokens) && opts.maxTokens >= 0)) throw new Error('the token budget must be a whole number of tokens');
+  if (opts.providerWaitS !== undefined && !(Number.isSafeInteger(opts.providerWaitS) && opts.providerWaitS >= 0)) throw new Error('the wait for the provider must be a whole number of seconds');
   // before the controls, before anything is read: inside a checkout the tests of a workspace can load what it installed
   const isolation = isolationOf(opts.out);
   if ('refused' in isolation) throw new Error(isolation.refused);
@@ -624,7 +720,7 @@ export async function runAgentic(opts: RunOptions): Promise<RunReport> {
   const seed = settlePlan(opts.out, { seed: opts.seed, model: provider.model, tasks: fingerprint(opts.tasks), ...(opts.stage1 ? { skills, controlSkills } : {}) });
   const file = join(opts.out, RECORDS);
   const execute = opts.execute ?? driverExecutor({ driver: DRIVER, loader: LOADER, provider, skills: opts.skills ?? null, controlSkills: opts.controlSkills ?? null, expect: (t) => expect.get(t.meta.id) ?? null });
-  const ctx: Ctx = { opts, tasks, seed, records: readRecords(file), file, execute, runsDone: 0, stopped: null, under };
+  const ctx: Ctx = { opts, tasks, seed, records: readRecords(file), file, execute, runsDone: 0, stopped: null, under, endpoint: opts.endpoint ?? (opts.execute ? undefined : provider.baseUrl), waits: [] };
   if (opts.stage1 && !opts.stage0) return stageOne(ctx, null);
   const first = await stageZero(ctx);
   if (!opts.stage1 || ctx.stopped) return { ...finished(ctx), stage0: first, evaluation: null, secondCount: [] };

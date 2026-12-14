@@ -11,11 +11,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { isolationOf, loadAgenticTask, type checkTaskSet, type TaskSetCheck } from '@hmharness/evaluation';
 import { schedule, type PlannedRun } from '@hmharness/evolution';
-import { DRIVER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, providerOf, reportText, runAgentic, spentOf, standingOf, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
+import { DRIVER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, PROVIDER_WAIT_S, providerOf, reportText, runAgentic, spentOf, standingOf, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
 import { validTask } from './agentic-fixture.ts';
 import { scriptedWorker } from './scripted-worker.ts';
 
@@ -367,6 +369,136 @@ test('the budget stops anything further from starting, and no verdict is read fr
   assert.equal(report.stopped, 'stopped at the token budget: 150 tokens spent, no further run was started', 'a run that was lost adds nothing to what was spent');
   assert.deepEqual(lines(out).map((l) => [l.task, l.run, l.attempt, l.passed]), [['t01', 0, 0, false], ['t01', 1, 0, null], ['t01', 1, 1, false], ['t01', 2, 0, false]], 'by name whatever order the controls listed them in, each lost attempt in its place');
   assert.equal(existsSync(join(out, 'stage0.json')), false, 'no verdict from a stage that did not finish');
+}));
+
+/* ------------------------------ the provider's endpoint ------------------------------ */
+
+/** A provider's endpoint in this process: it answers `status` to whatever it is asked, counts the questions, remembers the path of each and what authorization it carried; closed, it answers nothing. */
+async function endpointAt(status = 401): Promise<{ url: string; asked: () => number; paths: string[]; authorizations: string[]; open: () => Promise<void>; close: () => Promise<void> }> {
+  let asked = 0;
+  const paths: string[] = [];
+  const authorizations: string[] = [];
+  const server = createServer((req, res) => { asked++; paths.push(String(req.url)); authorizations.push(String(req.headers.authorization ?? '')); res.writeHead(status); res.end(); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  // reopened on the port it was given the first time, so that the address stays what it was; a close that comes while it is still opening closes it the moment it is open
+  const { port } = server.address() as AddressInfo;
+  const shut = (): Promise<void> => new Promise((r) => server.close(() => r()));
+  let closing = false;
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    asked: () => asked,
+    paths,
+    authorizations,
+    open: async () => { closing = false; await new Promise<void>((r) => server.listen(port, '127.0.0.1', () => r())); if (closing) await shut(); },
+    close: () => { closing = true; return shut(); },
+  };
+}
+const waitsOf = (out: string): { from: number; until: number; asks: number; answered: boolean }[] => readFileSync(join(out, 'waits.jsonl'), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+const oneTask = (root: string) => async () => fakeControls(root, ['t01']);
+
+test('the endpoint is asked before every attempt - once, without a key - and an answer costs nothing: no wait, no line', () => withRoot(async (root) => {
+  // any status is an answer: a real provider refuses the question with a 401, and that too says the way is open
+  for (const status of [401, 404, 500]) {
+    const endpoint = await endpointAt(status);
+    try {
+      const out = join(root, `out-${status}`), logged: string[] = [];
+      const driver = fakeDriver();
+      // the last of the three is asked under a base address with a slash left on it
+      const report = await runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: driver.execute, endpoint: status === 500 ? `${endpoint.url}/` : endpoint.url, providerWaitS: 3, log: (l) => { logged.push(l); } });
+      assert.deepEqual([driver.calls.length, endpoint.asked(), report.waited], [5, 5, { times: 0, ms: 0 }], `${status}: one question before each of the five runs, none of them a wait`);
+      assert.deepEqual([existsSync(join(out, 'waits.jsonl')), logged.some((l) => l.includes('endpoint')), reportText(report).includes('waited for the provider')], [false, false, false], `${status}: nothing is said of a question that was answered`);
+      assert.deepEqual([...new Set(endpoint.paths)], ['/v1/models'], `${status}: asked at the model list of the base address, a slash left on it or not`);
+      assert.ok(endpoint.authorizations.every((a) => a === ''), 'no key is sent with the question');
+    } finally { await endpoint.close(); }
+  }
+}));
+
+test('a test that brings its own driver and names no endpoint is never asked, whatever the config says', () => withRoot(async (root) => {
+  // the config's address answers nothing (nothing listens on port 1), and nothing is asked of it
+  const driver = fakeDriver();
+  const report = await runAgentic({ tasks: join(root, 'tasks'), out: join(root, 'out'), config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: driver.execute });
+  assert.deepEqual([report.runsDone, report.waited], [5, { times: 0, ms: 0 }]);
+}));
+
+test('an endpoint that does not answer is waited for: no attempt is taken meanwhile, and none is lost to it', () => withRoot(async (root) => {
+  const endpoint = await endpointAt();
+  await endpoint.close();
+  const began = Date.now();
+  let listening = 0;
+  // it answers again 700 ms after the evaluation began, and not before. The timer is cleared when the test ends before it has fired: an endpoint opened behind a failed test would keep the test process alive.
+  const reopening = setTimeout(() => { void endpoint.open().then(() => { listening = Date.now(); }); }, 700);
+  try {
+    const out = join(root, 'out'), logged: string[] = [];
+    const driver = fakeDriver();
+    const taken: number[] = [];
+    const report = await runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: async (req) => { taken.push(Date.now()); return driver.execute(req); }, endpoint: endpoint.url, providerWaitS: 5, log: (l) => { logged.push(l); } });
+    assert.ok(listening > 0, 'the endpoint came back');
+    assert.ok(taken[0]! >= listening, `the first attempt waits for the endpoint: taken ${taken[0]! - began} ms after the start, the endpoint answered ${listening - began} ms after it`);
+    assert.deepEqual([driver.calls.length, lines(out).length, report.waited?.times], [5, 5, 1], 'every run was taken and none lost; one wait');
+    assert.ok(logged.includes('t01 control 0: the provider\'s endpoint does not answer - no attempt is taken until it does (waiting up to 5 s)'), logged.join('\n'));
+    assert.ok(logged.some((l) => l.startsWith('t01 control 0: the provider\'s endpoint answers again after ')), logged.join('\n'));
+    const [wait] = waitsOf(out);
+    assert.deepEqual([waitsOf(out).length, wait.answered, wait.asks >= 3, wait.until - wait.from >= 700, wait.until <= taken[0]!], [1, true, true, true, true], 'one line for the wait: asked again and again, answered in the end, before the attempt');
+    assert.deepEqual([report.waited?.ms === wait.until - wait.from, reportText(report).includes('  waited for the provider\'s endpoint: 1 time, ')], [true, true]);
+  } finally { clearTimeout(reopening); await endpoint.close().catch(() => undefined); }
+}));
+
+test('an endpoint still down when the wait is over stops the evaluation - nothing was taken - and the next call goes on', () => withRoot(async (root) => {
+  const endpoint = await endpointAt();
+  await endpoint.close();
+  // reopened below, to show that the next call goes on: closed again at the end, or the test process would not exit
+  try {
+    const out = join(root, 'out'), logged: string[] = [];
+    const driver = fakeDriver();
+    const opts = { tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: driver.execute, endpoint: endpoint.url, log: (l: string) => { logged.push(l); } };
+    const began = Date.now();
+    const stopped = await runAgentic({ ...opts, providerWaitS: 1 });
+    const took = Date.now() - began;
+    assert.equal(stopped.stopped, 't01 control 0: the provider\'s endpoint has not answered for 1 s, no further attempt was taken - run the same command again to go on from the records');
+    assert.ok(took >= 700 && took < 15_000, `a second of waiting, give or take a probe: ${took} ms`);
+    assert.deepEqual([driver.calls.length, stopped.runsDone, existsSync(join(out, 'runs.jsonl')), stopped.stage0, stopped.waited?.times], [0, 0, false, null, 1], 'no attempt, no record, and no verdict from a stage that did not run');
+    assert.deepEqual(logged.filter((l) => l.startsWith('t01 control')), ['t01 control 0: the provider\'s endpoint does not answer - no attempt is taken until it does (waiting up to 1 s)'], 'said once as the wait begins; no line of a run');
+    const [wait] = waitsOf(out);
+    assert.deepEqual([wait.answered, wait.asks > 1, wait.until - wait.from >= 700, wait.until - began <= took], [false, true, true, true], 'the wait is on record: asked again and again, never answered, as long as the command allowed');
+    assert.ok(reportText(stopped).includes('STOPPED: t01 control 0: the provider\'s endpoint has not answered for 1 s'));
+    // the endpoint is back: the same command goes on where it stood, from the first attempt
+    await endpoint.open();
+    logged.length = 0;
+    const wentOn = await runAgentic({ ...opts, providerWaitS: 1 });
+    assert.deepEqual([wentOn.stopped, wentOn.runsDone, wentOn.stage0?.tasks[0]?.runs, lines(out).map((l) => l.attempt), waitsOf(out).length], [null, 5, 5, [0, 0, 0, 0, 0], 1], 'five runs from their first attempt; the one wait stays on record');
+    assert.equal(logged.some((l) => l.includes('endpoint')), false, logged.join('\n'));
+  } finally { await endpoint.close().catch(() => undefined); }
+}));
+
+test('0 seconds: not at all - the attempt is taken while the endpoint is down, as it used to be', () => withRoot(async (root) => {
+  const endpoint = await endpointAt();
+  await endpoint.close();
+  try {
+    const driver = fakeDriver();
+    const report = await runAgentic({ tasks: join(root, 'tasks'), out: join(root, 'out'), config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: driver.execute, endpoint: endpoint.url, providerWaitS: 0 });
+    assert.deepEqual([report.runsDone, report.stopped, report.waited, existsSync(join(root, 'out', 'waits.jsonl'))], [5, null, { times: 0, ms: 0 }, false]);
+  } finally { await endpoint.close().catch(() => undefined); }
+}));
+
+test('the wait is a whole number of seconds, or nothing runs', () => withRoot(async (root) => {
+  for (const bad of [1.5, -1, Number.NaN]) {
+    await assert.rejects(runAgentic({ tasks: join(root, 'tasks'), out: join(root, 'out'), config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: fakeDriver().execute, endpoint: 'http://127.0.0.1:1/v1', providerWaitS: bad }), /the wait for the provider must be a whole number of seconds/);
+  }
+  assert.equal(existsSync(join(root, 'out')), false, 'nothing was started, not even the directory');
+  assert.equal(PROVIDER_WAIT_S, 30 * 60, 'half an hour unless the command says otherwise');
+}));
+
+test('stage 1 asks too: once before every attempt of every side, the ones taken again included', () => withRoot(async (root) => {
+  const endpoint = await endpointAt();
+  try {
+    const out = join(root, 'out');
+    // one pair is lost to the provider on its first attempt and settled on its second. A lost pair is taken again whole: whether the other side had already had its turn on the lost attempt decides what the pair costs - four attempts, or three
+    const driver = fakeDriver((c) => (c.stage === 1 && c.task === 't03' && c.run === 2 && c.attempt === 0 ? { kind: 'fault', fault: 'provider', why: 'the provider failed' } : undefined));
+    const report = await runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, stage0: true, stage1: true, check: fakeCheck(root), execute: driver.execute, endpoint: endpoint.url, providerWaitS: 3 });
+    const taken = 180 + (turn('t03', 2, 'control') < turn('t03', 2, 'evolved') ? 2 : 1);
+    assert.deepEqual([report.stopped, report.runsDone, driver.calls.length, report.evaluation?.voidPairs], [null, taken, taken, 0]);
+    assert.equal(endpoint.asked(), taken, 'one question before each of the attempts taken');
+  } finally { await endpoint.close(); }
 }));
 
 test('an out directory inside a git checkout is refused; under a node_modules with no checkout, the reading keeps the place', () => withRoot(async (root) => {
