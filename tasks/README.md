@@ -6,10 +6,12 @@ section 3: each one is a real defect of this repository, with the workspace as i
 was before the fix. An agent is given the workspace, the visible tests and
 `task.md`; tests it never sees decide whether it fixed the defect.
 
-The set as committed on 2026-12-14 fingerprints as `d07d3fd02e247aa6` (every
-file's path and bytes under `tasks/agentic`; `plan.json` of a run keeps it, and a
-changed set is a new evaluation). This file sits one level up on purpose: it is
-not part of the fingerprint.
+The set fingerprints as `d84943c8f1348249` (every file's path and bytes under
+`tasks/agentic`; `plan.json` of a run keeps it, and a changed set is a new
+evaluation). As first committed on 2026-12-14 it fingerprints as
+`d07d3fd02e247aa6`; it changed once, before any run of the protocol, and only in
+`stale-dedup` - "Adding a task" below says why. This file sits one level up on
+purpose: it is not part of the fingerprint.
 
 ## The tasks
 
@@ -64,6 +66,10 @@ node --import tsx scripts/check-agentic-tasks.mts tasks/agentic
 
 # 2. the three controls of every task, through the real command line
 npm run hmh -- bench --agentic=tasks/agentic
+
+# 3. the same controls with the scratch directory outside every checkout:
+#    a stage run keeps its scratch under --out, and at a budget of zero tokens it starts no run
+npm run hmh -- bench --agentic=tasks/agentic --stage0 --config=<file> --seed=1 --max-tokens=0 --out=<a directory outside every checkout>
 ```
 
 The first reads three things and names every problem it finds (`SHAPE`,
@@ -73,7 +79,16 @@ shallow clone. The second runs, for each task: the starting workspace must fail
 the truth tests and the truth tests must really run; the reference must pass; the
 alternate must pass. `15 of 15 tasks valid` is the line to look for.
 
-CI runs both the guard and its test on every push.
+Where the second runs matters. It keeps its scratch directory under the hmh
+home, which under `npm run hmh` is inside the repository - and there a test can
+borrow what the repository installed, so a task that passes may fail anywhere
+else (`stale-dedup` did; "Adding a task" below). The third is the same check in
+a scratch directory of your choosing: it exits 1 with `STOPPED: stopped at the
+token budget`, starts no run and spends nothing. The orchestrator does not
+refuse an out directory inside a checkout yet.
+
+CI runs the guard and its test on every push - the first of the three, not the
+controls.
 
 ## Adding a task
 
@@ -91,6 +106,20 @@ CI runs both the guard and its test on every push.
 - A workspace may not carry what the repository's credential gates refuse. One
   test file of `stale-dedup`'s commit is left out of its workspace for that
   reason (it holds a private network address).
+- A workspace must pass its controls outside every checkout. `stale-dedup`'s
+  commit also held `provider-transport.test.ts`, which starts a child process
+  with the bare name `tsx`; that name resolves only when a `node_modules` sits
+  above the workspace (the judge itself loads `tsx` by absolute path - the
+  child did not). In a checkout the controls passed and said nothing; with the
+  scratch directory outside one, four of the file's seven tests failed and the
+  set was refused. A dry run before stage 0 found it. The file and its driver
+  are left out of the workspace since 2026-12-14 and `visibleTests` is shorter
+  to match (21 files, 124 tests; the reference and the alternate pass); no
+  other byte of the set changed, and the model selection sample had not run
+  this task.
+- The same commit's `qrcode.test.ts` is not in the workspace either, and stays
+  out for the same reason: measured on this workspace, 3 of 3 pass inside a
+  checkout and 0 of 3 outside one.
 - The protocol asks for at least fifteen tasks. Whether a task leaves the null
   arm room to fail is not known until stage 0 measures it; a task every run passes
   or every run fails is left out of the main analysis (protocol section 4).
