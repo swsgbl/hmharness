@@ -1,0 +1,222 @@
+{
+ "what": "the model calibration sample taken before stage 0 of the pre-registered evaluation (website/evidence/experiments/prereg-eval-2026-12-14/README.md)",
+ "plan": "the rule was written before any run: PLAN.md of the sample, reproduced in calibration-plan.md beside this file",
+ "taskSet": "tasks/agentic, fingerprint d07d3fd02e247aa6",
+ "seed": 20261214,
+ "how": "each task alone in a one-task set directory, --stage0 --max-tokens=1: the budget is read before every run, so exactly one run was taken of each and the orchestrator stopped cleanly before the second",
+ "runs": [
+  {
+   "model": "GLM-5.3-Flash",
+   "task": "archive-readers",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/archive-readers--control--0--0",
+   "passed": true,
+   "tokens": 80906,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 3,
+    "truthTotal": 3,
+    "visiblePass": 7,
+    "visibleTotal": 7
+   },
+   "confined": 0,
+   "durationMs": 113481
+  },
+  {
+   "model": "GLM-5.3-Flash",
+   "task": "first-provider-route",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/first-provider-route--control--0--0",
+   "passed": true,
+   "tokens": 325176,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 5,
+    "truthTotal": 5,
+    "visiblePass": 5,
+    "visibleTotal": 5
+   },
+   "confined": 0,
+   "durationMs": 827528
+  },
+  {
+   "model": "GLM-5.3-Flash",
+   "task": "one-evidence-source",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/one-evidence-source--control--0--0",
+   "passed": true,
+   "tokens": 398908,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 5,
+    "truthTotal": 5,
+    "visiblePass": 15,
+    "visibleTotal": 15
+   },
+   "confined": 0,
+   "durationMs": 1038151
+  },
+  {
+   "model": "GLM-5.3-Flash",
+   "task": "regex-delimiter",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/regex-delimiter--control--0--0",
+   "passed": true,
+   "tokens": 174531,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 7,
+    "truthTotal": 7,
+    "visiblePass": 2,
+    "visibleTotal": 2
+   },
+   "confined": 0,
+   "durationMs": 523098
+  },
+  {
+   "model": "GLM-5.3-Flash",
+   "task": "skill-list-location",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/skill-list-location--control--0--0",
+   "passed": false,
+   "tokens": 23798,
+   "reason": "timeout",
+   "judge": null,
+   "confined": 0,
+   "durationMs": 1500490
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "task": "archive-readers",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/archive-readers--control--0--0",
+   "passed": true,
+   "tokens": 118477,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 3,
+    "truthTotal": 3,
+    "visiblePass": 7,
+    "visibleTotal": 7
+   },
+   "confined": 0,
+   "durationMs": 317606
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "task": "first-provider-route",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/first-provider-route--control--0--0",
+   "passed": true,
+   "tokens": 204869,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 5,
+    "truthTotal": 5,
+    "visiblePass": 5,
+    "visibleTotal": 5
+   },
+   "confined": 0,
+   "durationMs": 121437
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "task": "one-evidence-source",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/one-evidence-source--control--0--0",
+   "passed": false,
+   "tokens": 303731,
+   "reason": "final",
+   "judge": {
+    "outcome": "fail",
+    "reason": "assertion",
+    "truthPass": 4,
+    "truthTotal": 5,
+    "visiblePass": 15,
+    "visibleTotal": 15
+   },
+   "confined": 0,
+   "durationMs": 327944
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "task": "regex-delimiter",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/regex-delimiter--control--0--0",
+   "passed": true,
+   "tokens": 577247,
+   "reason": "final",
+   "judge": {
+    "outcome": "pass",
+    "reason": "ok",
+    "truthPass": 7,
+    "truthTotal": 7,
+    "visiblePass": 2,
+    "visibleTotal": 2
+   },
+   "confined": 0,
+   "durationMs": 310774
+  },
+  {
+   "model": "DeepSeek-V4.1-Flash",
+   "task": "skill-list-location",
+   "run": 0,
+   "arm": "control",
+   "attempt": 0,
+   "stage": 0,
+   "dir": "runs/skill-list-location--control--0--0",
+   "passed": false,
+   "tokens": 281951,
+   "reason": "final",
+   "judge": {
+    "outcome": "fail",
+    "reason": "assertion",
+    "truthPass": 3,
+    "truthTotal": 5,
+    "visiblePass": 3,
+    "visibleTotal": 3
+   },
+   "confined": 0,
+   "durationMs": 239156
+  }
+ ]
+}
