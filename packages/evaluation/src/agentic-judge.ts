@@ -16,6 +16,7 @@
  *   agent wrote is not the truth, and the judge does not run it.
  */
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { copyFile, cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AgenticTask } from './agentic-task.ts';
@@ -95,6 +96,20 @@ export const runTestFiles: RunTests = (cwd, files) => {
   const r = spawnSync(process.execPath, testRunnerArgs(files), { cwd, env, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 << 20, windowsHide: true });
   return { log: strip((r.stdout || '') + (r.stderr || '')), exit: r.status, timedOut: (r.error as { code?: string } | undefined)?.code === 'ETIMEDOUT' };
 };
+
+/** Every test file currently under `cwd`, by its path relative to it:
+ *  `*.test.ts`, `.mts`, `.cts`, `.mjs`, `.js` - the ones an agent created
+ *  too. node_modules and .git are left out. Sorted, so the same workspace
+ *  runs its tests in the same order every time. */
+export function discoverTests(cwd: string, rel = '', out: string[] = []): string[] {
+  for (const e of readdirSync(join(cwd, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (e.name !== 'node_modules' && e.name !== '.git') discoverTests(cwd, r, out);
+    } else if (/\.test\.(ts|mts|cts|mjs|js)$/.test(e.name)) out.push(r);
+  }
+  return rel ? out : out.sort();
+}
 
 export type JudgeOutcome = 'pass' | 'fail' | 'harness';
 /** ok: passed. assertion: a test failed. did-not-run: other tests came up

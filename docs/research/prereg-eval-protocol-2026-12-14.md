@@ -106,7 +106,8 @@
 | 作废的配对、效应量与区间、成本、代理信号、报告与第二遍点数（6.1–6.3、第 8 节） | 同上：`settlePairs`、`measuredTasks`、`effectSize`、`costReport`、`proxySignal`、`readEvaluation`、`reconcile` |
 | 示例与自测 | `website/evidence/experiments/selfevo-audit-2026-12-13/`：`prereg-power.mjs`（样本量）、`prereg-stages.mjs`（阶段 0 的读数与一份示例报告） |
 | agentic 任务的格式、判定、三条不用模型的对照（第 3 节） | `packages/evaluation/src/`：`agentic-task.ts`、`agentic-judge.ts`、`agentic-controls.ts`；命令行 `hmh bench --agentic=<目录>` |
-| agentic 运行器与冒烟对照（第 3、6.2 节） | 还在 `.audit/agentic`（未入库；阶段 3.4 的第三支搬进产品） |
+| agentic 运行的驱动：隔离的运行目录、围栏、越界写的记录（第 3、6.2 节） | `packages/cli/src/`：`agentic-driver.ts`、`agentic-oob-guard.ts`、`agentic-child-guard.ts`（越界写只记录、不拦截——6.2 说的「隔离破损算仪器的失败」靠的是读 trace，不是靠拦住） |
+| agentic 运行器（两条臂、顺序、阶段 0 / 阶段 1、报告）与冒烟对照 | 还在 `.audit/agentic`（未入库）；编排器是阶段 3.4 第三支的下半 |
 
 ## 10. 开销
 
