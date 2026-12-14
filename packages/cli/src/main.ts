@@ -563,6 +563,15 @@ usage:
   hmh bench --agentic=<dir>
                            are the agentic tasks in a directory valid? checks
                              their controls; no model is called
+  hmh bench --agentic=<dir> --stage0 --config=<file> --seed=N [--out=<dir>]
+                           stage 0 of the pre-registered evaluation: the
+                             control arm, five times on every valid task.
+                             Real model calls - the provider is read from that
+                             one config file, never from the real home
+  hmh bench --agentic=<dir> --stage1 --config=<file> --seed=N --skills=<dir>
+                           stage 1: both arms in the published order, then
+                             the report. [--control-skills=<dir>] for a shared
+                             baseline, [--max-tokens=N] to stop starting runs
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
@@ -729,8 +738,42 @@ flags:
     // back a claim. An invalid task is said in words, and the command fails.
     const agentic = rest.find((a) => a.startsWith('--agentic='));
     if (agentic) {
+      const dir = resolve(agentic.slice('--agentic='.length));
+      const flag = (name: string): string | undefined => rest.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+      if (rest.includes('--stage0') || rest.includes('--stage1')) {
+        // the two arms of the pre-registered evaluation: real model calls, on
+        // the one config file named. The real home is never read for a key.
+        const config = flag('config');
+        if (!config) {
+          process.stderr.write('hmh: a stage run needs --config=<file> - the one config file the provider is read from\n');
+          process.exitCode = 2;
+          return;
+        }
+        const { runAgentic, reportText } = await import('./agentic-run.ts');
+        try {
+          const report = await runAgentic({
+            tasks: dir,
+            out: resolve(flag('out') ?? join(homeDir(), 'bench', 'agentic', new Date().toISOString().replace(/[:.]/g, '-'))),
+            config: resolve(config),
+            skills: flag('skills') ? resolve(flag('skills')!) : undefined,
+            controlSkills: flag('control-skills') ? resolve(flag('control-skills')!) : undefined,
+            stage0: rest.includes('--stage0'),
+            stage1: rest.includes('--stage1'),
+            seed: flag('seed') === undefined ? undefined : Number(flag('seed')),
+            maxTokens: flag('max-tokens') === undefined ? undefined : Number(flag('max-tokens')),
+            log: (line: string) => { stdout.write(line + '\n'); },
+          });
+          stdout.write(`\n${reportText(report)}\n`);
+          // an evaluation that stopped is not a reading: say so with the exit code too
+          if (report.stopped) process.exitCode = 1;
+        } catch (e) {
+          process.stderr.write(`hmh: ${String((e as Error)?.message ?? e)}\n`);
+          process.exitCode = 2;
+        }
+        return;
+      }
       const { checkTaskSet } = await import('@hmharness/evaluation');
-      const checked = await checkTaskSet(resolve(agentic.slice('--agentic='.length)), join(homeDir(), 'tmp', 'agentic-controls'));
+      const checked = await checkTaskSet(dir, join(homeDir(), 'tmp', 'agentic-controls'));
       const valid = checked.filter((c) => c.ok).length;
       for (const c of checked) {
         const said = c.ok && c.controls

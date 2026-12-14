@@ -183,6 +183,13 @@ test('the report, from the records: the decision, the effect, the cost, and a se
   assert.deepEqual([report.measured.length, report.notMeasured, report.voidPairs, report.primary.verdict, report.primary.pairs, report.primary.better, report.primary.worse, report.primary.benefit], [12, [], 0, 'better', 12 * r, 7, 0, 2 ** -7]);
   assert.deepEqual([report.effect.pairs, report.effect.evolvedRate, report.effect.controlRate, report.effect.difference, report.cost.ratio, report.proxy, report.deviations], [12 * r, 1, (12 * r - 7) / (12 * r), 7 / (12 * r), 0.5, null, []]);
   assert.deepEqual(reconcile(report, runs), []);
+  // the same records with the other side of every pair written first (a published order puts them either way): which side comes first in the file is nothing
+  const turned: RunRecord[] = runs.map((x, i) => (i % 2 ? runs[i - 1]! : runs[i + 1]!));
+  assert.deepEqual(turned.map((x) => x.arm), runs.map((x) => (x.arm === 'evolved' ? 'control' : 'evolved')), 'every pair is written the other way round');
+  assert.deepEqual(reconcile(report, turned), [], 'a pair written control side first is a pair all the same');
+  // and a pair whose first attempt lost one side, judged on both at the second: counted once, where both were judged
+  const retaken: RunRecord[] = [...runs.filter((x) => !(x.task === 't0' && x.run === 0)), rec('t0', 0, 'evolved', true, { attempt: 0, tokens: 100 }), rec('t0', 0, 'control', null, { attempt: 0, fault: 'provider', tokens: null }), rec('t0', 0, 'evolved', true, { attempt: 1, tokens: 100 }), rec('t0', 0, 'control', false, { attempt: 1, tokens: 200 })];
+  assert.deepEqual(reconcile(report, retaken), [], 'a pair whose first attempt lost a side is counted once, where both were judged');
   // a report whose count was moved does not reconcile
   const moved = { ...report, primary: { ...report.primary, better: report.primary.better + 1 } };
   assert.deepEqual(reconcile(moved, runs), [`better pairs: the report says ${report.primary.better + 1}, the records hold ${report.primary.better}`]);
