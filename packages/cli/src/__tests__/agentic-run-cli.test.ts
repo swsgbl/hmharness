@@ -9,6 +9,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +55,8 @@ test('hmh bench --agentic with a stage flag: what is refused before a run is sta
   assert.deepEqual([badSeed.code, badSeed.err.trim()], [2, 'hmh: the seed must be a whole number']);
   const badBudget = await stage(['--stage0', `--config=${config}`, '--seed=11', '--max-tokens=1.5', `--out=${join(root, 'a')}`]);
   assert.deepEqual([badBudget.code, badBudget.err.trim()], [2, 'hmh: the token budget must be a whole number of tokens']);
+  const badWait = await stage(['--stage0', `--config=${config}`, '--seed=11', '--provider-wait=abc', `--out=${join(root, 'a')}`]);
+  assert.deepEqual([badWait.code, badWait.err.trim()], [2, 'hmh: the wait for the provider must be a whole number of seconds']);
   const noStage0 = await stage(['--stage1', `--config=${config}`, '--seed=11', `--out=${join(root, 'b')}`]);
   assert.deepEqual([noStage0.code, noStage0.err.trim()], [2, 'hmh: stage 0 has not been read on that directory: run --stage0 first']);
   const noModel = join(root, 'no-model.json');
@@ -76,6 +80,22 @@ test('hmh bench --agentic with a stage flag: what is refused before a run is sta
   assert.equal(existsSync(join(root, 'a')), false, 'a seed that is not a number writes nothing, not even the directory');
   // (the home's own skeleton has a bench/ directory as it is; what a stage run would add is under bench/agentic)
   assert.deepEqual([existsSync(join(home, 'bench', 'agentic')), readFileSync(config, 'utf8') === written], [false, true], 'the home got no output directory, and the file that was named is not touched');
+}));
+
+test('hmh bench --agentic --stage0: an endpoint that does not answer stops the command before any attempt - exit code 1, no record - and says how to go on', () => withHome(async (root, home) => {
+  const set = join(root, 'set');
+  validTask(set, 'real');
+  // a port nothing listens on: one that was just given up
+  const gone = createServer();
+  await new Promise<void>((r) => gone.listen(0, '127.0.0.1', () => r()));
+  const { port } = gone.address() as AddressInfo;
+  await new Promise<void>((r) => gone.close(() => r()));
+  const config = join(root, 'provider.json');
+  writeFileSync(config, JSON.stringify({ provider: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: KEY, model: 'm' } }));
+  const out = join(root, 'out');
+  const r = await cli(['bench', `--agentic=${set}`, '--stage0', `--config=${config}`, '--seed=11', `--out=${out}`, '--provider-wait=1'], home);
+  assert.deepEqual([r.code, last(r.out, 2)], [1, ['  instrument faults on record: 0 - listed, not counted as failures', 'STOPPED: real control 0: the provider\'s endpoint has not answered for 1 s, no further attempt was taken - run the same command again to go on from the records']], plain(r.out));
+  assert.deepEqual([existsSync(join(out, 'runs.jsonl')), existsSync(join(out, 'runs')), readFileSync(join(out, 'waits.jsonl'), 'utf8').trim().split('\n').length, readFileSync(join(out, 'plan.json'), 'utf8').includes('"seed": 11')], [false, false, 1, true], 'no run was started; the wait is on record beside the plan');
 }));
 
 test('hmh bench --agentic --stage0: stage 0 on one task, through the real command line and the real driver', () => withHome(async (root, home) => {
