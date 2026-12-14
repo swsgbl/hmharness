@@ -2816,15 +2816,17 @@ export async function tui(yes: boolean, noWeb = false, opts: { resumeAtStart?: b
     if (line === '/evolve') {
       rt.setBusy(true, '/evolve');
       try {
-        const { buildCaseRunner } = await import('@hmharness/evolution');
+        const { buildCaseRunner, carriedGateOf } = await import('@hmharness/evolution');
         const { chat } = await import('@hmharness/kernel');
         // 2026-11-25 root cause #2: the old runner here dropped the skills
         // prompt, so /evolve measured A against A. Shared case-runner now.
-        const runCase = buildCaseRunner({ chat: (msgs) => chat(resolveProvider(cfg, 'evolve'), msgs) });
+        const provider = resolveProvider(cfg, 'evolve');
+        const runCase = buildCaseRunner({ chat: (msgs) => chat(provider, msgs) });
         const report = await runEvolution({
           home,
-          provider: resolveProvider(cfg, 'evolve'),
+          provider,
           runCase: async (c, skillsPrompt) => (c.tools ? t.cmdEvolveHint : runCase(c, skillsPrompt ?? '')),
+          agentic: carriedGateOf(cfg, home, provider),
           log: (l) => rt.addText(l, 'dim'),
         });
         rt.addText(t.tuiEvolveDone(report.proposals.length, report.insightCount, report.noteCount));

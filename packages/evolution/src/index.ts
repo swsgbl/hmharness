@@ -13,6 +13,7 @@ export * from './skills.ts';
 export * from './bench.ts';
 export * from './case-runner.ts';
 export * from './evolve.ts';
+export * from './agentic-gate.ts';
 export * from './patches.ts';
 export * from './impact.ts';
 export * from './trial.ts';

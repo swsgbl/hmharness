@@ -51,6 +51,7 @@ import {
   type Tool,
 } from '@hmharness/kernel';
 import {
+  carriedGateOf,
   listSkills,
   listDrafts,
   promoteSkill,
@@ -62,6 +63,7 @@ import {
   type BenchCase,
   type CaseRunner,
 } from '@hmharness/evolution';
+import { registerCarriedRunner } from './agentic-gate.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { baseTools, buildRegistry, buildSystemPrompt, extendConversation, runAgentTask, strings, type Locale } from '@hmharness/agent';
 
@@ -403,10 +405,12 @@ async function repl(yes: boolean, initialHistory?: ChatMessage[], initialSession
           continue;
         }
         if (line === '/evolve') {
+          const provider = resolveProvider(cfg, 'evolve');
           const report = await runEvolution({
             home,
-            provider: resolveProvider(cfg, 'evolve'),
+            provider,
             runCase: makeCaseRunner(),
+            agentic: carriedGateOf(cfg, home, provider),
             log: (l) => stdout.write(DIM(`  ${l}\n`)),
           });
           stdout.write(t.tuiEvolveDone(report.proposals.length, report.insightCount, report.noteCount) + '\n');
@@ -508,6 +512,9 @@ async function main(): Promise<void> {
   const args = rawArgs.filter((a) => a !== '--yes' && a !== '-y' && a !== '--yolo' && !a.startsWith('--locale='));
   const [cmd, ...rest] = args;
   const arg = rest.join(' ');
+  // in this process, the tasks proposals carry are run by the cli's driver:
+  // the gate of a proposal's own task asks who can (agentic-gate.ts)
+  registerCarriedRunner();
 
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
     stdout.write(`hmh - self-evolving agent harness for HarmonyOS development
@@ -832,11 +839,13 @@ flags:
     const t = await uiStrings();
     const runCycle = async (n: number) => {
       stdout.write(CYAN('evolve') + DIM(` · ${t.evolveCycle(resolveProvider(cfg, 'evolve').model, n)}${everyMin ? '' : ' (one-shot)'}\n`));
+      const provider = resolveProvider(cfg, 'evolve');
       const report = await runEvolution({
         home: homeDir(),
-        provider: resolveProvider(cfg, 'evolve'),
+        provider,
         runCase: makeCaseRunner(),
         maxProposals: Number.isFinite(maxN) ? Math.min(Math.max(maxN, 0), 4) : 2,
+        agentic: carriedGateOf(cfg, homeDir(), provider),
         log: (l) => stdout.write(DIM(`  ${l}\n`)),
       });
       for (const o of report.outcomes) {

@@ -73,7 +73,7 @@ const isProvenance = (v: unknown): v is Record<string, string> =>
   });
 /** A task's id names a directory and a line in a report: letters, digits,
  *  dots, dashes and underscores from a letter or a digit - never a path. */
-const isTaskId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v);
+export const isTaskId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v);
 const exists = (p: string): Promise<boolean> => access(p).then(() => true, () => false);
 
 /** The task in `dir`. Throws one error listing every reason the directory

@@ -46,6 +46,19 @@ const counts = (r: JudgeResult): string => `truth ${r.truthTotal}, visible ${r.v
 
 /** The three controls as one verdict on the task. */
 export function controlsVerdict(c: ControlReadings): ControlsVerdict {
+  return verdictOf(c, true);
+}
+
+/** The same controls for a task a proposal brings (agentic-proposal-task.ts).
+ *  Nobody but its author wrote a second fix, so the task has no alternate and
+ *  is not asked for one; everything else is asked as it is. What that leaves
+ *  open - the truth may be written to the one fix - is why such a task may
+ *  back a proposal's own gate and no claim under the protocol. */
+export function proposalControlsVerdict(c: ControlReadings): ControlsVerdict {
+  return verdictOf(c, false);
+}
+
+function verdictOf(c: ControlReadings, alternateRequired: boolean): ControlsVerdict {
   const problems: string[] = [];
   if (!c.hasReference) problems.push('no reference solution in the task (reference/)');
   else if (c.reference.outcome !== 'pass') problems.push(`the reference solution does not pass: ${said(c.reference)}`);
@@ -56,8 +69,9 @@ export function controlsVerdict(c: ControlReadings): ControlsVerdict {
     if (c.setup.visiblePass !== c.setup.visibleTotal) problems.push(`the visible tests do not all pass on the starting workspace: ${c.setup.visiblePass}/${c.setup.visibleTotal}`);
   }
   if (!sameTests(c.setup, c.reference)) problems.push(`the starting workspace and the reference do not run the same tests (${counts(c.setup)} against ${counts(c.reference)})`);
-  if (c.alternate === null) problems.push('no alternate solution in the task (reference-alt/): the truth may be written to the one fix');
-  else {
+  if (c.alternate === null) {
+    if (alternateRequired) problems.push('no alternate solution in the task (reference-alt/): the truth may be written to the one fix');
+  } else {
     if (c.alternate.outcome !== 'pass') problems.push(`the alternate solution does not pass: ${said(c.alternate)}`);
     if (!sameTests(c.alternate, c.reference)) problems.push(`the alternate solution and the reference do not run the same tests (${counts(c.alternate)} against ${counts(c.reference)})`);
   }

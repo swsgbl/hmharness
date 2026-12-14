@@ -808,7 +808,9 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
  *  journal only; failures never surface into the user's chat. */
 async function triggerBackgroundEvolve(home: string): Promise<void> {
   try {
-    const { buildCaseRunner, runEvolution } = await import('@hmharness/evolution');
+    // the gate of a proposal's own task is read off the config here too: on
+    // in a process that registered a runner (the cli's), off with the reason otherwise - kept on the report
+    const { buildCaseRunner, carriedGateOf, runEvolution } = await import('@hmharness/evolution');
     const { defaultConfig, loadConfig, resolveProvider, chat } = await import('@hmharness/kernel');
     const cfg = await loadConfig();
     const provider = resolveProvider(cfg, 'evolve');
@@ -840,6 +842,7 @@ async function triggerBackgroundEvolve(home: string): Promise<void> {
         }
         return plainRunCase(c, skillsPrompt ?? '');
       },
+      agentic: carriedGateOf(cfg, home, provider),
       log: () => undefined,
     });
     void defaultConfig; // referenced for type stability of the dynamic import
