@@ -102,7 +102,9 @@
 | 余量与它的上界（第 4 节） | `packages/evolution/src/prereg.ts`：`headroomVerdict`、`nullUpperBound` |
 | 样本量与功效（第 5 节） | 同上：`runsNeeded`、`powerAt` |
 | 配对与判定（6.1） | 同上：`pairRuns`、`pairedOutcome`；精确尾概率是 `paired.ts` 的 `worseTail` |
-| 示例与自测 | `website/evidence/experiments/selfevo-audit-2026-12-13/prereg-power.mjs` |
+| 阶段 0 的读数、运行的顺序（第 4、5 节） | `packages/evolution/src/prereg-run.ts`：`stage0`、`schedule` |
+| 作废的配对、效应量与区间、成本、代理信号、报告与第二遍点数（6.1–6.3、第 8 节） | 同上：`settlePairs`、`measuredTasks`、`effectSize`、`costReport`、`proxySignal`、`readEvaluation`、`reconcile` |
+| 示例与自测 | `website/evidence/experiments/selfevo-audit-2026-12-13/`：`prereg-power.mjs`（样本量）、`prereg-stages.mjs`（阶段 0 的读数与一份示例报告） |
 | agentic 任务的格式、判定、三条不用模型的对照（第 3 节） | `packages/evaluation/src/`：`agentic-task.ts`、`agentic-judge.ts`、`agentic-controls.ts`；命令行 `hmh bench --agentic=<目录>` |
 | agentic 运行器与冒烟对照（第 3、6.2 节） | 还在 `.audit/agentic`（未入库；阶段 3.4 的第三支搬进产品） |
 

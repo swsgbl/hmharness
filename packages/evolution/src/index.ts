@@ -17,6 +17,7 @@ export * from './patches.ts';
 export * from './impact.ts';
 export * from './trial.ts';
 export * from './prereg.ts';
+export * from './prereg-run.ts';
 export * from './workflows.ts';
 export * from './knowledge.ts';
 export * from './radar.ts';
