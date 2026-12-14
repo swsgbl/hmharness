@@ -16,7 +16,6 @@
   "packages/kernel/src/__tests__/provider-abort.test.ts",
   "packages/kernel/src/__tests__/provider-auth.test.ts",
   "packages/kernel/src/__tests__/provider-images.test.ts",
-  "packages/kernel/src/__tests__/provider-transport.test.ts",
   "packages/kernel/src/__tests__/providers.test.ts",
   "packages/kernel/src/__tests__/router.test.ts",
   "packages/kernel/src/__tests__/session.test.ts",
