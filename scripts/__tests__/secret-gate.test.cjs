@@ -114,15 +114,21 @@ test('finds every key shape without any configured credential', () => {
       '0123456789abcdef0123456789abcdef.' + mix,
       ['freellmapi', mix.repeat(3)].join('-'),
       ['nvapi', mix.repeat(2) + '-AB'].join('-'),
+      // the shape of the AMD Radeon Cloud key (2026-12-14: the fourth provider key
+      // reached this machine, and no pattern knew it); built from a repeating run of digits
+      ['rc', '0123456789abcdef'.repeat(3)].join('-'),
     ];
     f.put('data/evidence.jsonl', samples.map((s, i) => JSON.stringify({ line: i, text: 'key ' + s + ' end' })).join('\n') + '\n');
+    // what is merely a word with the same start: a release candidate's name is not a key
+    f.put('data/words.txt', 'release candidate rc-1234abcd; a path src-file; rc-\n');
     const r = run(f, {}, ['--no-config']);
     assert.equal(r.status, 1);
     for (const s of samples) assert.ok(!r.stdout.includes(s), 'the gate printed a sample');
+    assert.ok(!r.stdout.includes('data/words.txt'), 'a short rc- word is not a key: ' + r.stdout);
     const found = new Set(r.stdout.split('\n').filter((l) => l.startsWith('data/evidence.jsonl:')).map((l) => l.replace(/^data\/evidence\.jsonl:\d+ \[([^\]]+)\].*$/, '$1')));
-    // the seven shapes are named here and not read back from the gate: a shape
+    // the eight shapes are named here and not read back from the gate: a shape
     // dropped or loosened in the gate must fail this test, not agree with it
-    assert.deepEqual(found, new Set(['sk- key', 'ark key', 'github token', 'npm token', 'zhipu key', 'freellmapi key', 'nvidia key']));
+    assert.deepEqual(found, new Set(['sk- key', 'ark key', 'github token', 'npm token', 'zhipu key', 'freellmapi key', 'nvidia key', 'amd key']));
     // every hit is on the line of its own sample
     assert.equal(r.stdout.split('\n').filter((l) => /^data\/evidence\.jsonl:\d+ \[/.test(l)).length, samples.length);
   } finally { f.cleanup(); }

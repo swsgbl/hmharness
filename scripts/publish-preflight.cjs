@@ -147,7 +147,7 @@ for (const name of packages) {
   } catch (e) { fail(name + ': npm pack --dry-run failed: ' + String(e.stderr || '').slice(0, 200)); }
 
   // 5. secret scan on dist (coarse)
-  const secretRe = /(?:sk-[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9]{20,}|freellmapi-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{30,})/;
+  const secretRe = /(?:sk-[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9]{20,}|freellmapi-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{30,}|\brc-[0-9a-f]{32,})/;
   let leaked = false;
   const scan = (d) => {
     for (const f of fs.readdirSync(d, { withFileTypes: true })) {

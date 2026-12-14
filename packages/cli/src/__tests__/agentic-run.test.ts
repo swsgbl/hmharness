@@ -529,18 +529,24 @@ test('a run directory left without an ending is put beside the run, and the run 
   mkdirSync(join(runDir, 'home'), { recursive: true });
   mkdirSync(join(runDir, 'ws'));
   writeFileSync(join(runDir, 'home', 'leftover.txt'), 'what a stopped run left in its home');
+  // the provider's file as the stopped run still had it: written before the driver starts, removed after it ends
+  writeFileSync(join(runDir, 'home', 'config.json'), JSON.stringify({ provider: setup.provider }, null, 2));
   writeFileSync(join(runDir, 'ws', 'greet.mjs'), 'half-finished');
   const out = await driverExecutor(setup)({ task, arm: 'evolved', run: 0, attempt: 0, stage: 1, runDir });
   assert.deepEqual(JSON.parse(readFileSync(join(runDir, 'found.json'), 'utf8')), { leftover: false, tampered: false }, 'the run found nothing of what was left there');
   assert.equal(readFileSync(join(`${runDir}--unfinished-1`, 'home', 'leftover.txt'), 'utf8'), 'what a stopped run left in its home', 'and what was left is kept, beside the run');
+  // ... all but the key: the file that holds it is taken out before the directory is put aside (2026-12-14)
+  assert.equal(existsSync(join(`${runDir}--unfinished-1`, 'home', 'config.json')), false, "the provider's file does not outlive the run it was written for, finished or not");
+  assert.equal(existsSync(join(`${runDir}--unfinished-1`, 'home')), true, 'the home itself is kept');
   assert.deepEqual([out.kind, out.kind === 'judged' ? out.passed : null], ['judged', false]);
   // a second one beside it takes the next number; a finished run is still only read
   rmSync(join(runDir, 'result.json'));
   rmSync(join(runDir, 'found.json'));
   mkdirSync(join(runDir, 'home'), { recursive: true });
   writeFileSync(join(runDir, 'home', 'leftover.txt'), 'again');
+  writeFileSync(join(runDir, 'home', 'config.json'), JSON.stringify({ provider: setup.provider }, null, 2));
   await driverExecutor(setup)({ task, arm: 'evolved', run: 0, attempt: 0, stage: 1, runDir });
-  assert.equal(existsSync(join(`${runDir}--unfinished-2`, 'home', 'leftover.txt')), true);
+  assert.deepEqual([existsSync(join(`${runDir}--unfinished-2`, 'home', 'leftover.txt')), existsSync(join(`${runDir}--unfinished-2`, 'home', 'config.json'))], [true, false], 'kept beside the run, the provider\'s file excepted');
   await driverExecutor(setup)({ task, arm: 'evolved', run: 0, attempt: 0, stage: 1, runDir });
   assert.deepEqual(readdirSync(join(root, 'runs')).sort(), ['real--evolved--0--0', 'real--evolved--0--0--unfinished-1', 'real--evolved--0--0--unfinished-2'], 'the finished run was read, not taken again');
   // a run that broke and left its error record - the driver writes it as JSON, indented - is read, not repeated: the driver is not started for it

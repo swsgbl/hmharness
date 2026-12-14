@@ -245,9 +245,13 @@ function copySkills(from: string, to: string): void {
 }
 
 /** A directory a run left without ending is not built on: the home would
- *  carry what the half-finished run wrote. It is put beside the run, named
- *  for what it is, and kept. */
+ *  carry what the half-finished run wrote. The provider's file is taken out
+ *  first - a run stopped between its start and its end leaves it there, key
+ *  and all (2026-12-14) - then the directory is put beside the run, named
+ *  for what it is, and kept. The rest of the home is kept as it was found:
+ *  it is what tells how far the run got. */
 function putAside(runDir: string): void {
+  rmSync(join(runDir, 'home', 'config.json'), { force: true });
   for (let n = 1; ; n++) {
     const aside = `${runDir}--unfinished-${n}`;
     if (existsSync(aside)) continue;

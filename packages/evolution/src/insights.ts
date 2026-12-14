@@ -65,6 +65,9 @@ const SECRET_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/g, label: 'zhipu-[REDACTED]' },
   { re: /\bfreellmapi-[A-Za-z0-9-]{16,}/g, label: 'freellmapi-[REDACTED]' },
   { re: /\bnvapi-[A-Za-z0-9_-]{20,}/g, label: 'nvapi-[REDACTED]' },
+  // AMD Radeon Cloud (2026-12-14): "rc-" and a long run of hexadecimal digits -
+  // a short one is how a release candidate is named
+  { re: /\brc-[0-9a-f]{32,}/g, label: 'rc-[REDACTED]' },
 ];
 const CONFIGURED_LABEL = '[REDACTED:key]';
 /** A field that holds a credential. Tested against the field's own name and
