@@ -130,6 +130,22 @@ test('a log as a verdict: a pass, a failing test, a test that did not run, a log
   assert.equal(verdictFromLog(logOf([['visible one', true]])).reason, 'truth-missing');
 });
 
+test('a passing line that names a test file is the file, which registered no test - not a test, once the files that ran are known; a failing one stays', () => {
+  const emptied = logOf([['sum.test.mjs', true], ['truth:repro the report', true]]);
+  // not told which files ran, the line reads as a test (as it did until 2026-12-14): every test passed and one went missing, and nothing says so
+  assert.deepEqual([verdictFromLog(emptied, { truth: 1, visible: 1 }).outcome, verdictFromLog(emptied).visibleTotal], ['pass', 1]);
+  // told: the file is no test, and one is missing against what the controls counted
+  const told = verdictFromLog(emptied, { truth: 1, visible: 1 }, ['sum.test.mjs', 'sum.truth.test.mjs']);
+  assert.deepEqual([told.outcome, told.reason, told.truthTotal, told.visibleTotal], ['fail', 'did-not-run', 1, 0]);
+  // by the path as run, or by its name alone
+  assert.deepEqual([verdictFromLog(logOf([['bench/cases/x.test.ts', true], ['truth:repro', true]]), null, ['bench/cases/x.test.ts']).visibleTotal, verdictFromLog(logOf([['x.test.ts', true], ['truth:repro', true]]), null, ['bench/cases/x.test.ts']).visibleTotal], [0, 0]);
+  // a test that merely looks like a file name, and is no file that ran, is a test
+  assert.equal(verdictFromLog(logOf([['looks.test.mjs', true], ['truth:repro', true]]), null, ['sum.test.mjs']).visibleTotal, 1);
+  // a file that crashed is against the run, the files known or not
+  const crashed = logOf([['sum.test.mjs', false], ['truth:repro', true]]);
+  assert.deepEqual([verdictFromLog(crashed, null, ['sum.test.mjs']).failed, verdictFromLog(crashed).failed], [['sum.test.mjs'], ['sum.test.mjs']]);
+});
+
 /* ---- the judge on a workspace ---- */
 
 test('the judge puts the visible tests back and the truth in, and runs only the tests the task names', async () => withTemp(async (root) => {
@@ -160,6 +176,18 @@ test('the judge puts the visible tests back and the truth in, and runs only the 
   const ref = await materializeWorkspace(task, join(root, 'ref'), 'reference');
   await writeFile(join(ref, 'agent-notes.txt'), 'left by a run');
   assert.deepEqual([await readFile(join(await materializeWorkspace(task, ref), 'sum.mjs'), 'utf8'), existsSync(join(ref, 'agent-notes.txt'))], [BROKEN, false]);
+}));
+
+test('the judge knows which files it ran: a visible test file that registered no test is not a passing test', async () => withTemp(async (root) => {
+  const dir = join(root, 'task');
+  await writeTask(dir);
+  const task = await loadAgenticTask(dir);
+  const ws = await materializeWorkspace(task, join(root, 'ws'));
+  // the reporter's line for a file that loaded and registered nothing, beside a truth test that passes
+  const emptied = (): RunTests => () => ({ log: logOf([['sum.test.mjs', true], ['truth:repro two numbers', true]]), exit: 0, timedOut: false });
+  const v = await judgeWorkspace(task, ws, { truth: 1, visible: 1 }, emptied());
+  assert.deepEqual([v.outcome, v.reason, v.visibleTotal], ['fail', 'did-not-run', 0], 'nothing failed, and one test is missing against what the controls counted');
+  assert.equal((await judgeWorkspace(task, ws, null, emptied())).outcome, 'pass', 'without the counts the controls took there is nothing to hold a run to - which is why a run is judged with them');
 }));
 
 test('a test run that did not finish is the run\'s failure, not the instrument\'s', async () => withTemp(async (root) => {

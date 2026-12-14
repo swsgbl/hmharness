@@ -18,7 +18,7 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { copyFile, cp, mkdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { AgenticTask } from './agentic-task.ts';
 
 /** The text of a terminal, without its colour codes. */
@@ -139,10 +139,16 @@ export interface TestCount {
 
 /** A test log as a verdict. `expect` is what the controls counted on this
  *  task: a log with other counts is a test that did not run - a file that
- *  crashed while loading, or went missing - and counts against the run. */
-export function verdictFromLog(log: string, expect?: TestCount | null): JudgeResult {
+ *  crashed while loading, or went missing - and counts against the run.
+ *  `files` are the test files that were run: a passing line that names one
+ *  of them is the file itself, which loaded and registered no test - not a
+ *  test. Until 2026-12-14 it counted as one that passed, and a run whose
+ *  every test passed while a data-driven one went missing read as all there
+ *  (found while the gate of a proposal's own task was tested). A failing
+ *  line that names a file is kept: a file that crashed is against the run. */
+export function verdictFromLog(log: string, expect?: TestCount | null, files: readonly string[] = []): JudgeResult {
   const r = parseTestLog(log);
-  const names = Object.keys(r.per);
+  const names = Object.keys(r.per).filter((n) => !(r.per[n] && files.some((f) => n === f || n === basename(f))));
   const truth = names.filter((n) => n.startsWith('truth:'));
   const visible = names.filter((n) => !n.startsWith('truth:'));
   const reproName = truth.find((n) => n.startsWith('truth:repro'));
@@ -185,6 +191,6 @@ export async function judgeWorkspace(task: AgenticTask, wsDir: string, expect?: 
     await copyFile(join(task.dir, 'truth', f), join(wsDir, f));
   }
   const r = run(wsDir, [...task.meta.visibleTests, ...task.meta.truthTests]);
-  const verdict = verdictFromLog(r.log, expect);
+  const verdict = verdictFromLog(r.log, expect, [...task.meta.visibleTests, ...task.meta.truthTests]);
   return r.timedOut ? { ...verdict, outcome: 'fail', reason: 'timed-out' } : verdict;
 }
