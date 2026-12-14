@@ -200,9 +200,12 @@ export function skillsToPrompt(entries: SkillEntry[]): string {
   }).join('\n');
 }
 
+/** The directory a candidate's draft is written to. */
+export const draftDir = (home: string, name: string): string => join(home, 'skills', 'draft', sanitize(name));
+
 /** Write (or overwrite) a draft; drafts are cheap and reversible by deletion. */
 export async function writeDraft(home: string, name: string, skillMd: string): Promise<string> {
-  const dir = join(home, 'skills', 'draft', sanitize(name));
+  const dir = draftDir(home, name);
   await mkdir(dir, { recursive: true });
   const file = join(dir, 'SKILL.md');
   await writeFile(file, skillMd, 'utf8');
@@ -216,7 +219,7 @@ const TARGET_FILE = 'target.json';
  *  beside the SKILL.md, so it travels with the skill from draft to canary to
  *  active. Written for a draft; a skill that names nothing has no file. */
 export async function writeSkillTarget(home: string, name: string, failureMode: string): Promise<void> {
-  const dir = join(home, 'skills', 'draft', sanitize(name));
+  const dir = draftDir(home, name);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, TARGET_FILE), JSON.stringify({ failureMode, since: new Date().toISOString() }) + '\n', 'utf8');
 }

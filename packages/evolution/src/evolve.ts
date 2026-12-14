@@ -21,6 +21,7 @@ import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outa
 import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, slotHolder, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
 import { appendMemory, readNotes } from './memory.ts';
 import { benchRepeats, caseSummary, describePaired, pairedVerdict, type PairedVerdict } from './paired.ts';
+import { GATE_NOT_SET, judgeCarriedTask, type AgenticGateVerdict, type CarriedGate, type GateOff } from './agentic-gate.ts';
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
 import { FRAMEWORK_OWNED_MODES, DECIDABLE_MODES, decidableNote, undecidableBecause, trajectorySignals, type FailureModeId, type Undecidable } from './session-audit.ts';
@@ -33,6 +34,11 @@ export interface SkillProposal {
    *  `hmh session audit` counts. Its impact is then measured on that mode
    *  (plan principle 15), not on whether an answer came. */
   failureMode?: FailureModeId;
+  /** A task the proposal carries, meant to reproduce the failure mode it
+   *  names - exactly as the model wrote it. It is read by nobody here: the
+   *  agentic gate's executor reads it strictly and checks it without a model
+   *  before anything is spent on it (agentic-gate.ts). Not kept in the log. */
+  task?: unknown;
 }
 
 export interface ProposalOutcome {
@@ -51,6 +57,10 @@ export interface ProposalOutcome {
    *  pairs went against the candidate, how many for it, and the one-sided
    *  probability of that or worse if the candidate were no worse (paired.ts) */
   paired?: PairedVerdict;
+  /** the task the proposal carried, judged on both arms (agentic-gate.ts):
+   *  the reading, or the reason the task was not run. Absent when the
+   *  proposal carried none, or when the gate is off. */
+  carriedTask?: { verdict: AgenticGateVerdict } | { refused: string };
   /** P0 lineage ledger: what fed this decision (provenance for impact
    *  attribution - which insights produced which skill, with which scores).
    *  Evolution-artifact genealogy is the GEPA/DGM archive lesson: decisions
@@ -71,6 +81,13 @@ export interface EvolveReport {
   noteCount: number;
   proposals: SkillProposal[];
   outcomes: ProposalOutcome[];
+  /** the tasks proposals carried this cycle and how each was judged on both
+   *  arms; absent when the gate is off or nothing carried a task */
+  agentic?: Array<{ name: string; verdict: AgenticGateVerdict | null; refused: string | null }>;
+  /** why the gate of a carried task did not run this cycle - the config does
+   *  not ask for it, or asks and nothing in the process can run a task; null
+   *  when it was on. Absent when the caller said nothing about it. */
+  agenticGate?: string | null;
   memoryDistilled: string | null;
   /** code-level evolution: proposed patches (DGM bridge) */
   codePatches?: Array<{ name: string; file: string; reason: string }>;
@@ -180,11 +197,21 @@ export async function runEvolution(opts: {
   maxProposals?: number;
   /** Skip the meta-model call and evaluate these proposals directly (tests / future UIs). */
   presetProposals?: SkillProposal[];
+  /** The agentic gate of a proposal's own task (stage 3.4, fifth part): off
+   *  unless given, because it needs real model calls. Given as what
+   *  carriedGateOf read (agentic-gate.ts): the gate, or the reason it is
+   *  off - which the cycle says and keeps on its report. */
+  agentic?: CarriedGate | GateOff;
   log?: (line: string) => void;
 }): Promise<EvolveReport> {
   const { home, provider, runCase } = opts;
   const maxProposals = opts.maxProposals ?? 2;
   const say = opts.log ?? (() => undefined);
+  // what the caller said of the gate: on, or off for the reason it gave - or
+  // off because it said nothing. Kept on the report, so a cycle that was
+  // asked for the gate and could not run it says so where its record is.
+  const gate: CarriedGate | null = opts.agentic && 'executor' in opts.agentic ? opts.agentic : null;
+  const gateOff: string = opts.agentic && 'off' in opts.agentic ? opts.agentic.off : GATE_NOT_SET;
   const report: EvolveReport = {
     time: new Date().toISOString(),
     model: provider.model,
@@ -194,6 +221,7 @@ export async function runEvolution(opts: {
     proposals: [],
     outcomes: [],
     memoryDistilled: null,
+    ...(opts.agentic ? { agenticGate: gate ? null : gateOff } : {}),
   };
 
   // P0 evolution budget gate (AZR "safety alarms" + cost control): a day's
@@ -319,7 +347,7 @@ export async function runEvolution(opts: {
   } else if (opts.presetProposals) {
     proposals = opts.presetProposals;
   } else {
-    proposals = await proposeSkills(provider, signals, say, ancestor ?? undefined, mergeWith ?? undefined);
+    proposals = await proposeSkills(provider, signals, say, ancestor ?? undefined, mergeWith ?? undefined, gate !== null);
     // AWM - workflow skills induced from repeated task archetypes, a higher
     // abstraction than per-mistake reflection, additive to the meta-model's
     // proposals - names no failure mode. Since 2026-12-14 a proposal that
@@ -329,7 +357,9 @@ export async function runEvolution(opts: {
     // the meta-call that cannot lead to a bench is not made.
     say('  awm skipped: a workflow proposal names no failure mode, so none could be benched');
   }
-  report.proposals = proposals;
+  // the task a proposal carries is the model's writing, not a record: what is
+  // logged is the proposal without it
+  report.proposals = proposals.map(({ task: _task, ...proposal }) => proposal);
 
   // 4b. Promotion quality floor (day-16 meta-audit): "no regression" alone
   // can promote a candidate that is still terrible when the BASELINE itself
@@ -343,6 +373,8 @@ export async function runEvolution(opts: {
 
   // 5. A/B gate each proposal on the train set.
   const draftsMd = new Map<string, string>();
+  const carriedByName = new Map<string, ProposalOutcome['carriedTask']>();
+  let gateTokens = gate?.maxTokens ?? 0; // what the gate may still spend in this cycle
   for (const p of proposals.slice(0, maxProposals)) {
     draftsMd.set(p.name, p.skill_md);
     say(`candidate "${p.name}": drafting + candidate bench`);
@@ -403,6 +435,29 @@ export async function runEvolution(opts: {
       // what the proposal said it means to fix travels with the skill: the
       // impact loop measures it on that failure mode
       await writeSkillTarget(home, p.name, p.failureMode);
+      // The task a proposal carries is judged on both arms before the bench
+      // (stage 3.4, fifth part) - only when the gate is on. A candidate its
+      // own task calls worse is rejected here, with the pairs said; any other
+      // reading leaves it to the bench as it was, and travels with its
+      // outcome. The budget is the cycle's: what one proposal's gate spent is
+      // gone before the next one's is read.
+      if (p.task !== undefined) {
+        if (gate) {
+          const carried = await judgeCarriedTask(p.task, p.name, gate.executor, { maxTokens: gateTokens, ...(gate.repeats !== undefined ? { repeats: gate.repeats } : {}) }, say);
+          if (carried.verdict) gateTokens -= carried.verdict.tokens;
+          report.agentic = [...(report.agentic ?? []), { name: p.name, verdict: carried.verdict, refused: carried.refused }];
+          carriedByName.set(p.name, carried.refused !== null ? { refused: carried.refused } : { verdict: carried.verdict! });
+          if (carried.verdict?.reading === 'worse') {
+            await deleteDraft(home, p.name);
+            await recordParetoEntry(home, { name: p.name, parentInsights: insightIds, rejectedReason: `the task it carries judged it worse (${carried.verdict.reason})`, scores: {}, metaModel: provider.model, at: new Date().toISOString() });
+            report.outcomes.push({ name: p.name, action: 'rejected', reason: `agentic gate on the task it carries: ${carried.verdict.reason}` });
+            say(`  rejected (agentic gate on the task it carries: ${carried.verdict.reason})`);
+            continue;
+          }
+        } else {
+          say(`  the task "${p.name}" carries is not judged: ${gateOff}`);
+        }
+      }
       const draftBlock = `## Draft skill under evaluation: ${p.name}\n\n${p.skill_md.slice(0, 4000)}`;
       const candidateInjection = `${skillsToPrompt(active)}\n${draftBlock}`;
       const candidateArm = await runArm(runCase, train, candidateInjection, trainRepeats);
@@ -597,6 +652,12 @@ export async function runEvolution(opts: {
       say(`  error: ${String(err).slice(0, 120)}`);
     }
   }
+  // what the gate read of a proposal's task travels with that proposal's
+  // outcome, whichever branch wrote it
+  for (const outcome of report.outcomes) {
+    const carried = carriedByName.get(outcome.name);
+    if (carried) outcome.carriedTask = carried;
+  }
 
   // Cognitive OS immutable audit (blueprint EV-011): every outcome of this
   // cycle lands in cognitive/evolution/audit.jsonl — promoted, rejected,
@@ -713,6 +774,8 @@ async function proposeSkills(
   say: (l: string) => void,
   ancestor?: { name: string; rejectedReason?: string; skillMd?: string; scores: { train?: number; holdout?: number } },
   mergeWith?: { name: string; rejectedReason?: string; skillMd?: string } | null,
+  /** whether a proposal may carry a task: only when the agentic gate is on */
+  askTask = false,
 ): Promise<SkillProposal[]> {
   const system = [
     'You are the evolution module of hmharness, a self-evolving agent framework for HarmonyOS development.',
@@ -728,7 +791,10 @@ async function proposeSkills(
     'When signals.trajectory.withTrajectory is 0, no record carries it yet and there is nothing a proposal could be judged by: respond with an empty array ([]).',
     // the list is read from the one the refusal goes by, so it cannot fall behind it
     `Never propose a skill for a failure the framework causes itself and repairs in code - ${FRAMEWORK_OWNED_MODES.join(', ')}. Such a proposal is dropped before anything is spent on it.`,
-    'Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<one of the ids above>"}] - no prose, no code fences. A proposal without a failureMode is held, not benched.',
+    ...(askTask
+      ? ['A proposal may carry the task that shows the failure mode it is for, as "task": {"md": "<what the agent is told>", "files": {"<path>": "<content>"}, "tests": {"<path>": "<content>"}, "truthTests": {"<path>": "<content>"}, "reference": {"<path>": "<content>"}}. Keep it small (a dozen short files at most): files is the starting workspace with the defect in it; tests are the tests the agent can see, which already pass there; truthTests are the tests it never sees, every one of them named "truth: ...", which fail on the starting workspace; reference is the fix, which passes them all. A task that does not hold up to this is refused with the reason and costs nothing - the proposal is then judged as if it carried none.']
+      : []),
+    `Respond with ONLY a JSON array: [{"name":"...","description":"...","skill_md":"...","failureMode":"<one of the ids above>"${askTask ? ', "task": {...} (optional)' : ''}}] - no prose, no code fences. A proposal without a failureMode is held, not benched.`,
   ].join('\n');
   // GEPA ancestor context: vary around a past rejection (its reason is the
   // lesson), optionally crossing with a complementary one - steady-state
@@ -780,7 +846,7 @@ export function proposalsFrom(raw: string): { kept: SkillProposal[]; refused: Ar
       const why = undecidableBecause(failureMode);
       if (why) { refused.push({ name: o.name, failureMode, reason: why }); continue; }
     }
-    kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}) });
+    kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}), ...(o.task !== undefined ? { task: o.task } : {}) });
   }
   return { kept, refused };
 }

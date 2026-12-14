@@ -154,6 +154,17 @@ export interface HmhConfig {
   evolution?: {
     /** Enable the code-patch (self-modification) step. Default false. */
     autoPatch?: boolean;
+    /** The gate of a proposal's own task (stage 3.4, fifth part). Off unless
+     *  this is set. On, a proposal of the evolution loop may carry a task
+     *  that reproduces the failure mode it names, and the candidate is run on
+     *  it under both arms before its bench: a candidate its own task calls
+     *  worse is rejected there. Know what it means to turn it on: real model
+     *  calls - `maxTokens` is read before every run, and no further run
+     *  starts in a cycle once that many were spent - and the tests the model
+     *  wrote for its task run as real processes on this machine, under no
+     *  fence, before anything is spent on the task. `repeats`: pairs an arm
+     *  is run - 6 unless given, never fewer than 2 or more than 6. */
+    agenticGate?: { maxTokens: number; repeats?: number };
   };
   /** Named vendor endpoints for multi-provider routing. */
   providers?: Record<string, ProviderConfig>;

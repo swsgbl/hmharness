@@ -218,7 +218,8 @@ export interface DriverSetup {
 const SELF = fileURLToPath(import.meta.url);
 /** The driver as this file finds it: the same directory, in the same shape. */
 export const DRIVER = join(dirname(SELF), `agentic-driver${SELF.endsWith('.ts') ? '.ts' : '.js'}`);
-const LOADER: string | null = SELF.endsWith('.ts') ? (() => { try { return import.meta.resolve('tsx'); } catch { return 'tsx'; } })() : null;
+/** The loader the driver is started with; the gate of a proposal's task starts it the same way (agentic-gate.ts). */
+export const LOADER: string | null = SELF.endsWith('.ts') ? (() => { try { return import.meta.resolve('tsx'); } catch { return 'tsx'; } })() : null;
 
 interface Ended { exit: number | null; timedOut: boolean; stderr: string }
 
