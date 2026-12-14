@@ -38,7 +38,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSyn
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseJsonText, type ProviderConfig } from '@hmharness/kernel';
-import { checkTaskSet, judgeWorkspace, loadAgenticTask, type AgenticTask, type JudgeResult, type TaskSetCheck, type TestCount } from '@hmharness/evaluation';
+import { checkTaskSet, isolationOf, judgeWorkspace, loadAgenticTask, type AgenticTask, type JudgeResult, type TaskSetCheck, type TestCount } from '@hmharness/evaluation';
 import { MAX_ATTEMPTS, PREREG_NULL_RUNS, readEvaluation, reconcile, schedule, stage0, type EvaluationReport, type PlannedRun, type Reading, type RunRecord, type Stage0 } from '@hmharness/evolution';
 import type { DriverResult } from './agentic-driver.ts';
 
@@ -294,7 +294,7 @@ export function driverExecutor(setup: DriverSetup): Execute {
 /* ------------------------------ the two stages ------------------------------ */
 
 interface Key { stage: 0 | 1; task: AgenticTask; arm: Arm; run: number }
-interface Ctx { opts: RunOptions; tasks: readonly AgenticTask[]; seed: number; records: RunLine[]; file: string; execute: Execute; runsDone: number; stopped: string | null }
+interface Ctx { opts: RunOptions; tasks: readonly AgenticTask[]; seed: number; records: RunLine[]; file: string; execute: Execute; runsDone: number; stopped: string | null; /** said when a node_modules sits above the out directory (isolationOf) */ under?: string }
 
 /** One run of one attempt: the driver's answer, on record the moment it is in. */
 async function runOnce(ctx: Ctx, key: Key, attempt: number): Promise<Outcome> {
@@ -540,10 +540,12 @@ export interface RunReport {
   spent: { stage0: number; stage1: number };
   /** the null arm's judged runs and what one cost in the middle; no middle when none reported tokens */
   nullArm: { runs: number; median: number | null };
+  /** said when a node_modules sits above the out directory and no checkout does: the reading keeps the place */
+  under?: string;
 }
 
 /** What every report of this directory says, whatever stage was asked for. */
-const finished = (ctx: Ctx): Pick<RunReport, 'stopped' | 'runsDone' | 'instrumentFaults' | 'spent' | 'nullArm'> => ({ stopped: ctx.stopped, runsDone: ctx.runsDone, instrumentFaults: ctx.records.filter((r) => r.fault === 'instrument').length, spent: spentOf(ctx.records), nullArm: nullArmOf(ctx.records) });
+const finished = (ctx: Ctx): Pick<RunReport, 'stopped' | 'runsDone' | 'instrumentFaults' | 'spent' | 'nullArm' | 'under'> => ({ stopped: ctx.stopped, runsDone: ctx.runsDone, instrumentFaults: ctx.records.filter((r) => r.fault === 'instrument').length, spent: spentOf(ctx.records), nullArm: nullArmOf(ctx.records), under: ctx.under });
 
 const pct = (x: number | null | undefined): string => (x === null || x === undefined ? '?' : `${(x * 100).toFixed(1)}%`);
 const num = (x: number | null | undefined, digits = 3): string => (x === null || x === undefined ? '?' : x.toFixed(digits));
@@ -576,6 +578,7 @@ export function reportText(report: RunReport): string {
     out.push(e.deviations.length ? `  deviations:\n${e.deviations.map((d) => `    ${d}`).join('\n')}` : '  no deviation from the protocol');
     out.push(report.secondCount.length ? `  SECOND COUNT DIFFERS:\n${report.secondCount.map((d) => `    ${d}`).join('\n')}` : '  second count: agrees');
   }
+  if (report.under) out.push(`  WHERE THE WORKSPACES SAT: ${report.under}`);
   out.push(`  instrument faults on record: ${report.instrumentFaults} - listed, not counted as failures`);
   out.push(report.stopped ? `STOPPED: ${report.stopped}` : `done: ${report.runsDone} run${report.runsDone === 1 ? '' : 's'} started by this call`);
   return out.join('\n');
@@ -584,10 +587,18 @@ export function reportText(report: RunReport): string {
 /** Check the set, read the one provider, write the seed down, then run the
  *  stage asked for. Without a stage flag it is stage 0; with both it is
  *  stage 0 and then stage 1 when stage 0 says run - and stopped, with the
- *  reason, when stage 0 says no. */
+ *  reason, when stage 0 says no. Nothing runs inside a git checkout that holds
+ *  a node_modules: the tests of a workspace there could load what it installed.
+ *  A node_modules above the out directory with no checkout around is said, and
+ *  kept with the report (`under`). */
 export async function runAgentic(opts: RunOptions): Promise<RunReport> {
   if (opts.seed !== undefined && !Number.isSafeInteger(opts.seed)) throw new Error('the seed must be a whole number');
   if (opts.maxTokens !== undefined && !(Number.isSafeInteger(opts.maxTokens) && opts.maxTokens >= 0)) throw new Error('the token budget must be a whole number of tokens');
+  // before the controls, before anything is read: inside a checkout the tests of a workspace can load what it installed
+  const isolation = isolationOf(opts.out);
+  if ('refused' in isolation) throw new Error(isolation.refused);
+  const under = 'caveat' in isolation ? isolation.caveat : undefined;
+  if (under) opts.log?.(under);
   const scratch = join(opts.out, '.controls');
   const checked = await (opts.check ?? checkTaskSet)(opts.tasks, scratch);
   rmSync(scratch, { recursive: true, force: true });
@@ -613,7 +624,7 @@ export async function runAgentic(opts: RunOptions): Promise<RunReport> {
   const seed = settlePlan(opts.out, { seed: opts.seed, model: provider.model, tasks: fingerprint(opts.tasks), ...(opts.stage1 ? { skills, controlSkills } : {}) });
   const file = join(opts.out, RECORDS);
   const execute = opts.execute ?? driverExecutor({ driver: DRIVER, loader: LOADER, provider, skills: opts.skills ?? null, controlSkills: opts.controlSkills ?? null, expect: (t) => expect.get(t.meta.id) ?? null });
-  const ctx: Ctx = { opts, tasks, seed, records: readRecords(file), file, execute, runsDone: 0, stopped: null };
+  const ctx: Ctx = { opts, tasks, seed, records: readRecords(file), file, execute, runsDone: 0, stopped: null, under };
   if (opts.stage1 && !opts.stage0) return stageOne(ctx, null);
   const first = await stageZero(ctx);
   if (!opts.stage1 || ctx.stopped) return { ...finished(ctx), stage0: first, evaluation: null, secondCount: [] };

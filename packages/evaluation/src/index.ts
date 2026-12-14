@@ -13,4 +13,5 @@ export * from './agentic-task.ts';
 export * from './agentic-judge.ts';
 export * from './agentic-controls.ts';
 export * from './agentic-set.ts';
+export * from './agentic-isolation.ts';
 export * from './agentic-proposal-task.ts';

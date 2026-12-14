@@ -567,9 +567,11 @@ usage:
   hmh mcp                  show configured MCP servers and their tools
   hmh evolve [--every=N]   self-evolution cycle (or resident loop)
   hmh bench [--impact]     run the evolution bench / canary A/B report
-  hmh bench --agentic=<dir>
+  hmh bench --agentic=<dir> [--out=<dir>]
                            are the agentic tasks in a directory valid? checks
-                             their controls; no model is called
+                             their controls; no model is called. [--out=<dir>]
+                             is where the copies of the workspaces go (else
+                             under the home); it must be outside every checkout
   hmh bench --agentic=<dir> --stage0 --config=<file> --seed=N [--out=<dir>]
                            stage 0 of the pre-registered evaluation: the
                              control arm, five times on every valid task.
@@ -779,8 +781,20 @@ flags:
         }
         return;
       }
-      const { checkTaskSet } = await import('@hmharness/evaluation');
-      const checked = await checkTaskSet(dir, join(homeDir(), 'tmp', 'agentic-controls'));
+      const { checkTaskSet, isolationOf } = await import('@hmharness/evaluation');
+      // the controls' copies of the workspaces go under --out when it is given, else under the home. Inside a git
+      // checkout that holds a node_modules a test of a workspace could load what it installed, so there nothing
+      // is checked: said, with the way out. A node_modules with no checkout around is only said.
+      const scratchRoot = flag('out') ? resolve(flag('out')!) : join(homeDir(), 'tmp', 'agentic-controls');
+      const isolation = isolationOf(scratchRoot);
+      if ('refused' in isolation) {
+        process.stderr.write(`hmh: ${isolation.refused} (--out=<dir>)\n`);
+        process.exitCode = 2;
+        return;
+      }
+      const checked = await checkTaskSet(dir, flag('out') ? join(scratchRoot, '.controls') : scratchRoot);
+      // the copies are gone; under --out the empty directory that held them goes too, as the stage runs leave it
+      if (flag('out')) await rm(join(scratchRoot, '.controls'), { recursive: true, force: true });
       const valid = checked.filter((c) => c.ok).length;
       for (const c of checked) {
         const said = c.ok && c.controls
@@ -789,6 +803,8 @@ flags:
         stdout.write(`${c.ok ? GREEN('VALID') : RED('INVALID')} ${basename(c.dir)} — ${said}\n`);
       }
       stdout.write(checked.length ? `\n${valid} of ${checked.length} tasks valid (no model was called)\n` : 'no tasks in that directory\n');
+      // what passed here may not pass elsewhere: the place is said with the reading
+      if (checked.length && 'caveat' in isolation) stdout.write(`WHERE THE WORKSPACES SAT: ${isolation.caveat}\n`);
       // a set with nothing in it has not been checked
       if (!checked.length || valid !== checked.length) process.exitCode = 1;
       return;
