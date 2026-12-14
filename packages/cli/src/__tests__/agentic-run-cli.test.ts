@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolationOf } from '@hmharness/evaluation';
 import { validTask } from './agentic-fixture.ts';
 import { scriptedWorker } from './scripted-worker.ts';
 
@@ -89,7 +90,13 @@ test('hmh bench --agentic --stage0: stage 0 on one task, through the real comman
     const stage = (extra: string[]) => cli(['bench', `--agentic=${set}`, '--stage0', `--config=${config}`, ...extra], home);
     const r = await stage(['--seed=11', `--out=${out}`]);
     assert.equal(r.code, 0, `${plain(r.out)}${r.err}`);
-    const said = plain(r.out).trimEnd().split('\n');
+    // on a machine whose temporary directory is under a node_modules with no checkout around it, the place is said
+    // twice: once as it goes, once in the report. The lines are taken out here and checked on their own.
+    const place = isolationOf(out);
+    const ofThePlace = 'caveat' in place ? [place.caveat, `  WHERE THE WORKSPACES SAT: ${place.caveat}`] : [];
+    const raw = plain(r.out).trimEnd().split('\n');
+    assert.deepEqual(ofThePlace.map((l) => raw.includes(l)), ofThePlace.map(() => true), 'said when there is something installed above, not otherwise');
+    const said = raw.filter((l) => !ofThePlace.includes(l));
     assert.deepEqual(said.slice(0, 5).map((l) => l.replace(/\d+ tokens$/, 'N tokens')), Array.from({ length: 5 }, (_, i) => `real control ${i} attempt 0: FAIL (truth 0/1, visible 1/1; final) N tokens`), 'a line for every run, as it ends');
     // the kernel counts what was sent and got, even from a model that reports no usage of its own
     const tokens = said.slice(0, 5).map((l) => Number(/ (\d+) tokens$/.exec(l)![1]));
