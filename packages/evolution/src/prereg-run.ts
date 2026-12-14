@@ -401,7 +401,8 @@ export function reconcile(report: EvaluationReport, records: readonly RunRecord[
   const sorted = [...records].sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0));
   for (const r of sorted) {
     const attempt = r.attempt ?? 0;
-    const id = `${r.task}\u0000${r.run}\u0000${attempt}`;
+    // one line per side: a pair written control side first used to be skipped whole (2026-12-14, 60 pairs read as 33)
+    const id = `${r.task}\u0000${r.run}\u0000${attempt}\u0000${r.arm}`;
     if (seen.has(id) || !report.measured.includes(r.task)) continue;
     seen.add(id);
     const other = sorted.find((o) => o.task === r.task && o.run === r.run && (o.attempt ?? 0) === attempt && o.arm !== r.arm);
