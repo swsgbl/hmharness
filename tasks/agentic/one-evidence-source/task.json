@@ -1,0 +1,12 @@
+{
+ "id": "one-evidence-source",
+ "source": "real defect, fixed by commit 1714cd0 (PR #24)",
+ "visibleTests": [
+  "packages/sandbox/src/__tests__/microvm.test.ts"
+ ],
+ "truthTests": [
+  "packages/sandbox/src/__tests__/evidence.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1800000
+}

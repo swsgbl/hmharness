@@ -1,0 +1,12 @@
+{
+ "id": "skill-list-location",
+ "source": "real defect, fixed by commit 819c65f (PR #43)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/skills.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/skills.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

@@ -1,0 +1,12 @@
+{
+ "id": "archive-readers",
+ "source": "real defect, fixed by commit 0df9575 (PR #53)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/insights-redact.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/insights-archive.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

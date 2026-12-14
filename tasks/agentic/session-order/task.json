@@ -1,0 +1,12 @@
+{
+ "id": "session-order",
+ "source": "real defect, fixed by commit ba37b39 (PR #47)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/session.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/session-ties.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1800000
+}

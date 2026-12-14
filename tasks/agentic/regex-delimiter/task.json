@@ -1,0 +1,15 @@
+{
+ "id": "regex-delimiter",
+ "source": "real defect, fixed by commit 8677927 (PR #41)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/bench.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/bench.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000,
+ "provenance": {
+  "bench/cases/": "c7fa487:website/evidence/experiments/three-arm-v2-2026-10-28/gate-home/bench/cases/"
+ }
+}

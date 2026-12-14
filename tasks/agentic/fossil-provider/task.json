@@ -1,0 +1,12 @@
+{
+ "id": "fossil-provider",
+ "source": "real defect, fixed by commit 5515994 (on the main line directly; no pull request)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/providers.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/config-fossil.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

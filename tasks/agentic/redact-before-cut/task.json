@@ -1,0 +1,12 @@
+{
+ "id": "redact-before-cut",
+ "source": "real defect, fixed by commit 710f7c7 (PR #56)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/insights-redact.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/insights.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

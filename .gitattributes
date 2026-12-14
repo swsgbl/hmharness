@@ -11,3 +11,11 @@
 website/evidence/raw/** -text
 website/evidence-ds-*/raw/** -text
 website/evidence-new/raw/** -text
+
+# The agentic task set is bytes, not text, for the same reason. Every file under a
+# task's ws/ and reference/ is the bytes of a commit of this repository's history,
+# and scripts/check-agentic-tasks.mts reads each one against that commit. With a
+# line-ending conversion a fresh Windows checkout would fail that reading on every
+# file (2026-12-14: the builder's own copy of 35 case files came out CRLF from an
+# autocrlf working tree while the history held LF).
+tasks/agentic/** -text

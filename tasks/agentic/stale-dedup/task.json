@@ -1,0 +1,33 @@
+{
+ "id": "stale-dedup",
+ "source": "real defect, fixed by commit 5b9cb67 (PR #42)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/adaptive-router.test.ts",
+  "packages/kernel/src/__tests__/capability.test.ts",
+  "packages/kernel/src/__tests__/context-headstone.test.ts",
+  "packages/kernel/src/__tests__/context.test.ts",
+  "packages/kernel/src/__tests__/loop-badargs.test.ts",
+  "packages/kernel/src/__tests__/loop-budget.test.ts",
+  "packages/kernel/src/__tests__/loop-gate.test.ts",
+  "packages/kernel/src/__tests__/loop-inject.test.ts",
+  "packages/kernel/src/__tests__/loop-parallel.test.ts",
+  "packages/kernel/src/__tests__/mcp.test.ts",
+  "packages/kernel/src/__tests__/mcp2026.test.ts",
+  "packages/kernel/src/__tests__/provider-abort.test.ts",
+  "packages/kernel/src/__tests__/provider-auth.test.ts",
+  "packages/kernel/src/__tests__/provider-images.test.ts",
+  "packages/kernel/src/__tests__/provider-transport.test.ts",
+  "packages/kernel/src/__tests__/providers.test.ts",
+  "packages/kernel/src/__tests__/router.test.ts",
+  "packages/kernel/src/__tests__/session.test.ts",
+  "packages/kernel/src/__tests__/shellgate.test.ts",
+  "packages/kernel/src/__tests__/stream-resilience.test.ts",
+  "packages/kernel/src/__tests__/upgrade-foundation.test.ts",
+  "packages/kernel/src/__tests__/vision-routing.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/loop.stale.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1800000
+}

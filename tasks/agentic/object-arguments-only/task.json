@@ -1,0 +1,12 @@
+{
+ "id": "object-arguments-only",
+ "source": "real defect, fixed by commit cdc2a45 (on the main line directly; no pull request)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/loop-badargs.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/loop-nonobject.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1800000
+}

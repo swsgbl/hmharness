@@ -12,3 +12,4 @@ export * from './research-gate.ts';
 export * from './agentic-task.ts';
 export * from './agentic-judge.ts';
 export * from './agentic-controls.ts';
+export * from './agentic-set.ts';
