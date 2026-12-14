@@ -131,3 +131,11 @@ repository and are wiped from the run's home when the run ends. The workspaces
 are copies under the out directory (`--out`): give it a directory with no
 `node_modules` above it at all - the command refuses inside a git checkout, and
 says in its report when anything else is installed above.
+
+No attempt is taken while the provider's endpoint does not answer. Before every
+attempt the orchestrator asks it - a GET of the model list under the base
+address, no key sent; any status is an answer - and waits while nothing comes
+back, up to thirty minutes (`--provider-wait=<seconds>`; 0: not at all). An
+endpoint still down then stops the evaluation with the reason, nothing taken;
+the same command goes on from its records. Each wait is a line of `waits.jsonl`
+in the out directory, and is counted in the report.
