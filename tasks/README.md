@@ -64,12 +64,9 @@ own writing; a review reads those, and the controls below run them.
 # 1. shape and provenance against this repository's history (about six seconds)
 node --import tsx scripts/check-agentic-tasks.mts tasks/agentic
 
-# 2. the three controls of every task, through the real command line
-npm run hmh -- bench --agentic=tasks/agentic
-
-# 3. the same controls with the scratch directory outside every checkout:
-#    a stage run keeps its scratch under --out, and at a budget of zero tokens it starts no run
-npm run hmh -- bench --agentic=tasks/agentic --stage0 --config=<file> --seed=1 --max-tokens=0 --out=<a directory outside every checkout>
+# 2. the three controls of every task, through the real command line, with the
+#    copies of the workspaces under --out: give it a directory outside every checkout
+npm run hmh -- bench --agentic=tasks/agentic --out=<a directory outside the repository>
 ```
 
 The first reads three things and names every problem it finds (`SHAPE`,
@@ -79,15 +76,16 @@ shallow clone. The second runs, for each task: the starting workspace must fail
 the truth tests and the truth tests must really run; the reference must pass; the
 alternate must pass. `15 of 15 tasks valid` is the line to look for.
 
-Where the second runs matters. It keeps its scratch directory under the hmh
-home, which under `npm run hmh` is inside the repository - and there a test can
-borrow what the repository installed, so a task that passes may fail anywhere
-else (`stale-dedup` did; "Adding a task" below). The third is the same check in
-a scratch directory of your choosing: it exits 1 with `STOPPED: stopped at the
-token budget`, starts no run and spends nothing. The orchestrator does not
-refuse an out directory inside a checkout yet.
+Where the copies of the workspaces go matters. Node resolves a bare package name
+upward, so under a directory that holds a `node_modules` a test can load what was
+installed there, and a task that passes may fail anywhere else (`stale-dedup`
+did; "Adding a task" below). So nothing is run inside a git checkout that holds
+a `node_modules`: the command refuses, names the directory and says to give
+another. Under `--out` - or under the hmh home when it is not given - any other
+`node_modules` above the scratch directory is said in a line,
+`WHERE THE WORKSPACES SAT`; a stage run keeps it in its report (`under`).
 
-CI runs the guard and its test on every push - the first of the three, not the
+CI runs the guard and its test on every push - the first of the two, not the
 controls.
 
 ## Adding a task
@@ -129,4 +127,7 @@ controls.
 `hmh bench --agentic=tasks/agentic --stage0 --config=<file> --seed=<n>` calls a
 real model and spends real tokens; what must be written down first, and when a
 result may be looked at, is in the protocol document. The keys live outside the
-repository and are wiped from the run's home when the run ends.
+repository and are wiped from the run's home when the run ends. The workspaces
+are copies under the out directory (`--out`): give it a directory with no
+`node_modules` above it at all - the command refuses inside a git checkout, and
+says in its report when anything else is installed above.

@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,3 +86,36 @@ test('hmh bench --agentic: a set where every task is valid passes', async () => 
   assert.equal(r2.code, 1);
   assert.ok(lineWith(plain(r2.out), 'INVALID broken').includes('visibleTests must be a list of workspace paths'), plain(r2.out));
 }));
+
+test('hmh bench --agentic: refused inside a git checkout, --out names another place, a node_modules with no checkout is only said', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hmh-agentic-cli-'));
+  try {
+    // the copies of the workspaces went under the home; inside a checkout a test can load what it installed
+    // (stale-dedup passed its controls there and read 127/131 outside, 2026-12-14)
+    const set = join(root, 'set'), checkout = join(root, 'checkout'), home = join(checkout, 'home');
+    await mkdir(join(checkout, 'node_modules'), { recursive: true });
+    await writeFile(join(checkout, '.git'), 'gitdir: nowhere\n');
+    await writeTask(join(set, 'sum-broken'), 'sum-broken');
+    const refused = await cli(['bench', `--agentic=${set}`], home);
+    assert.equal(refused.code, 2, `nothing is checked inside a checkout\n${refused.out}${refused.err}`);
+    assert.ok(refused.err.includes(`${join(home, 'tmp', 'agentic-controls')} is inside the checkout ${checkout}, and a node_modules sits above it (${checkout})`), refused.err);
+    assert.ok(refused.err.trim().endsWith('(--out=<dir>)'), 'the way out is named');
+    assert.equal(plain(refused.out).includes('tasks valid'), false, 'no task was read as valid or not');
+    assert.equal(existsSync(join(home, 'tmp', 'agentic-controls')), false, 'no copy was made');
+    // --out inside the checkout is refused like the home was
+    const inner = join(checkout, 'out');
+    const again = await cli(['bench', `--agentic=${set}`, `--out=${inner}`], home);
+    assert.deepEqual([again.code, again.err.includes(`${inner} is inside the checkout ${checkout}`), existsSync(inner)], [2, true, false]);
+    // --out under a node_modules with no git checkout around: the controls run there, their copies are taken away afterwards, and the place is said with the reading
+    const holder = join(root, 'holder');
+    await mkdir(join(holder, 'node_modules'), { recursive: true });
+    const out = join(holder, 'out');
+    const r = await cli(['bench', `--agentic=${set}`, `--out=${out}`], home);
+    const text = plain(r.out);
+    assert.deepEqual([r.code, lineWith(text, 'tasks valid')], [0, '1 of 1 tasks valid (no model was called)'], `${r.out}${r.err}`);
+    assert.ok(lineWith(text, 'WHERE THE WORKSPACES SAT').startsWith(`WHERE THE WORKSPACES SAT: ${out} is under ${holder}, which holds a node_modules: `), text);
+    assert.deepEqual([existsSync(join(out, '.controls')), existsSync(join(home, 'tmp', 'agentic-controls'))], [false, false]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

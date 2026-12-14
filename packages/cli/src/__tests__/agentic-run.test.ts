@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadAgenticTask, type checkTaskSet, type TaskSetCheck } from '@hmharness/evaluation';
+import { isolationOf, loadAgenticTask, type checkTaskSet, type TaskSetCheck } from '@hmharness/evaluation';
 import { schedule, type PlannedRun } from '@hmharness/evolution';
 import { DRIVER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, providerOf, reportText, runAgentic, spentOf, standingOf, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
 import { validTask } from './agentic-fixture.ts';
@@ -249,9 +249,14 @@ test('stage 0 then stage 1 on twelve tasks: every run in the published order, a 
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')).seed, 11, 'the seed was written down');
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'stage0.json'), 'utf8')).verdict, 'run');
   assert.equal(existsSync(join(out, '.controls')), false, "the controls' scratch directory is not left behind");
-  assert.equal(logged[0], 't01 control 0 attempt 0: FAIL (truth 0/1, visible 1/1; final) 50 tokens', 'a line a person can read, for every run');
-  assert.equal(logged.filter((l) => /VOID \(provider - the provider failed\)/.test(l)).length, 2, 'each lost attempt is said');
-  assert.equal(logged.length, 183, 'and nothing else is logged: a line for a run - the reading itself is in the report, not said twice');
+  // on a machine whose temporary directory is under a node_modules with no checkout around it, the place is said first
+  const place = isolationOf(out);
+  const saidOfThePlace = 'caveat' in place ? [place.caveat] : [];
+  assert.deepEqual(logged.slice(0, saidOfThePlace.length), saidOfThePlace, 'the place is said once and first, or nothing is said');
+  const runLines = logged.slice(saidOfThePlace.length);
+  assert.equal(runLines[0], 't01 control 0 attempt 0: FAIL (truth 0/1, visible 1/1; final) 50 tokens', 'a line a person can read, for every run');
+  assert.equal(runLines.filter((l) => /VOID \(provider - the provider failed\)/.test(l)).length, 2, 'each lost attempt is said');
+  assert.equal(runLines.length, 183, 'and nothing else is logged: a line for a run - the reading itself is in the report, not said twice');
 }));
 
 test('a pair the provider keeps losing is void after three attempts, and a task with more than a fifth of its pairs void is not measured', () => withRoot(async (root) => {
@@ -362,6 +367,32 @@ test('the budget stops anything further from starting, and no verdict is read fr
   assert.equal(report.stopped, 'stopped at the token budget: 150 tokens spent, no further run was started', 'a run that was lost adds nothing to what was spent');
   assert.deepEqual(lines(out).map((l) => [l.task, l.run, l.attempt, l.passed]), [['t01', 0, 0, false], ['t01', 1, 0, null], ['t01', 1, 1, false], ['t01', 2, 0, false]], 'by name whatever order the controls listed them in, each lost attempt in its place');
   assert.equal(existsSync(join(out, 'stage0.json')), false, 'no verdict from a stage that did not finish');
+}));
+
+test('an out directory inside a git checkout is refused; under a node_modules with no checkout, the reading keeps the place', () => withRoot(async (root) => {
+  // one task of the first set passed its controls under the repository and read 127/131 outside it
+  // (stale-dedup, 2026-12-14): inside a checkout the tests of a workspace can load what it installed
+  const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const checkout = join(root, 'checkout');
+  mkdirSync(join(checkout, 'node_modules'), { recursive: true });
+  writeFileSync(join(checkout, '.git'), 'gitdir: nowhere\n');
+  const out = join(checkout, 'deep', 'out');
+  const driver = fakeDriver();
+  let asked = 0;
+  const check: typeof checkTaskSet = async () => { asked++; return fakeControls(root); };
+  await assert.rejects(runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, stage0: true, check, execute: driver.execute }), new RegExp(`${escape(out)} is inside the checkout ${escape(checkout)}, and a node_modules sits above it \\(${escape(checkout)}\\).*outside every checkout`));
+  // the out directory itself holding a node_modules, inside the checkout
+  const own = join(checkout, 'own');
+  mkdirSync(join(own, 'node_modules'), { recursive: true });
+  await assert.rejects(runAgentic({ tasks: join(root, 'tasks'), out: own, config: configOf(root, PROVIDER), seed: 11, stage0: true, check, execute: driver.execute }), new RegExp(`${escape(own)} is inside the checkout ${escape(checkout)}, and a node_modules sits above it \\(${escape(own)}\\)`));
+  assert.deepEqual([asked, driver.calls.length, existsSync(out)], [0, 0, false], 'the controls were not run, nothing was started, not even the out directory was made');
+  // under a node_modules with no git checkout around it: said once as it went, and kept with the report
+  const plain = join(root, 'plain');
+  mkdirSync(join(plain, 'node_modules'), { recursive: true });
+  const said: string[] = [];
+  const report = await runAgentic({ tasks: join(root, 'tasks'), out: join(plain, 'out'), config: configOf(root, PROVIDER), seed: 11, stage0: true, maxTokens: 0, check, execute: driver.execute, log: (l) => said.push(l) });
+  assert.ok(report.under?.startsWith(`${join(plain, 'out')} is under ${plain}, which holds a node_modules: `), report.under);
+  assert.deepEqual([asked, said.filter((l) => l === report.under).length, reportText(report).includes(`WHERE THE WORKSPACES SAT: ${report.under}`), existsSync(join(plain, 'out', 'plan.json'))], [1, 1, true, true]);
 }));
 
 test('what is refused before anything is run', () => withRoot(async (root) => {

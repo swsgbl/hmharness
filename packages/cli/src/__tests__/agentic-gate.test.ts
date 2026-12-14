@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { carriedGateOf, draftDir, writeDraft } from '@hmharness/evolution';
@@ -55,6 +55,21 @@ test('refused before anything is kept or spent: unreadable, refused by the contr
   assert.equal(await problemOf(home, GOOD), 'the candidate has no draft skill under skills/draft: the evolved arm would be the control arm');
   assert.equal(existsSync(join(roomOf(home), 'tasks')), false, 'still nothing kept');
 }));
+
+test('a home inside a git checkout: refused before the controls, which run tests the model wrote', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hmh-gate-checkout-'));
+  try {
+    // inside a checkout a test can load what it installed (stale-dedup, 2026-12-14)
+    const checkout = join(root, 'checkout'), home = join(checkout, 'home');
+    mkdirSync(join(checkout, 'node_modules'), { recursive: true });
+    writeFileSync(join(checkout, '.git'), 'gitdir: nowhere\n');
+    mkdirSync(home);
+    // a task the controls would refuse for a reason of its own: the place is said first
+    const problem = await problemOf(home, { ...GOOD, truthTests: { 'sum.truth.test.mjs': PASSING } });
+    assert.ok(problem.startsWith(`${home} is inside the checkout ${checkout}, and a node_modules sits above it (${checkout}): `), problem);
+    assert.equal(existsSync(join(home, ...GATE_ROOM)), false, 'no room was made: the controls did not run');
+  } finally { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
 
 test('a task that clears everything is kept as a task directory, with the draft copied beside it as the evolved arm', () => withHome(async (home) => {
   await writeDraft(home, 'sum-broken', '# Sum\n\nAdd them all.\n');

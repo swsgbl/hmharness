@@ -26,7 +26,7 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { ProviderConfig } from '@hmharness/kernel';
-import { checkProposalTask, loadAgenticTask, proposalTaskFrom, writeProposalTask, type ProposalTaskRunLimits } from '@hmharness/evaluation';
+import { checkProposalTask, isolationOf, loadAgenticTask, proposalTaskFrom, writeProposalTask, type ProposalTaskRunLimits } from '@hmharness/evaluation';
 import { draftDir, registerAgenticRunner, type AgenticExecutor, type AgenticRunOutcome } from '@hmharness/evolution';
 import { DRIVER, LOADER, driverExecutor, type JudgeNote, type Outcome } from './agentic-run.ts';
 
@@ -96,6 +96,9 @@ export function carriedTaskExecutor(home: string, provider: ProviderConfig): Age
     prepare: async (value, name) => {
       const read = proposalTaskFrom(value, name);
       if (read.task === null) return { problem: read.problem ?? 'the task could not be read' };
+      // before the controls, which run tests the model wrote: inside a checkout they could load what it installed
+      const isolation = isolationOf(home);
+      if ('refused' in isolation) return { problem: isolation.refused };
       const checked = await checkProposalTask(read.task, controls, PROPOSAL_RUN_LIMITS);
       // the controls take their copy away but leave the empty directory: the room keeps only what is kept
       rmSync(controls, { recursive: true, force: true });
