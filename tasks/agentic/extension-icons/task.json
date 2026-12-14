@@ -1,0 +1,12 @@
+{
+ "id": "extension-icons",
+ "source": "real defect, fixed by commit 9d4060c (PR #40)",
+ "visibleTests": [
+  "packages/extension/src/__tests__/build.test.ts"
+ ],
+ "truthTests": [
+  "packages/extension/src/__tests__/build-icons.truth.test.ts"
+ ],
+ "maxTurns": 20,
+ "timeoutMs": 1200000
+}

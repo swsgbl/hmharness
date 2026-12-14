@@ -1,0 +1,12 @@
+{
+ "id": "first-provider-route",
+ "source": "real defect, fixed by commit 62cb446 (PR #60)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/config-file.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/config-route.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

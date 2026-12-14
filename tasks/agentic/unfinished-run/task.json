@@ -1,0 +1,12 @@
+{
+ "id": "unfinished-run",
+ "source": "real defect, fixed by commit 0c0932b (on the main line directly; no pull request)",
+ "visibleTests": [
+  "packages/observability/src/__tests__/trajectory.test.ts"
+ ],
+ "truthTests": [
+  "packages/observability/src/__tests__/store.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

@@ -30,6 +30,10 @@ export interface AgenticTaskMeta {
   source?: string;
   /** the failure mode the task reproduces, when it names one */
   failureMode?: string;
+  /** where a workspace file came from when it is not the fix commit's parent
+   *  on the same path: its path under ws/ (or its folder, ending in "/") to
+   *  "<rev>:<path>" in the repository. Read by checkProvenance. */
+  provenance?: Record<string, string>;
   /** test files the agent can see and run, by their path under the workspace */
   visibleTests: string[];
   /** test files put in only for the judge; their tests are named "truth: ..." */
@@ -58,6 +62,15 @@ export function isWorkspacePath(p: unknown): p is string {
 
 const isCount = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isInteger(v) && v > 0);
 const isPathList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isWorkspacePath);
+/** `provenance`: workspace paths (or folders, ending in "/") to "<rev>:<path>" in the
+ *  repository; "<rev>^" and "<rev>~N" name the commits before it. */
+const isProvenance = (v: unknown): v is Record<string, string> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, to]) => {
+    // read into names first: in a condition the guard would narrow a key it refuses to never
+    const own = isWorkspacePath(k);
+    const folder = k.endsWith('/') && isWorkspacePath(k.slice(0, -1) + 'x');
+    return (own || folder) && typeof to === 'string' && /^[0-9a-fA-F]{7,40}(?:\^|~[0-9]+)?:.+$/.test(to);
+  });
 /** A task's id names a directory and a line in a report: letters, digits,
  *  dots, dashes and underscores from a letter or a digit - never a path. */
 const isTaskId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v);
@@ -81,6 +94,7 @@ export async function loadAgenticTask(dir: string): Promise<AgenticTask> {
     else if (m.truthTests.length === 0) problems.push('no truth tests: nothing could judge the task');
     if (!isCount(m.maxTurns)) problems.push('maxTurns must be a positive whole number');
     if (!isCount(m.timeoutMs)) problems.push('timeoutMs must be a positive whole number');
+    if (m.provenance !== undefined && !isProvenance(m.provenance)) problems.push('provenance must map workspace paths, or folders ending in "/", to "<rev>:<path>" ("<rev>^" is the commit before the fix)');
   }
   let text = '';
   try {
@@ -96,8 +110,9 @@ export async function loadAgenticTask(dir: string): Promise<AgenticTask> {
     if (!(await exists(join(dir, 'truth', f)))) problems.push(`truth test ${f} is not in truth/`);
   }
   if (problems.length) throw new Error(`${dir}: ${problems.join('; ')}`);
-  const { id, source, failureMode, visibleTests, truthTests, maxTurns, timeoutMs } = m as AgenticTaskMeta;
-  return { dir, text, meta: { id, ...(source ? { source } : {}), ...(failureMode ? { failureMode } : {}), visibleTests, truthTests, ...(maxTurns ? { maxTurns } : {}), ...(timeoutMs ? { timeoutMs } : {}) } };
+  const { id, source, failureMode, provenance, visibleTests, truthTests, maxTurns, timeoutMs } = m as AgenticTaskMeta;
+  const mapped = provenance && Object.keys(provenance).length ? { provenance } : {};
+  return { dir, text, meta: { id, ...(source ? { source } : {}), ...(failureMode ? { failureMode } : {}), ...mapped, visibleTests, truthTests, ...(maxTurns ? { maxTurns } : {}), ...(timeoutMs ? { timeoutMs } : {}) } };
 }
 
 export interface TaskSetEntry {

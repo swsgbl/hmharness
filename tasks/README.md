@@ -1,0 +1,103 @@
+# tasks/agentic — the task set of the pre-registered evaluation
+
+Fifteen tasks for the evaluation protocol in
+[`docs/research/prereg-eval-protocol-2026-12-14.md`](../docs/research/prereg-eval-protocol-2026-12-14.md),
+section 3: each one is a real defect of this repository, with the workspace as it
+was before the fix. An agent is given the workspace, the visible tests and
+`task.md`; tests it never sees decide whether it fixed the defect.
+
+The set as committed on 2026-12-14 fingerprints as `d07d3fd02e247aa6` (every
+file's path and bytes under `tasks/agentic`; `plan.json` of a run keeps it, and a
+changed set is a new evaluation). This file sits one level up on purpose: it is
+not part of the fingerprint.
+
+## The tasks
+
+| id | the defect | fixed by |
+|---|---|---|
+| `archive-readers` | the general reader of the insight archive handed back an older row with a configured key still in it | `0df9575`, PR #53 |
+| `config-bom` | a `config.json` with a UTF-8 byte order mark read as empty, and one change then wrote over it | `3ce7ba2`, PR #46 |
+| `extension-icons` | the manifest named icons and the built directory never carried them | `9d4060c`, PR #40 |
+| `first-provider-route` | on a fresh install the first provider a user saved never became the chat route | `62cb446`, PR #60 |
+| `fossil-provider` | the legacy top-level provider kept a key that had been rotated away; callers that read it directly failed with 401 | `5515994`, main line directly |
+| `object-arguments-only` | a tool call whose arguments were valid JSON but not an object ran with undefined fields | `cdc2a45`, main line directly |
+| `one-evidence-source` | the sandbox's probe and its isolation detection asked the machine the same questions twice and could disagree | `1714cd0`, PR #24 |
+| `redact-before-cut` | a task was shortened before it was redacted, so the start of a key that straddled the cut reached the archive | `710f7c7`, PR #56 |
+| `refuse-missing-argument` | a tool call that left out a required argument went through the gate, the approval card and into the tool | `53d4619`, PR #57 |
+| `regex-delimiter` | the bench's regex assertion dropped JS slash delimiters | `8677927`, PR #41 |
+| `report-second-count` | the report's second count skipped every pair whose control side was written first | `a31422d`, PR #69 |
+| `session-order` | two session files written back to back tied on the clock and the older one came first; "load more" skipped a row | `ba37b39`, PR #47 |
+| `skill-list-location` | the skill list in the system prompt broke on CRLF frontmatter and said nothing about where a `SKILL.md` lives | `819c65f`, PR #43 |
+| `stale-dedup` | a repeated tool call came back with the result of an earlier call to the same command after what it read had changed | `5b9cb67`, PR #42 |
+| `unfinished-run` | a run that was never finished read back as a run with an empty task, and a brand-new run could not be read at all | `0c0932b`, main line directly |
+
+Three of the fixes were committed to the main line directly; no pull request
+brought them in, and their `source` says so rather than naming the next pull
+request that happened to be merged.
+
+## What a task holds
+
+```
+tasks/agentic/<id>/
+  task.json         id, source ("... fixed by commit <sha> ..."), visibleTests,
+                    truthTests, maxTurns, timeoutMs, and provenance when a file
+                    came from somewhere else
+  task.md           what the agent is told
+  ws/               the starting workspace, the defect included
+  truth/            the tests the agent never sees; every test in them is "truth: ..."
+  reference/        the fix that was really made, laid over ws/ (a control)
+  reference-alt/    another correct implementation (a control)
+```
+
+`ws/` and `reference/` are the repository's own bytes: every file under `ws/` is
+the file the fix commit's parent holds on the same path, and every file under
+`reference/` is the file of the fix commit. A file that came from another path
+says so in `provenance` (`regex-delimiter`'s 35 bench cases are the bytes of the
+commit that froze them). The truth, the alternate and the task text are the task's
+own writing; a review reads those, and the controls below run them.
+
+## Checking a task set — no model is called
+
+```sh
+# 1. shape and provenance against this repository's history (about six seconds)
+node --import tsx scripts/check-agentic-tasks.mts tasks/agentic
+
+# 2. the three controls of every task, through the real command line
+npm run hmh -- bench --agentic=tasks/agentic
+```
+
+The first reads three things and names every problem it finds (`SHAPE`,
+`PROVENANCE`, `SOURCE`; exit 1), and says so and stops (exit 2) when the clone
+does not hold a commit the set names — it needs the whole history, never a
+shallow clone. The second runs, for each task: the starting workspace must fail
+the truth tests and the truth tests must really run; the reference must pass; the
+alternate must pass. `15 of 15 tasks valid` is the line to look for.
+
+CI runs both the guard and its test on every push.
+
+## Adding a task
+
+- A real defect of this repository, with its fix commit: the workspace is the
+  bytes of the commit before the fix. Never copy from a working tree — with
+  `core.autocrlf` its bytes are not the history's.
+- The truth tests fail on the starting workspace and pass for the reference; an
+  alternate implementation, written independently, passes too. A task without an
+  alternate cannot back a claim (protocol section 3).
+- `source` names the fix commit. A pull request number is read against the merges
+  of the main line: name the one whose merge brought the fix in, or say the fix
+  went to the main line directly.
+- `tasks/agentic/**` is `-text` in `.gitattributes`, so the bytes are the same in
+  every checkout; the guard reads them against the history.
+- A workspace may not carry what the repository's credential gates refuse. One
+  test file of `stale-dedup`'s commit is left out of its workspace for that
+  reason (it holds a private network address).
+- The protocol asks for at least fifteen tasks. Whether a task leaves the null
+  arm room to fail is not known until stage 0 measures it; a task every run passes
+  or every run fails is left out of the main analysis (protocol section 4).
+
+## Running the protocol on this set
+
+`hmh bench --agentic=tasks/agentic --stage0 --config=<file> --seed=<n>` calls a
+real model and spends real tokens; what must be written down first, and when a
+result may be looked at, is in the protocol document. The keys live outside the
+repository and are wiped from the run's home when the run ends.

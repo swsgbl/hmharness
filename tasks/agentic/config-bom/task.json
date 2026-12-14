@@ -1,0 +1,12 @@
+{
+ "id": "config-bom",
+ "source": "real defect, fixed by commit 3ce7ba2 (PR #46)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/providers.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/config-bom.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

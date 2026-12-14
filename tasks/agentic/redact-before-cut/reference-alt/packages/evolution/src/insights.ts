@@ -1,0 +1,322 @@
+/**
+ * @hmharness/evolution - insights
+ * Automatic insight capture: every finished session appends a compact
+ * record (task / outcome / tool usage) to insights/insights.jsonl. This is
+ * the raw feed the future evolution loop mines for skill and prompt
+ * improvements - the DGM lesson: evolution needs an archive plus a signal.
+ */
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+export interface Insight {
+  time: string;
+  session: string;
+  task: string;
+  /** How the task's agent loop stopped. `ok` = the model produced a final
+   *  answer. The rest mirror the kernel's `LoopResult.reason` (2026-11-25;
+   *  before that the agent re-derived a two-valued 'ok' | 'turn-budget' from
+   *  the turn count, so a loop stopped by the token valve or an interrupt
+   *  was logged as a success). 'turn-budget' is kept because it is what
+   *  historical records on disk contain.
+   *  NOTE: `ok` is "finished with an answer", not "the answer is correct" -
+   *  correctness is not observable from inside the loop. */
+  outcome: 'ok' | 'turn-budget' | 'error' | 'turn-valve' | 'token-valve' | 'idle' | 'interrupted';
+  turns: number;
+  toolUses: number;
+  toolsUsed: string[];
+  /** P0 impact attribution: skills (incl. canaries) injected into this
+   *  session's system prompt - the join key for canary A/B comparison. */
+  skillsInjected?: string[];
+  /** Plan C (2026-09-27): the workspace (project) this session ran in.
+   *  Retrieval stays GLOBAL - a lesson learned in project A is reachable
+   *  from project B - but the origin is stamped on the injected line so
+   *  the model can weigh "same tooling, different codebase" advice. */
+  workspace?: string;
+}
+
+/**
+ * Secret redaction for everything that leaves the machine (insights feed the
+ * PUBLIC evidence page). Users paste API keys into task text ("新增 provider,
+ * sk-… 给 hmharness") and the audit trail must never publish them. Cover the
+ * shapes seen in the wild: OpenAI-style sk-, VolcEngine ark-<uuid>-<hex>,
+ * GitHub ghp_/npm_ tokens. GitHub Push Protection caught this class once
+ * (GH013, VolcEngine Ark) - it must be caught here first.
+ *
+ * Shapes alone were not enough (2026-12-05): eight credentials were published
+ * from 2026-09-07 on, and three had a shape no pattern knew. The exact values
+ * configured on the machine are redacted too - see `configuredSecrets`.
+ */
+const SECRET_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: /sk-[A-Za-z0-9]{20,}/g, label: 'sk-[REDACTED]' },
+  { re: /ark-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[0-9a-fA-F]{4,}/g, label: 'ark-[REDACTED]' },
+  { re: /gh[pousr]_[A-Za-z0-9]{20,}/g, label: 'ghp_[REDACTED]' },
+  { re: /npm_[A-Za-z0-9]{20,}/g, label: 'npm_[REDACTED]' },
+  // the three published shapes no pattern knew, plus the one other the
+  // publish preflight already looked for in dist/
+  { re: /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/g, label: 'zhipu-[REDACTED]' },
+  { re: /\bfreellmapi-[A-Za-z0-9-]{16,}/g, label: 'freellmapi-[REDACTED]' },
+  { re: /\bnvapi-[A-Za-z0-9_-]{20,}/g, label: 'nvapi-[REDACTED]' },
+];
+const CONFIGURED_LABEL = '[REDACTED:key]';
+/** A field that holds a credential. Tested against the field's own name and
+ *  against exact container names (a `credentials` / `secrets` object), never
+ *  against a name that merely contains the word, like `keymap` or `tokenizer`. */
+const CREDENTIAL_FIELD = /(key|token|secret|passw|auth|credential)/i;
+const CREDENTIAL_CONTAINER = /^(credentials?|secrets?|tokens?|api_?keys?)$/i;
+/** Names that look like a credential but hold a path or an address. */
+const NOT_A_CREDENTIAL_NAME = /(key|token|secret|passw|auth|credential).*(_SOCK|_SOCKET|_PATH|_FILE|_DIR|_URL|_ADDR|_PORT)$/i;
+
+/**
+ * Every credential configured on this machine: string values sitting under a
+ * credential-named field anywhere in a config object (any depth), and
+ * environment variables with a credential-like name. Exact values, so a key
+ * of a shape no pattern knows is still found. Longest first.
+ */
+export function configuredSecrets(config: unknown, env: Record<string, string | undefined> = process.env): string[] {
+  const out = new Set<string>();
+  // long enough to be a key, no whitespace, letters and digits, not a path:
+  // the placeholders local providers use ('ollama', 'not-needed') stay out
+  const take = (v: unknown): void => {
+    if (typeof v !== 'string') return;
+    const s = v.trim();
+    const pathLike = /^[/\\]|\\/.test(s);
+    if (s.length >= 12 && !pathLike && !/\s/.test(s) && /[A-Za-z]/.test(s) && /\d/.test(s)) out.add(s);
+  };
+  const walk = (node: unknown, path: string[]): void => {
+    if (typeof node === 'string') {
+      const leaf = path[path.length - 1] ?? '';
+      const named = (CREDENTIAL_FIELD.test(leaf) && !NOT_A_CREDENTIAL_NAME.test(leaf)) || path.some((p) => CREDENTIAL_CONTAINER.test(p));
+      if (named) take(node);
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) walk(v, [...path, k]);
+    }
+  };
+  walk(config, []);
+  for (const [k, v] of Object.entries(env)) {
+    if (CREDENTIAL_FIELD.test(k) && !NOT_A_CREDENTIAL_NAME.test(k)) take(v);
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** The credentials configured in `<home>/config.json` and the environment. A
+ *  config that is absent or unreadable yields the environment alone: redaction
+ *  degrades to fewer known values, never to none. */
+export async function loadConfiguredSecrets(home: string): Promise<string[]> {
+  let config: unknown = {};
+  try { config = JSON.parse(await readFile(join(home, 'config.json'), 'utf8')); } catch { config = {}; }
+  return configuredSecrets(config);
+}
+
+/** `text` with every configured credential and every key shape replaced. */
+export function redactSecrets(text: string, known: readonly string[] = []): string {
+  let out = text;
+  for (const k of known) if (k.length >= 12) out = out.split(k).join(CONFIGURED_LABEL);
+  // the start of a key that survived a cut: looked for at every position, and taken when it is key material
+  for (const k of known) {
+    if (k.length <= 12) continue;
+    let kept = '';
+    for (let i = 0; i < out.length;) {
+      let n = 0;
+      while (n < k.length && out[i + n] === k[n]) n++;
+      if (n < k.length && startIsKeyMaterial(k.slice(0, n))) {
+        kept += CONFIGURED_LABEL;
+        i += n;
+      } else {
+        kept += out[i++];
+      }
+    }
+    out = kept;
+  }
+  for (const p of SECRET_PATTERNS) out = out.replace(p.re, p.label);
+  return out;
+}
+
+/** A start of a configured credential that is key material on its own: twelve
+ *  characters or more, no separator among them (a slash, a backslash, a dot, a
+ *  colon or a space name a path, an address or a sentence), and a digit among
+ *  them - or twenty of them, for a key whose first characters are all letters. */
+function startIsKeyMaterial(start: string): boolean {
+  return start.length >= 12 && !/[\\/.:\s]/.test(start) && (/\d/.test(start) || start.length >= 20);
+}
+
+/** How much of a task the archive keeps. */
+export const INSIGHT_TASK_CHARS = 120;
+
+/** The first INSIGHT_TASK_CHARS characters of a redacted task. A redaction label
+ *  that the cut falls inside is kept whole: a few characters over the limit read
+ *  better than a label cut in half. */
+function shortenTask(text: string): string {
+  if (text.length <= INSIGHT_TASK_CHARS) return text;
+  const kept = text.slice(0, INSIGHT_TASK_CHARS);
+  const open = kept.lastIndexOf('[');
+  if (open < 0 || kept.length - open >= 20 || kept.includes(']', open)) return kept;
+  const close = text.indexOf(']', INSIGHT_TASK_CHARS);
+  return close >= 0 && close - open < 24 ? text.slice(0, close + 1) : kept;
+}
+
+export async function recordInsight(home: string, insight: Insight): Promise<void> {
+  const dir = join(home, 'insights');
+  await mkdir(dir, { recursive: true });
+  // the WHOLE task is redacted and shortened afterwards
+  const clean = { ...insight, task: shortenTask(redactSecrets(insight.task, await loadConfiguredSecrets(home))) };
+  await appendFile(join(dir, 'insights.jsonl'), JSON.stringify(clean) + '\n', 'utf8');
+}
+
+/** A record off disk as the rest of the code may use it. A line that parses
+ *  but carries something else - an older schema without `toolsUsed`, a torn
+ *  write - is put into shape HERE: it used to pass through as typed, and one
+ *  such line crashed every later evolution cycle on `for (const t of
+ *  i.toolsUsed)` (2026-11-26). Non-objects are dropped. */
+function asInsight(raw: unknown): Insight | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  return {
+    ...o,
+    time: str(o.time),
+    session: str(o.session),
+    task: str(o.task),
+    outcome: (typeof o.outcome === 'string' ? o.outcome : 'ok') as Insight['outcome'],
+    turns: typeof o.turns === 'number' ? o.turns : 0,
+    toolUses: typeof o.toolUses === 'number' ? o.toolUses : 0,
+    toolsUsed: Array.isArray(o.toolsUsed) ? o.toolsUsed.filter((t): t is string => typeof t === 'string') : [],
+  } as Insight;
+}
+
+/** Read recent insights as structured records (the evolve loop's raw feed). */
+export async function readInsights(home: string, limit = 40): Promise<Insight[]> {
+  try {
+    const text = await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8');
+    const lines = text.trim().split('\n').filter(Boolean).slice(-limit);
+    const out: Insight[] = [];
+    for (const l of lines) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(l);
+      } catch {
+        continue; // skip corrupt line
+      }
+      const insight = asInsight(parsed);
+      if (insight) out.push(insight);
+    }
+    // records written before redaction knew the configured keys may still
+    // carry one: every reader of the archive - the evolve loop, the labellers,
+    // the web UI - gets them with the key removed
+    const known = await loadConfiguredSecrets(home);
+    for (const i of out) i.task = redactSecrets(i.task, known);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Summarize recent insights for the system prompt (bounded). */
+export async function recentInsights(home: string, limit = 5): Promise<string> {
+  try {
+    const { readFile } = await import('node:fs/promises');
+    const lines = (await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8')).trim().split('\n').filter(Boolean);
+    const last = lines.slice(-limit);
+    if (last.length === 0) return '';
+    // records written before redaction knew the configured keys may still
+    // carry one: nothing read back from the archive leaves unredacted
+    const known = await loadConfiguredSecrets(home);
+    return last
+      .map((l) => {
+        try {
+          const i = JSON.parse(l) as Insight;
+          return `- [${i.outcome}] ${redactSecrets(i.task, known).slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})`;
+        } catch {
+          return '';
+        }
+      })
+      .filter(Boolean)
+      .join('\n');
+  } catch {
+    return '';
+  }
+}
+
+/* ---------------- experience retrieval (2026-09-27, plan A) ----------------
+ * The injection used to be "last 5 insights" - pure recency. After 300
+ * tasks, a question similar to task #50 got five UNRELATED recent lessons
+ * instead of that one. Industry direction (Agent KB / Agent Workflow
+ * Memory, verified 2026-09-27): retrieve relevant experience per task.
+ * Zero-dependency red line -> character-bigram Jaccard (works well for CJK
+ * too), a small recency tiebreak, graceful fallback to recency order. */
+
+/** Task-similarity feature set: per-WORD bigrams plus single chars as
+ *  tokens (2026-09-27). Cross-word bigrams that include the space turned
+ *  out to be a noise factory - 'fix' and 'xxx' shared 'x ' and unrelated
+ *  natural sentences scored 0.06. Words are split on non-alphanumerics;
+ *  CJK text has no spaces, so a whole Chinese clause becomes one word and
+ *  keeps every character bigram. Pure. */
+export function bigrams(s: string): Set<string> {
+  const words = s.toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/).filter(Boolean);
+  const out = new Set<string>();
+  for (const w of words) {
+    if (w.length === 1) { out.add(w); continue; }
+    for (let i = 0; i < w.length - 1; i++) out.add(w.slice(i, i + 2));
+  }
+  return out;
+}
+
+/** Jaccard similarity of two bigram sets. Pure. */
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const g of a) if (b.has(g)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+function formatInsight(i: Insight, currentWorkspace?: string): string {
+  // cross-project origin stamp (plan C): lessons from ANOTHER project are
+  // still injected (global retrieval) but labelled, so the model knows the
+  // tooling lesson may not carry the codebase specifics with it
+  const from = i.workspace && currentWorkspace && i.workspace !== currentWorkspace ? ` [来自项目:${i.workspace}]` : '';
+  return `- [${i.outcome}] ${i.task.slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})${from}`;
+}
+
+/** Noise floor: below this similarity an insight is unrelated to the task.
+ *  With per-word bigrams the highest unrelated natural-language pairs score
+ *  ~0.04 (stopword overlap: 'the' contributes th/he); related tasks land at
+ *  0.5+. The floor sits between the two, with margin on both sides. */
+export const INSIGHT_SIM_FLOOR = 0.05;
+
+/**
+ * The K most RELEVANT insights for this task (recency as tiebreak), falling
+ * back to the K most recent when nothing clears the noise floor - so the
+ * prompt always carries some experience, exactly like before.
+ */
+export async function retrieveInsights(home: string, task: string, opts: { topK?: number; pool?: number; workspace?: string } = {}): Promise<string> {
+  const topK = opts.topK ?? 5;
+  const pool = opts.pool ?? 500;
+  let rows: Insight[] = [];
+  try {
+    const text = await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8');
+    rows = text.trim().split('\n').filter(Boolean)
+      .map((l) => { try { return JSON.parse(l) as Insight; } catch { return null; } })
+      .filter((x): x is Insight => x !== null)
+      .slice(-pool);
+    // an archive written before redaction knew the configured keys may still
+    // carry one: nothing read back from it leaves unredacted
+    const known = await loadConfiguredSecrets(home);
+    for (const r of rows) r.task = redactSecrets(r.task, known);
+  } catch {
+    return ''; // no archive at all - same behaviour as recentInsights
+  }
+  if (rows.length === 0) return '';
+  const q = bigrams(task);
+  if (q.size === 0) return rows.slice(-topK).map((r) => formatInsight(r, opts.workspace)).join('\n');
+  // newest first within the pool, so idx IS the recency rank
+  const newestFirst = rows.toReversed();
+  const scored = newestFirst
+    .map((r, idx) => ({ r, s: jaccard(q, bigrams(r.task)) + (1 - idx / (newestFirst.length + 1)) * 1e-4 }))
+    .filter((x) => x.s > INSIGHT_SIM_FLOOR)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, topK)
+    .map((x) => x.r);
+  if (scored.length === 0) return rows.slice(-topK).map((r) => formatInsight(r, opts.workspace)).join('\n');
+  return scored.map((r) => formatInsight(r, opts.workspace)).join('\n');
+}

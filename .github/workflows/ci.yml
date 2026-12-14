@@ -15,7 +15,11 @@ jobs:
     # (absolute-path detection, case tolerance) that inverts on Linux
     runs-on: windows-latest
     steps:
+      # the whole history, not a shallow clone: the agentic task set guard reads
+      # every workspace file against the commit it names (557 commits, 25 MiB)
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -65,6 +69,12 @@ jobs:
         run: node scripts/check-website.mutants.cjs
       - name: evidence provenance (each manifest must describe the committed bytes)
         run: node scripts/audit-evidence-provenance.cjs website --strict
+      # the task set of the pre-registered evaluation, read against the history: a
+      # workspace file edited by accident is still a valid task by every control - it
+      # is simply a different task from the one that was frozen (2026-12-14). No model
+      # is called; about four seconds.
+      - name: agentic task set (shape, and every file the bytes of the commit it names)
+        run: node --import tsx scripts/check-agentic-tasks.mts tasks/agentic
       # 2026-12-05: eight credentials sat in this repository for three months -
       # in raw evidence exports and, split into parts, in a unit test. Nothing
       # checked the tree. CI has no local config, so here it is key shapes and

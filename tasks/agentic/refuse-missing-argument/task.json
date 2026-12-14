@@ -1,0 +1,12 @@
+{
+ "id": "refuse-missing-argument",
+ "source": "real defect, fixed by commit 53d4619 (PR #57)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/loop-gate.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/loop-required-args.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1800000
+}

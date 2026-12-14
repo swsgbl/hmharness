@@ -1,0 +1,12 @@
+{
+ "id": "report-second-count",
+ "source": "real defect, fixed by commit a31422d (PR #69)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/prereg-run.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/prereg-run.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}
