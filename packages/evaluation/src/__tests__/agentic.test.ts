@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { controlsVerdict, checkTask, checkTaskSet, type ControlReadings } from '../agentic-controls.ts';
-import { judgeWorkspace, materializeWorkspace, parseTestLog, runTestFiles, strip, testRunnerArgs, verdictFromLog, type JudgeOutcome, type JudgeReason, type JudgeResult, type RunTests } from '../agentic-judge.ts';
+import { discoverTests, judgeWorkspace, materializeWorkspace, parseTestLog, runTestFiles, strip, testRunnerArgs, verdictFromLog, type JudgeOutcome, type JudgeReason, type JudgeResult, type RunTests } from '../agentic-judge.ts';
 import { isWorkspacePath, listAgenticTasks, loadAgenticTask, type AgenticTaskMeta } from '../agentic-task.ts';
 
 const line = (name: string, ok: boolean): string => `${ok ? '✔' : '✖'} ${name} (${ok ? '1.2' : '3.4'}ms)`;
@@ -168,6 +168,18 @@ test('a test run that did not finish is the run\'s failure, not the instrument\'
   const ws = await materializeWorkspace(await loadAgenticTask(dir), join(root, 'ws'));
   const v = await judgeWorkspace(await loadAgenticTask(dir), ws, undefined, () => ({ log: '', exit: null, timedOut: true }));
   assert.deepEqual([v.outcome, v.reason], ['fail', 'timed-out']);
+}));
+
+test('every test file under a workspace is found - in subdirectories, in every spelling - but nothing under node_modules or .git', async () => withTemp(async (root) => {
+  const ws = join(root, 'ws');
+  // "B" before "a": by code unit it comes first; a directory listing that ignores case (NTFS) gives another order, so the sort is doing the work
+  const found: Array<readonly [string, string]> = [['', 'B.test.mjs'], ['', 'a.test.ts'], ['deep', 'c.test.mts'], ['deep/er', 'd.test.js'], ['deep/er', 'e.test.cts'], ['node_modules', 'x.test.mjs'], ['.git', 'y.test.mjs']];
+  const ignored = ['sum.mjs', 'test.txt', 'atest.mjs', 'sum.test.mjs.bak', 'sum.spec.mjs', 'test.ts'];
+  for (const [rel, name] of [...found, ...ignored.map((name): readonly [string, string] => ['', name])]) {
+    await mkdir(join(ws, rel), { recursive: true });
+    await writeFile(join(ws, rel, name), '');
+  }
+  assert.deepEqual(discoverTests(ws), ['B.test.mjs', 'a.test.ts', 'deep/c.test.mts', 'deep/er/d.test.js', 'deep/er/e.test.cts'], 'sorted by code unit, by path, with forward slashes');
 }));
 
 /* ---- the controls ---- */

@@ -400,6 +400,12 @@ export interface AgentTaskOptions {
    *  HMH_HOME/goals.json (when unset or null, the persisted goal for the
    *  session is used, so the goal survives resumes/forks). */
   goal?: string | null;
+  /** `false`: the workspace inherits no AGENTS.md / CLAUDE.md / .cursorrules
+   *  from the directories above it. For a caller that runs a task in a
+   *  throwaway workspace (the agentic bench): the machine's own instructions
+   *  are not part of what is being measured, and they were ending up in the
+   *  transcript. Default: inherit, as every interactive surface does. */
+  inheritInstructions?: boolean;
 }
 
 /** The conversation after a task: what was there before, the user's line, and
@@ -480,7 +486,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   // per-session (stable attribution), decided before the prompt is built
   const pack = await contextPack(opts.task, session.id, { workspace, embedding });
 
-  const agentsMd = await discoverAgentsMd(ctx.cwd);
+  const agentsMd = opts.inheritInstructions === false ? null : await discoverAgentsMd(ctx.cwd);
   const system = buildSystemPrompt({
     cwd: ctx.cwd,
     home: ctx.home,

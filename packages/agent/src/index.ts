@@ -1,4 +1,4 @@
-export { baseTools, readFileTool, writeFileTool, listDirTool, runCommandTool, rememberTool, seeImageTool } from './tools.ts';
+export { baseTools, readFileTool, editFileTool, writeFileTool, listDirTool, runCommandTool, rememberTool, seeImageTool } from './tools.ts';
 export {
   forgeTools, forgeDetect, forgeDetectHost, forgeRun, forgeLogin,
   quoteArg, parseAuthStatus, parseJsonOut, renderRepos, renderPrs, renderIssues,
