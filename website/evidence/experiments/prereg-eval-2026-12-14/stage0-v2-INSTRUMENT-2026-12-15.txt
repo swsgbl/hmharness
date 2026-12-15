@@ -1,0 +1,87 @@
+=== launch 2026/12/15 ÖÜ¶þ 20:29:46.11 
+5ada3de404601734d8c21002b64c33ec911c742c
+OK   the checkout that will run: G:\hmharness at 5ada3de404601734d8c21002b64c33ec911c742c
+ packages/cognitive/src/__tests__/rlm-redteam.test.ts | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+OK   packages/ against b88962d: 1 path(s) differ, 1 of them test files or version numbers
+ .../packages/evolution/src/gate-outage.ts          |  81 ++++
+ .../packages/evolution/src/gate-outage.ts          |  77 ++++
+ tasks/agentic/baseline-outage-stop/task.json       |  12 +
+ tasks/agentic/baseline-outage-stop/task.md         |  27 ++
+ .../src/__tests__/gate-outage.truth.test.ts        | 142 +++++++
+ .../evolution/src/__tests__/skills.test.ts         |  49 +++
+ .../ws/packages/evolution/src/skills.ts            | 357 ++++++++++++++++
+ .../reference-alt/packages/evolution/src/trial.ts  | 150 +++++++
+ .../reference/packages/evolution/src/trial.ts      | 226 ++++++++++
+ tasks/agentic/canary-trial/task.json               |  12 +
+ tasks/agentic/canary-trial/task.md                 |  51 +++
+ .../evolution/src/__tests__/trial.truth.test.ts    | 379 +++++++++++++++++
+ .../evolution/src/__tests__/skills-prompt.test.ts  |  67 +++
+ .../ws/packages/evolution/src/skills.ts            | 453 +++++++++++++++++++++
+ .../packages/kernel/src/console-encoding.ts        | 117 ++++++
+ .../packages/kernel/src/console-encoding.ts        | 166 ++++++++
+ tasks/agentic/console-code-page/task.json          |  12 +
+ tasks/agentic/console-code-page/task.md            |  32 ++
+ .../src/__tests__/console-code-page.truth.test.ts  | 202 +++++++++
+ .../kernel/src/__tests__/shellgate.test.ts         |  46 +++
+ .../ws/packages/kernel/src/deadline.ts             |  19 +
+ .../ws/packages/kernel/src/http-transport.ts       | 261 ++++++++++++
+ .../ws/packages/kernel/src/provider.ts             | 400 ++++++++++++++++++
+ .../ws/packages/kernel/src/shellgate.ts            |  36 ++
+ .../ws/packages/kernel/src/types.ts                | 450 ++++++++++++++++++++
+ .../packages/evolution/src/finetune-gate.ts        | 133 ++++++
+ .../packages/evolution/src/finetune-gate.ts        | 122 ++++++
+ tasks/agentic/finetune-gate-decisions/task.json    |  12 +
+ tasks/agentic/finetune-gate-decisions/task.md      |  35 ++
+ .../src/__tests__/finetune-gate.truth.test.ts      | 196 +++++++++
+ .../evolution/src/__tests__/sequential.test.ts     |  76 ++++
+ .../ws/packages/evolution/src/sequential.ts        | 177 ++++++++
+ .../reference-alt/packages/web/src/lock-file.ts    |  46 +++
+ .../reference/packages/web/src/lock-file.ts        |  33 ++
+ tasks/agentic/lock-being-rewritten/task.json       |  12 +
+ tasks/agentic/lock-being-rewritten/task.md         |  19 +
+ .../web/src/__tests__/lock-file.truth.test.ts      | 153 +++++++
+ .../web/src/__tests__/server-utils.test.ts         | 151 +++++++
+ .../ws/packages/web/src/fs-utils.ts                | 170 ++++++++
+ .../reference-alt/packages/evolution/src/paired.ts |  86 ++++
+ .../reference/packages/evolution/src/paired.ts     | 136 +++++++
+ tasks/agentic/paired-exact-tail/task.json          |  12 +
+ tasks/agentic/paired-exact-tail/task.md            |  28 ++
+ .../src/__tests__/paired-exact.truth.test.ts       | 180 ++++++++
+ .../evolution/src/__tests__/skills.test.ts         | 128 ++++++
+ .../ws/packages/evolution/src/skills.ts            | 437 ++++++++++++++++++++
+ .../reference-alt/packages/evolution/src/skills.ts | 405 ++++++++++++++++++
+ .../reference/packages/evolution/src/skills.ts     | 414 +++++++++++++++++++
+ tasks/agentic/rollback-reaches-canary/task.json    |  12 +
+ tasks/agentic/rollback-reaches-canary/task.md      |  21 +
+ .../src/__tests__/rollback-slot.truth.test.ts      | 167 ++++++++
+ .../evolution/src/__tests__/skills-prompt.test.ts  |  67 +++
+ .../ws/packages/evolution/src/skills.ts            | 357 ++++++++++++++++
+ .../packages/evolution/src/sanitize.ts             | 116 ++++++
+ .../reference/packages/evolution/src/sanitize.ts   | 118 ++++++
+ tasks/agentic/sanitize-username/task.json          |  12 +
+ tasks/agentic/sanitize-username/task.md            |  32 ++
+ .../evolution/src/__tests__/sanitize.truth.test.ts | 212 ++++++++++
+ .../evolution/src/__tests__/sequential.test.ts     |  76 ++++
+ .../ws/packages/evolution/src/sequential.ts        | 177 ++++++++
+ .../reference-alt/packages/web/src/tunnel.ts       | 382 +++++++++++++++++
+ .../reference/packages/web/src/tunnel.ts           | 407 ++++++++++++++++++
+ tasks/agentic/tunnel-retry-policy/task.json        |  12 +
+ tasks/agentic/tunnel-retry-policy/task.md          |  25 ++
+ .../web/src/__tests__/tunnel-policy.truth.test.ts  | 292 +++++++++++++
+ .../web/src/__tests__/server-utils.test.ts         | 151 +++++++
+ .../ws/packages/web/src/fs-utils.ts                | 170 ++++++++
+ .../ws/packages/web/src/tunnel.ts                  | 301 ++++++++++++++
+ 68 files changed, 10092 insertions(+)
+OK   tasks/agentic against b88962d: 68 path(s) differ, every one under a directory of the nine
+OK   fingerprint(tasks/agentic) = e23162e964e4ae89 over 24 task directories (want e23162e964e4ae89 over 24)
+tasks/agentic: 24 task(s), 203 workspace and reference file(s), each the bytes of the commit it names; each pull request number read against the merges | AGENTIC-TASKS-OK
+OK   the guard on the set: exit 0
+OK   the first round's records: 82 lines, 46,782,178 tokens on them (want 82, 46,782,178)
+OK   the first round's plan: seed 20261214, model DeepSeek-V4.1-Flash, set d84943c8f1348249 (want 20261214, DeepSeek-V4.1-Flash, d84943c8f1348249)
+OK   no plan in G:\hmh-eval\stage0-v2\out yet: a new evaluation's directory
+OK   the records in G:\hmh-eval\stage0-v2\out: copied in from the first round and read back, the first round's, byte for byte (25140 bytes) (first round: sha256 1e89e0cbaf11dc5a of its 25140 bytes)
+OK   the config G:\hmh-eval\calibration\config-ds.json: it names the model DeepSeek-V4.1-Flash (want DeepSeek-V4.1-Flash; nothing else of it is read out)
+LAUNCH-V2-READY
+G:\hmh-eval\stage0-v2\out: node_modules at or above it: 0
+ISOLATED
