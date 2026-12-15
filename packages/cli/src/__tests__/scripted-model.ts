@@ -2,9 +2,10 @@
  * A scripted OpenAI-compatible model for tests that start the REAL entry points
  * (REPL, TUI) in a child process. It follows one rule and records every request
  * it receives, so a test can read what the model was actually shown.
- *
+/**
  * Rule: with tools on offer, call `list_dir` once per user turn, then answer
  * "DONE turn N". A request without tools (a side call) gets a plain "ok".
+ * `call` names another tool and its arguments in place of `list_dir`.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { ChatMessage } from '@hmharness/kernel';
@@ -13,8 +14,9 @@ export interface Seen { messages: ChatMessage[]; tools: number }
 export interface Scripted { url: string; seen: Seen[]; close(): Promise<void> }
 
 /** `sideCall`: answers a request that offers no tools (a summariser, the
- *  evolution module's proposal call…) from its messages; `undefined` -> "ok". */
-export async function scriptedModel(dirToList: string, sideCall?: (messages: ChatMessage[]) => string | undefined): Promise<Scripted> {
+ *  evolution module's proposal call…) from its messages; `undefined` -> "ok".
+ *  `call`: the tool it calls in place of `list_dir`. */
+export async function scriptedModel(dirToList: string, sideCall?: (messages: ChatMessage[]) => string | undefined, call: { name: string; args: Record<string, unknown> } = { name: 'list_dir', args: { path: dirToList } }): Promise<Scripted> {
   const seen: Seen[] = [];
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => { void handle(req, res); });
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -33,7 +35,7 @@ export async function scriptedModel(dirToList: string, sideCall?: (messages: Cha
     const lastUser = messages.map((m) => m.role).lastIndexOf('user');
     const answered = messages.slice(lastUser + 1).some((m) => m.role === 'tool');
     const toolCall = tools.length > 0 && !answered
-      ? [{ id: 'call_' + seen.length, type: 'function' as const, function: { name: 'list_dir', arguments: JSON.stringify({ path: dirToList }) } }]
+      ? [{ id: 'call_' + seen.length, type: 'function' as const, function: { name: call.name, arguments: JSON.stringify(call.args) } }]
       : undefined;
     const text = toolCall ? '' : (tools.length > 0 ? `DONE turn ${turn}` : (sideCall?.(messages) ?? 'ok'));
     if (parsed.stream) {

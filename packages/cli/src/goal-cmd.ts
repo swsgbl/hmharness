@@ -300,6 +300,13 @@ export interface GoalCommandDeps {
   err: (text: string) => void;
   /** Starts the runner in the background: this CLI again, detached. Returns its pid. */
   spawnRunner: (id: string, yes: boolean) => number;
+  /**
+   * `--yes` / `-y` / `--yolo` as the entry point read it: it takes those off
+   * the line before the command sees it, so they arrive this way (2026-12-16:
+   * `hmh goal start … --yes` started a runner without a grant, and the goal
+   * stopped at its first command).
+   */
+  yes?: boolean;
   /** Stops the foreground runner, as Ctrl+C does: the session in flight is cut and recorded, and the goal keeps its status. */
   stopSignal?: AbortSignal;
   /** Test seams: the runner itself, and the wait before the heartbeat is read a second time. */
@@ -369,6 +376,8 @@ function parseArgs(args: string[], spec: { flags?: string[]; values?: string[]; 
 
 const argError = (error: { kind: 'unknown' | 'value'; option: string }, t: GoalTexts): string => (error.kind === 'unknown' ? t.unknownOption(`--${error.option}`) : t.valueMissing(`--${error.option}`));
 const message = (e: unknown): string => String((e as Error)?.message ?? e);
+/** Whether this run approves what the sessions ask for: said to the entry point, or still on the line. */
+const wantsYes = (deps: GoalCommandDeps, flags: Set<string>): boolean => deps.yes === true || flags.has('yes');
 const whole = (got: string): number | null => (/^\d+$/.test(got) && Number(got) > 0 ? Number(got) : null);
 const decimal = (got: string): number | null => (/^\d+(\.\d+)?$/.test(got) && Number(got) > 0 ? Number(got) : null);
 
@@ -477,7 +486,7 @@ async function start(deps: GoalCommandDeps, args: string[], t: GoalTexts): Promi
     return 2;
   }
   deps.out(`${t.created(goal.id)}\n${goalLines(goal, t).map((l) => `  ${l}`).join('\n')}\n`);
-  const code = await go(deps, goal.id, p.flags.has('yes'), false, t);
+  const code = await go(deps, goal.id, wantsYes(deps, p.flags), false, t);
   deps.out(`${t.howTo(goal.id)}\n`);
   return code;
 }
@@ -526,7 +535,7 @@ async function resume(deps: GoalCommandDeps, args: string[], t: GoalTexts, foreg
   if ('error' in p) { deps.err(argError(p.error, t) + '\n'); return 2; }
   const id = p.positional[0];
   if (!id) { deps.err(t.unknownCommand(foreground ? 'run' : 'resume') + '\n'); return 2; }
-  return go(deps, id, p.flags.has('yes'), foreground, t);
+  return go(deps, id, wantsYes(deps, p.flags), foreground, t);
 }
 
 /** `hmh goal say <id> "<text>"`. */

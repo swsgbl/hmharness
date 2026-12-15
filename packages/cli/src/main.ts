@@ -775,8 +775,9 @@ flags:
     const stop = new AbortController();
     if (sub === 'run') { process.once('SIGINT', () => stop.abort()); process.once('SIGTERM', () => stop.abort()); }
     const home = homeDir();
+    // --yes / -y / --yolo were taken off the line above; the goal's runner has to hear them all the same
     process.exitCode = await runGoalCommand({
-      home, cfg, locale: (cfg.locale ?? 'zh') as Locale, cwd: process.cwd(),
+      home, cfg, locale: (cfg.locale ?? 'zh') as Locale, cwd: process.cwd(), yes,
       out: (s) => stdout.write(s), err: (s) => process.stderr.write(s),
       spawnRunner: (id, yes) => spawnGoalRunner(home, id, yes), stopSignal: sub === 'run' ? stop.signal : undefined,
     }, rest);
