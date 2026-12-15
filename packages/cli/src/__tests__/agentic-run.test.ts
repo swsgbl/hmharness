@@ -804,12 +804,16 @@ test('a driver that does not end is stopped whole: what it started goes with it'
 }));
 
 /** A test file that never finishes, and that starts a process which never
- *  ends either - detached, so that stopping the runner alone would leave it. */
+ *  ends either - detached, so that stopping the runner alone would leave it.
+ *  The test keeps its own loop alive with a timer: a child started detached
+ *  and unref'ed does not, on node 22, and the test then ends by itself in
+ *  half a second (CI, 2026-12-15). */
 const hangTest = (): string => [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
   `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${HANG_PROBE}'], { detached: true, stdio: 'ignore' }).unref();`,
+  '  setInterval(() => {}, 60_000);',
   "  return new Promise(() => {});",
   "});",
   '',

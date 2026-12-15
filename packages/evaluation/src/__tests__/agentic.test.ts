@@ -359,13 +359,16 @@ const MARKER = `hmh-hang-probe-${RUN}`;
  *  ends either - started detached, as a test that means to leave something
  *  behind does. That process is the one a tree has to be stopped whole for:
  *  started any other way it dies with the process that started it (measured
- *  on Windows, 2026-12-15). The probe ends by itself after five minutes,
- *  should it ever be left behind. */
+ *  on Windows, 2026-12-15). The test keeps its own loop alive with a timer:
+ *  a child started detached and unref'ed does not, on node 22, and the test
+ *  then ends by itself in half a second (CI, 2026-12-15). The probe ends by
+ *  itself after five minutes, should it ever be left behind. */
 const HANG_TEST = [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
   `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${MARKER}'], { detached: true, stdio: 'ignore' }).unref();`,
+  '  setInterval(() => {}, 60_000);',
   "  return new Promise(() => {});",
   "});",
   '',
