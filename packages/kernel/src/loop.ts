@@ -7,7 +7,7 @@
  * no gate configured means deny (safe default). Between turns the
  * transcript is compacted against the context budget.
  */
-import { compactMessages, compactWithDigest, transcriptChars } from './context.ts';
+import { compactMessages, compactWithDigest, createDigestState, transcriptChars } from './context.ts';
 import { ContextManager, isFreshNote, type CompactionEvent } from './context-manager.ts';
 import { adaptiveContextChars, adaptiveMaxTurns, contextWindowFor } from './window.ts';
 import type { ChatMessage, RegistryLike } from './loop-types.ts';
@@ -243,6 +243,9 @@ export async function runLoop(opts: {
   const hardTokenLimit = opts.maxTotalTokens ?? 50_000_000;
   const budget = opts.maxContextChars ?? adaptiveContextChars(provider);
   const working: ChatMessage[] = [...opts.messages];
+  // what the rolling digest remembers between turns: the transcript above is
+  // pruned afresh on every turn, so the digest cannot live in it
+  const digest = createDigestState();
   let toolUses = 0;
   const usage = { promptTokens: 0, completionTokens: 0 };
   const tools = registry.toOpenAITools();
@@ -309,7 +312,7 @@ export async function runLoop(opts: {
       compacted = step.messages;
     } else {
       compacted = opts.summarizeContext
-        ? await compactWithDigest(working, budget, opts.summarizeContext)
+        ? await compactWithDigest(working, budget, opts.summarizeContext, digest)
         : compactMessages(working, budget);
     }
 

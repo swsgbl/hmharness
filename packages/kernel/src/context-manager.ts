@@ -18,7 +18,8 @@
  *   nothing about the system prompt, the tool schemas and what was injected
  * - a fresh window after several rebuilds, or when pruning could not bring
  *   the transcript under its budget: the placeholders go, the handoff and the
- *   recent turns stay
+ *   recent turns stay; what the window takes away and the prune had not
+ *   reached yet is held for recall, and written into the handoff first
  * - an event per compaction, for the session log
  *
  * Nothing here calls a model: the handoff text comes from the hook given. No
@@ -324,6 +325,23 @@ export class ContextManager {
       let headEnd = messages.findIndex((m) => m.role === 'user');
       if (headEnd < 0) for (headEnd = -1; headEnd + 1 < messages.length && messages[headEnd + 1]!.role === 'system'; headEnd++) { /* the leading system messages */ }
       const tailStart = tailBoundary(messages, messages.length - this.settings.keepRecentMessages);
+      // What the window takes away and the prune had not yet evicted is evicted now: held in the store, and written into the handoff before the window opens. Until 2026-12-16 it was simply dropped - not held, never shown to the hook, and the handoff knew nothing of the work nearest the hand.
+      for (let i = headEnd + 1; i < tailStart; i++) {
+        const m = messages[i]!;
+        if (m.role !== 'tool' || this.ids.has(m)) continue;
+        const id = this.nextId++;
+        this.ids.set(m, id);
+        const content = String(m.content ?? '');
+        this.remember(id, content, callLabel(messages, i));
+        this.waiting.push({ id, content });
+        evicted.push(id);
+      }
+      // and the handoff is written over everything that waits: the placeholders go with the window, so what is not written now would reach the handoff turns later, or never
+      while (this.waiting.length) {
+        const before = this.waiting.length;
+        await this.writeHandoff();
+        if (this.waiting.length === before) break; // the hook failed: it waits still
+      }
       const steering = messages.slice(headEnd + 1, tailStart).filter((m) => m.role === 'user');
       // the handoff, the instruction that goes with a fresh window (said once: the loop takes it out after the first call), and the list of what can be fetched back - the placeholders went with the window, and with them the numbers
       const kept: ChatMessage[] = [

@@ -169,6 +169,29 @@ test('runner: the handoff hook is asked in the user\'s own words when the config
   });
 });
 
+test('runner without contextManager: the rolling digest rolls - each digest request after the first carries the one before, and shows only what was evicted since', async () => {
+  await withTempHome(async () => {
+    const model = await scriptedModel([...reads(8), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, undefined), yes: true, events: {} });
+      const digests = model.side.filter((ms) => content(ms[0]!).startsWith('You compress evicted agent transcript content'));
+      assert.ok(digests.length >= 2, `${digests.length} digest requests`);
+      assert.ok(!content(digests[0]![1]!).startsWith('PREVIOUS DIGEST'), 'the first has nothing to merge');
+      // which reads each request was shown
+      const shown = digests.map((ms) => [...content(ms[1]!).matchAll(/^BIG (\d+) /gm)].map((m) => Number(m[1])));
+      digests.slice(1).forEach((ms, i) => {
+        assert.ok(content(ms[1]!).startsWith('PREVIOUS DIGEST'), `request ${i + 2} carries the digest before it`);
+        for (const n of shown[i + 1]!) assert.ok(!shown.slice(0, i + 1).flat().includes(n), `read ${n} was shown twice`);
+      });
+      assert.ok(shown.flat().length >= 2, 'several reads reached the digest, each once');
+      // the last view carries one digest, the latest
+      const last = model.seen.at(-1)!;
+      const notes = last.filter((m) => content(m).startsWith('[rolling digest'));
+      assert.equal(notes.length, 1);
+    } finally { await model.close(); }
+  });
+});
+
 test('runner without contextManager: no recall tool, no handoff - the prune and its digest, as before', async () => {
   await withTempHome(async (home) => {
     const model = await scriptedModel([...reads(5), { text: 'done' }]);
