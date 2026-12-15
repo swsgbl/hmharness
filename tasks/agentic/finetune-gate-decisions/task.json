@@ -1,0 +1,12 @@
+{
+ "id": "finetune-gate-decisions",
+ "source": "real defect, fixed by commit 63189e3 (PR #49)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/sequential.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/finetune-gate.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1800000
+}

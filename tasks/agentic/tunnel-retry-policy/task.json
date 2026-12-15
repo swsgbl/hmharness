@@ -1,0 +1,12 @@
+{
+ "id": "tunnel-retry-policy",
+ "source": "real defect, fixed by commit c054f4d (PR #37)",
+ "visibleTests": [
+  "packages/web/src/__tests__/server-utils.test.ts"
+ ],
+ "truthTests": [
+  "packages/web/src/__tests__/tunnel-policy.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1800000
+}

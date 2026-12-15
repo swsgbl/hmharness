@@ -1,0 +1,12 @@
+{
+ "id": "lock-being-rewritten",
+ "source": "real defect, fixed by commit e6ffc87 (PR #55)",
+ "visibleTests": [
+  "packages/web/src/__tests__/server-utils.test.ts"
+ ],
+ "truthTests": [
+  "packages/web/src/__tests__/lock-file.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1200000
+}

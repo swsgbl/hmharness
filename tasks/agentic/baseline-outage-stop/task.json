@@ -1,0 +1,12 @@
+{
+ "id": "baseline-outage-stop",
+ "source": "real defect, fixed by commit 6056204 (PR #55)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/skills.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/gate-outage.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1200000
+}

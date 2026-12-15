@@ -109,7 +109,8 @@ test("the repository's own task set passes, as CI runs it", (t) => {
   const r = run(['tasks/agentic']);
   assert.equal(r.status, 0, r.lines.join('\n'));
   assert.equal(last(r), OK);
-  assert.match(r.lines[0], /^tasks\/agentic: 15 task\(s\), \d+ workspace and reference file\(s\), each the bytes of the commit it names; each pull request number read against the merges$/);
+  // fifteen as frozen on 2026-12-14, nine added on 2026-12-15 (protocol v2)
+  assert.match(r.lines[0], /^tasks\/agentic: 24 task\(s\), \d+ workspace and reference file\(s\), each the bytes of the commit it names; each pull request number read against the merges$/);
 });
 
 test('a whole task read against its history: exit 0, one line of counts and the OK line', () => {

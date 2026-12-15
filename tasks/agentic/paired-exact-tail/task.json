@@ -1,0 +1,12 @@
+{
+ "id": "paired-exact-tail",
+ "source": "real defect, fixed by commit 48a2c99 (PR #62)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/skills.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/paired-exact.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1500000
+}
