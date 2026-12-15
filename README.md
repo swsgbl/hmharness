@@ -103,6 +103,7 @@ hmh tui                     # 全屏 TUI（斜杠面板 ↑↓/滚轮/点击 选
 hmh web start               # Web 前端后台静默启动(无窗口,关终端不影响;stop 停止/status 看状态)
 hmh web [--port=7788]       # Web 前端前台运行(调试用)
 hmh resume [id前缀]          # 继续历史会话
+hmh goal start "要做成的结果" [--verify="验收命令"]   # 持久目标:后台一次一次开会话去做,每次从上一班的交接接上,验收命令通过才算完成;status 看进度 / say 带话 / pause 暂停 / resume 继续
 hmh tools | mcp             # 工具清单 / MCP 服务器状态
 hmh check | devices         # 工具链体检 / 设备列表
 hmh evolve [--every=30]     # 自进化循环（单次或常驻）

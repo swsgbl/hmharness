@@ -79,6 +79,8 @@ export interface LoopResult {
   /** Why the loop stopped: final answer, idle detection, a safety valve, or
    *  user interrupt - trajectory outcomes (M1) and UI labels consume it. */
   reason: 'final' | 'idle' | 'turn-valve' | 'token-valve' | 'interrupted';
+  /** The last handoff the second context manager wrote in this run (loop option `contextManager`): what a fresh instance needs in order to continue. Absent without the manager, and until something was evicted. */
+  handoff?: string;
 }
 
 /** A model occasionally emits tool-call arguments that are not valid JSON —
@@ -230,6 +232,8 @@ export async function runLoop(opts: {
   // with the second context manager the loop sees the registry with `recall_context` added; nothing else of it changes
   const registry = opts.contextManager ? opts.contextManager.withRecall(opts.registry) : opts.registry;
   const modelCall = opts.chatImpl ?? chat;
+  // what the second context manager wrote for whoever continues this work rides with the result
+  const withHandoff = (r: LoopResult): LoopResult => (opts.contextManager?.handoff ? { ...r, handoff: opts.contextManager.handoff } : r);
   // Codex-style: no turn cap. The loop runs until the model gives a final
   // answer, goes idle (no successful tool calls for N turns), or hits a
   // very generous token valve. Soft checkpoint nudges remain as guidance.
@@ -426,7 +430,7 @@ export async function runLoop(opts: {
         events?.onDelta?.('text', TRUNCATED_TAIL);
         text += TRUNCATED_TAIL;
         events?.onFinal?.(text, turn);
-        return { text, turns: turn, toolUses, messages: conversationOf(working), usage, reason: 'final' };
+        return withHandoff({ text, turns: turn, toolUses, messages: conversationOf(working), usage, reason: 'final' });
       }
       // Weak-model guard 1 - the empty reply (2026-11-26). A 9B model finished
       // its edits and then returned no text and no tool call, and the loop
@@ -456,7 +460,7 @@ export async function runLoop(opts: {
         continue;
       }
       events?.onFinal?.(text, turn);
-      return { text, turns: turn, toolUses, messages: conversationOf(working), usage, reason: 'final' };
+      return withHandoff({ text, turns: turn, toolUses, messages: conversationOf(working), usage, reason: 'final' });
     }
 
     // Poison control: invalid-JSON arguments must never enter the transcript
@@ -641,5 +645,5 @@ export async function runLoop(opts: {
       ? `Turn limit reached (${executedTurns} turns). The session is preserved — send another message to continue.`
       : `Token budget limit reached (~${usage.promptTokens + usage.completionTokens} tokens). The session is preserved — send another message to continue.`;
   events?.onFinal?.(text, executedTurns);
-  return { text, turns: executedTurns, toolUses, messages: conversationOf(working), usage, reason };
+  return withHandoff({ text, turns: executedTurns, toolUses, messages: conversationOf(working), usage, reason });
 }
