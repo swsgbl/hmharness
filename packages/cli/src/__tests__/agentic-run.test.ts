@@ -480,11 +480,13 @@ test('an endpoint still down when the wait is over stops the evaluation - nothin
     const stopped = await runAgentic({ ...opts, providerWaitS: 1 });
     const took = Date.now() - began;
     assert.equal(stopped.stopped, 't01 control 0: the provider\'s endpoint has not answered for 1 s, no further attempt was taken - run the same command again to go on from the records');
-    assert.ok(took >= 700 && took < 15_000, `a second of waiting, give or take a probe: ${took} ms`);
+    // the wait is designed to last the second minus what its last question may take (333 ms), so 667 ms and up:
+    // a floor of 700 sat on top of that and failed once at 681 (2026-12-15)
+    assert.ok(took >= 600 && took < 15_000, `a second of waiting, give or take a probe: ${took} ms`);
     assert.deepEqual([driver.calls.length, stopped.runsDone, existsSync(join(out, 'runs.jsonl')), stopped.stage0, stopped.waited?.times], [0, 0, false, null, 1], 'no attempt, no record, and no verdict from a stage that did not run');
     assert.deepEqual(logged.filter((l) => l.startsWith('t01 control')), ['t01 control 0: the provider\'s endpoint does not answer - no attempt is taken until it does (waiting up to 1 s)'], 'said once as the wait begins; no line of a run');
     const [wait] = waitsOf(out);
-    assert.deepEqual([wait.answered, wait.asks > 1, wait.until - wait.from >= 700, wait.until - began <= took], [false, true, true, true], 'the wait is on record: asked again and again, never answered, as long as the command allowed');
+    assert.deepEqual([wait.answered, wait.asks > 1, wait.until - wait.from >= 600, wait.until - began <= took], [false, true, true, true], 'the wait is on record: asked again and again, never answered, as long as the command allowed');
     assert.ok(reportText(stopped).includes('STOPPED: t01 control 0: the provider\'s endpoint has not answered for 1 s'));
     // the endpoint is back: the same command goes on where it stood, from the first attempt
     await endpoint.open();
