@@ -95,16 +95,35 @@ const TSX: string = (() => {
  *  every log unread. */
 export const testRunnerArgs = (files: readonly string[]): string[] => ['--import', TSX, '--test', '--test-reporter=spec', ...files];
 
-/** Stops a process and everything it started: the whole tree on Windows
- *  (found through the process itself, so it is stopped while that one still
- *  lives), and elsewhere the process group - a child started detached leads
- *  one of its own. */
-export function stopTree(pid: number): void {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-  else {
-    try { process.kill(-pid, 'SIGKILL'); } catch { /* not a group of its own */ }
-    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+/** The children of every process, as `ps` lists them: pid -> the pids whose parent it is. */
+function families(): Map<number, number[]> {
+  const children = new Map<number, number[]>();
+  const listed = spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' });
+  for (const row of (listed.stdout || '').split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(row);
+    if (!m || m[2] === '0') continue;
+    const parent = Number(m[2]);
+    children.set(parent, [...(children.get(parent) ?? []), Number(m[1])]);
   }
+  return children;
+}
+
+/** Stops a process and everything it started. On Windows the whole tree,
+ *  through the process itself - so it is stopped while that one still lives.
+ *  Elsewhere the process group first (a child started detached leads one of
+ *  its own), and then the family, read parent by parent while the process
+ *  still lives: a detached child is in no group of its parent's and is found
+ *  only that way. */
+export function stopTree(pid: number): void {
+  const gone = (p: number): void => { try { process.kill(p, 'SIGKILL'); } catch { /* already gone */ } };
+  if (process.platform === 'win32') { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); return; }
+  const children = families();
+  const family: number[] = [];
+  const walk = (p: number): void => { for (const c of children.get(p) ?? []) { family.push(c); walk(c); } };
+  walk(pid);
+  try { process.kill(-pid, 'SIGKILL'); } catch { /* not a group of its own */ }
+  for (const p of family) gone(p);
+  gone(pid);
 }
 
 /** node's test runner on `files`, run from `cwd`. The node that runs this
@@ -152,7 +171,8 @@ export const runTestFiles: RunTests = async (cwd, files, options = {}) => {
   const code = await ended;
   clearTimeout(timer);
   options.signal?.removeEventListener('abort', cut);
-  return { log: strip(text.out + text.err), exit: timedOut ? null : code, timedOut };
+  // a cut run has no exit code to read: its runner was stopped, not finished
+  return { log: strip(text.out + text.err), exit: code, timedOut };
 };
 
 /** Every test file currently under `cwd`, by its path relative to it:

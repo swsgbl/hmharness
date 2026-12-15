@@ -354,12 +354,15 @@ test('the controls on a real task with the real runner, outside the repository',
 const HANG_FILE = 'hang-eval.test.mjs';
 const MARKER = 'hmh-hang-probe';
 /** A test file that never finishes, and that starts a process which never
- *  ends either - a grandchild of the runner, the shape of a hung suite. */
+ *  ends either - started detached, as a test that means to leave something
+ *  behind does. That process is the one a tree has to be stopped whole for:
+ *  started any other way it dies with the process that started it (measured
+ *  on Windows, 2026-12-15). */
 const HANG_TEST = [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
-  "  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', 'hmh-hang-probe'], { stdio: 'inherit' });",
+  "  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', 'hmh-hang-probe'], { detached: true, stdio: 'ignore' }).unref();",
   "  return new Promise(() => {});",
   "});",
   '',
@@ -402,7 +405,8 @@ async function leavingNothing(fn: () => Promise<void>): Promise<void> {
   try { await fn(); } finally { if (processes() !== 0) stopThem(); }
 }
 
-test('a test run that hangs is stopped whole at its limit: the runner, and what the tests started', async () => withTemp(async (root) => {
+// each of the three is given a minute: one that is never cut would wait for good, and must say so instead
+test('a test run that hangs is stopped whole at its limit: the runner, and what the tests started', { timeout: 60_000 }, async () => withTemp(async (root) => {
   const ws = join(root, 'hang');
   await mkdir(ws, { recursive: true });
   await writeFile(join(ws, HANG_FILE), HANG_TEST);
@@ -418,7 +422,7 @@ test('a test run that hangs is stopped whole at its limit: the runner, and what 
   });
 }));
 
-test("the caller's own signal ends a test run before its limit - the probe was there, and is gone", async () => withTemp(async (root) => {
+test("the caller's own signal ends a test run before its limit - the probe was there, and is gone", { timeout: 60_000 }, async () => withTemp(async (root) => {
   const ws = join(root, 'hang-signal');
   await mkdir(ws, { recursive: true });
   await writeFile(join(ws, HANG_FILE), HANG_TEST);
@@ -436,7 +440,7 @@ test("the caller's own signal ends a test run before its limit - the probe was t
   });
 }));
 
-test('a signal that has already fired cuts the run before any test is waited for', async () => withTemp(async (root) => {
+test('a signal that has already fired cuts the run before any test is waited for', { timeout: 60_000 }, async () => withTemp(async (root) => {
   const ws = join(root, 'hang-fired');
   await mkdir(ws, { recursive: true });
   await writeFile(join(ws, HANG_FILE), HANG_TEST);

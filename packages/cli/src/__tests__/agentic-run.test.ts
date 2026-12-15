@@ -698,7 +698,8 @@ test('the real executor: each arm gets its own skills under home/skills, the key
   } finally { await model.close(); }
 }));
 
-test('a run directory left without an ending is put beside the run, and the run starts over clean', () => withRoot(async (root) => {
+// a minute: among what it checks is a driver that has to be stopped - one that is not would be waited for for good
+test('a run directory left without an ending is put beside the run, and the run starts over clean', { timeout: 60_000 }, () => withRoot(async (root) => {
   // a driver that stands in: it lays the workspace like the real one and writes down what it found in the directory
   const standIn = join(root, 'stand-in.mjs');
   writeFileSync(standIn, [
@@ -765,14 +766,16 @@ test('a run directory left without an ending is put beside the run, and the run 
   assert.deepEqual([existsSync(join(refuses, 'home', 'config.json')), existsSync(join(hangs, 'home', 'config.json'))], [false, false], 'the key is gone however the driver ended');
 }));
 
-test('a driver that does not end is stopped whole: what it started goes with it', () => withRoot(async (root) => {
-  // the stand-in starts a process that never ends - what a driver has going while run_tests is - and then does not end itself
+// a minute: a driver that is never stopped would be waited for for good, and the test must say so instead
+test('a driver that does not end is stopped whole: what it started goes with it', { timeout: 60_000 }, () => withRoot(async (root) => {
+  // the stand-in starts a process that never ends - detached, as a test that means to leave something
+  // behind does; started any other way it would die with its parent, and nothing whole would be left to stop
   const marker = 'hmh-driver-probe';
   // the stand-in's file is named here alone: a cleanup that stops what carries it never hits another test's
   const standIn = 'hmh-tree-test.mjs';
   const needles = [marker, standIn];
   const driver = join(root, standIn);
-  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { stdio: 'inherit' });`, 'setInterval(() => {}, 1000);', ''].join('\n'));
+  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { detached: true, stdio: 'ignore' }).unref();`, 'setInterval(() => {}, 1000);', ''].join('\n'));
   const setup = { driver, loader: null, provider: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: KEY, model: 'm' }, skills: null, controlSkills: null, expect: () => null };
   const task = await loadAgenticTask(validTask(join(root, 'tasks'), 'real'));
   let clean = false;
@@ -792,18 +795,18 @@ test('a driver that does not end is stopped whole: what it started goes with it'
 }));
 
 /** A test file that never finishes, and that starts a process which never
- *  ends either - a hung suite, with something behind it. */
+ *  ends either - detached, so that stopping the runner alone would leave it. */
 const hangTest = (marker: string): string => [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
-  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { stdio: 'inherit' });`,
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { detached: true, stdio: 'ignore' }).unref();`,
   "  return new Promise(() => {});",
   "});",
   '',
 ].join('\n');
 
-test("through the real driver: the task's time limit ends a run_tests that hangs - a timeout on record, in the task's own time, and nothing left running", () => withRoot(async (root) => {
+test("through the real driver: the task's time limit ends a run_tests that hangs - a timeout on record, in the task's own time, and nothing left running", { timeout: 60_000 }, () => withRoot(async (root) => {
   const dir = validTask(join(root, 'tasks'), 'real');
   // a task of four seconds
   writeFileSync(join(dir, 'task.json'), JSON.stringify({ id: 'real', visibleTests: ['greet.test.mjs'], truthTests: ['truth.test.mjs'], timeoutMs: 4_000 }));
