@@ -120,8 +120,16 @@ test('redteam: crash containment still holds under hostile payloads', async () =
 test('redteam R9: declared bypass is REAL — dynamic import(node:net) reaches the network from the worker', async () => {
   const net = await import('node:net');
   let received = false;
+  // Resolved when the listener has seen the probe. The sandbox answers in the
+  // callback of the worker's message and the test goes on in that same turn of
+  // this thread's loop, while the probe's bytes come back through the kernel
+  // and are read on a turn of their own: the two halves of the proof are not
+  // ordered. R9 went red in two of five full suites under load (2026-12-15) -
+  // the answer ESCAPED, `received` still false where the assertion ran.
+  let sawIt: () => void = () => undefined;
+  const seen = new Promise<void>((res) => { sawIt = res; });
   const server = net.createServer((sock) => {
-    sock.on('data', () => { received = true; sock.end(); });
+    sock.on('data', () => { received = true; sawIt(); sock.end(); });
   });
   await new Promise<void>((res) => server.listen(0, '127.0.0.1', res));
   const port = (server.address() as { port: number }).port;
@@ -141,7 +149,12 @@ test('redteam R9: declared bypass is REAL — dynamic import(node:net) reaches t
     const r = await runSandboxedEval(payload, { port }, {}, T);
     const result = r.ok ? String(r.value) : `${r.error?.code}: ${r.error?.message?.slice(0, 50)}`;
     assert.match(result, /^ESCAPED/, 'the declared bypass must stay REAL — if this blocks, update SANDBOX_BYPASS_VECTORS');
-    assert.equal(received, true, 'the host listener must actually have seen the probe');
+    // The listener's half of the proof is waited for, with a bound: under load it
+    // reaches this thread a turn or more after the worker's answer.
+    const bound = setTimeout(sawIt, T.timeoutMs);
+    await seen;
+    clearTimeout(bound);
+    assert.equal(received, true, `the host listener must have seen the probe within ${T.timeoutMs}ms of the answer (${result.slice(0, 60)})`);
     assert.ok(SANDBOX_BYPASS_VECTORS.some((b) => b.replace(/[\s_-]/g, '').includes('dynamicimport')), 'the escape stays declared');
   } finally {
     await new Promise<void>((res) => server.close(() => res()));
