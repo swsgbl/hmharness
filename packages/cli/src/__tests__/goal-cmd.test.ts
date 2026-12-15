@@ -2,8 +2,9 @@
  * `hmh goal` (2026-12-15): the command line around persistent goals - options
  * in, text out - and the entry point as a user meets it. Every goal lives in a
  * temporary home made here; the runner that would be started in the background
- * is a fake that records what it was asked to start, except in the last test,
- * where the real one runs against a home where no session can run.
+ * is a fake that records what it was asked to start, except in the last two
+ * tests, where the real entry point runs: once against a home where no session
+ * can run, once with a scripted model and a command that needs approval.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ import {
   type PersistentGoal,
 } from '@hmharness/kernel';
 import type { GoalEvent, GoalRunOptions } from '@hmharness/agent';
-import { GOAL_USAGE, goalTextTables, goalTime, runGoalCommand, runnerLog, type GoalCommandDeps } from '../goal-cmd.ts';
+import { GOAL_USAGE, goalTextTables, goalTime, runGoalCommand, runnerLog, spawnGoalRunner, type GoalCommandDeps } from '../goal-cmd.ts';
+import { scriptedModel, text as messageText } from './scripted-model.ts';
 
 const MAIN = fileURLToPath(new URL('../main.ts', import.meta.url));
 
@@ -45,10 +47,10 @@ async function withRig<T>(fn: (rig: Rig) => Promise<T>): Promise<T> {
 }
 
 /** The real `main.ts` in a child process, against a temporary home. The child is killed after a minute: a command that never answers must fail its test, not hang the run. */
-function cli(args: string[], home: string): Promise<{ code: number | null; out: string; err: string }> {
+function cli(args: string[], home: string, limitMs = 60_000): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--import', 'tsx', MAIN, ...args], { env: { ...process.env, HMH_HOME: home, HMH_LOCALE: 'zh' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 60_000);
+    const timer = setTimeout(() => child.kill(), limitMs);
     let out = '', err = '';
     child.stdout!.on('data', (d: Buffer) => (out += d.toString()));
     child.stderr!.on('data', (d: Buffer) => (err += d.toString()));
@@ -88,6 +90,51 @@ test('start without --yes says where the goal will stop; a config that approves 
     assert.equal(await runGoalCommand({ ...deps, cfg: { ...defaultConfig(), approval: 'auto' } }, ['start', 'another one']), 0);
     assert.ok(out.every((l) => !l.includes('--yes')), 'nothing to hint: the config approves everything');
   });
+});
+
+test('the --yes the entry point took off the line is heard all the same: start, resume and run get the grant, and nothing is hinted at', async () => {
+  await withRig(async ({ home, err, out, spawned, deps }) => {
+    // the entry point strips --yes / -y / --yolo from the line before the command sees it, and says so this way
+    const heard: GoalCommandDeps = { ...deps, yes: true };
+    assert.equal(await runGoalCommand(heard, ['start', 'make it look right']), 0, err.join('\n'));
+    const id = spawned[0]![0];
+    assert.deepEqual(spawned, [[id, true]], 'the runner in the background is started with the grant');
+    assert.ok(out.every((l) => !l.includes('没有 --yes')), out.join('\n'));
+    assert.equal(await runGoalCommand(heard, ['resume', id]), 0, err.join('\n'));
+    assert.deepEqual(spawned.at(-1), [id, true]);
+    // the runner in this terminal gets it as the runner's own option
+    const asked: boolean[] = [];
+    const standing = { ...heard, runGoal: async (o: GoalRunOptions) => { asked.push(o.yes === true); return readGoal(home, id); } };
+    assert.equal(await runGoalCommand(standing, ['run', id]), 0, err.join('\n'));
+    assert.deepEqual(asked, [true]);
+    // said to be absent: nothing is granted
+    assert.equal(await runGoalCommand({ ...deps, yes: false }, ['resume', id]), 0, err.join('\n'));
+    assert.deepEqual(spawned.at(-1), [id, false]);
+  });
+});
+
+test('the background runner is started with --yes on its line when the goal was granted, and without it otherwise', { timeout: 30_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hmh-goalargv-'));
+  const prev = process.env.HMH_ARGV_FILE;
+  try {
+    await mkdir(join(dir, 'goals'), { recursive: true });
+    // a stand-in for the entry point: it writes down what it was started with, and leaves
+    const entry = join(dir, 'entry.mjs');
+    await writeFile(entry, "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.HMH_ARGV_FILE, JSON.stringify(process.argv.slice(2)));\n");
+    const startedWith = async (yes: boolean): Promise<string[]> => {
+      const file = join(dir, `argv-${yes}.json`);
+      process.env.HMH_ARGV_FILE = file;
+      spawnGoalRunner(dir, 'g-20261216-000000-aaaa', yes, entry);
+      for (const end = Date.now() + 15_000; ; await new Promise((r) => setTimeout(r, 100))) {
+        try { return JSON.parse(await readFile(file, 'utf8')) as string[]; } catch { if (Date.now() > end) throw new Error(`the stand-in entry wrote nothing to ${file}`); }
+      }
+    };
+    assert.deepEqual(await startedWith(true), ['goal', 'run', 'g-20261216-000000-aaaa', '--yes']);
+    assert.deepEqual(await startedWith(false), ['goal', 'run', 'g-20261216-000000-aaaa']);
+  } finally {
+    if (prev === undefined) delete process.env.HMH_ARGV_FILE; else process.env.HMH_ARGV_FILE = prev;
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 });
 
 test('a watch is given in minutes, and kept on the goal in milliseconds', async () => {
@@ -424,12 +471,13 @@ test('the real entry point: `hmh goal start` in a home where no session can run 
   let pid = 0;
   try {
     await mkdir(join(home, 'ws'), { recursive: true });
-    const first = await cli(['goal', 'start', 'anything', '--workspace', join(home, 'ws')], home);
+    // --yes is on the line as a user types it: the entry point takes it off, and the grant has to reach the runner all the same
+    const first = await cli(['goal', 'start', 'anything', '--workspace', join(home, 'ws'), '--yes'], home);
     assert.equal(first.code, 0, first.err + first.out);
     const id = /目标 (g-[0-9a-f-]+)/.exec(first.out)?.[1];
     pid = Number(/\(pid (\d+)\)/.exec(first.out)?.[1]);
     assert.ok(id && pid > 0, first.out);
-    assert.ok(first.out.includes('没有 --yes：'), first.out);
+    assert.ok(!first.out.includes('没有 --yes'), `the grant was heard - nothing to hint at:\n${first.out}`);
     // the runner is detached: it goes until three sessions in a row could not run, for no provider is configured here. One that dies leaves the goal where it stood, so the wait ends when the process does - after one more look at the goal, for the last look may be half a second older than the process
     let goal = await readGoal(home, id!);
     for (const end = Date.now() + 90_000; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) {
@@ -462,6 +510,37 @@ test('the real entry point: `hmh goal start` in a home where no session can run 
   } finally {
     // nothing of the runner may outlive the test
     if (pid > 0 && alive(pid)) { try { process.kill(pid); } catch { /* gone already */ } }
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test('the real entry point passes the grant on: `hmh goal run <id> --yes` lets the session run its command, and without --yes the goal stops at it', { timeout: 330_000 }, async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-goalgrant-'));
+  const workspace = join(home, 'ws');
+  await mkdir(workspace, { recursive: true });
+  // a session that runs one command which needs approval, and then has nothing more to say
+  const model = await scriptedModel(workspace, undefined, { name: 'run_command', args: { command: 'node -e "console.log(1)"' } });
+  try {
+    await writeFile(join(home, 'config.json'), JSON.stringify({ ...defaultConfig(), provider: { baseUrl: model.url, apiKey: 'k', model: 'm', timeoutMs: 20_000 } }), 'utf8');
+    const ask = { outcome: 'anything that needs a command', workspace, verify: { command: 'node -e "console.log(42)"', expect: '42' } };
+    // with the grant: the command runs, the model is asked once more with what it printed, and the check that passes ends the goal.
+    // The entry compiles the CLI on the way up: on a loaded runner that alone can take the better part of a minute
+    const goal = await createGoal(home, ask);
+    const granted = await cli(['goal', 'run', goal.id, '--yes'], home, 150_000);
+    assert.equal(granted.code, 0, granted.out + granted.err);
+    const requests = model.seen.filter((s) => s.tools > 0);
+    assert.equal(requests.length, 2, `the command was allowed - a second request followed. Roles seen: ${JSON.stringify(model.seen.map((s) => s.messages.map((m) => m.role)))}`);
+    assert.ok(requests[1]!.messages.some((m) => m.role === 'tool' && messageText(m).includes('1')), 'the second request carries what the command printed');
+    assert.equal((await readGoal(home, goal.id))!.status, 'done', granted.out);
+    assert.ok(granted.out.includes('验收通过'), granted.out);
+    // without it: the gate refuses the command, and that is where the goal stops
+    const other = await createGoal(home, ask);
+    const refused = await cli(['goal', 'run', other.id], home, 150_000);
+    assert.equal(refused.code, 0, refused.out + refused.err);
+    assert.equal((await readGoal(home, other.id))!.status, 'awaiting-user', refused.out);
+    assert.ok(refused.out.includes('有一步没人能批准'), refused.out);
+  } finally {
+    await model.close();
     await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });

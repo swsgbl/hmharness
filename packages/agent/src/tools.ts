@@ -33,6 +33,24 @@ function safePath(p: string, cwd: string): string {
   return isAbsolute(p) ? p : resolve(cwd, p);
 }
 
+/**
+ * The file tools of one file wait for each other, in the order they came. A
+ * turn's tool calls run at the same time (kernel/loop.ts): two that read a
+ * file, change it and write it back whole each wrote their own change over
+ * the other's, both reporting success - with a real model on 2026-12-16,
+ * twice in one session. On Windows the name of a file does not count its case.
+ */
+const fileTurns = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(file: string, work: () => Promise<T>): Promise<T> {
+  const key = process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file);
+  // what came before is the tail of a turn, which never fails: a turn that ended in an error holds nothing up
+  const turn = (fileTurns.get(key) ?? Promise.resolve()).then(work);
+  const tail = turn.catch(() => {});
+  fileTurns.set(key, tail);
+  void tail.then(() => { if (fileTurns.get(key) === tail) fileTurns.delete(key); });
+  return turn;
+}
+
 export const readFileTool: Tool = {
   name: 'read_file',
   description: 'Read a text file. Returns the full content (truncated at 60k chars).',
@@ -46,7 +64,9 @@ export const readFileTool: Tool = {
   },
   async execute(args, ctx) {
     try {
-      const text = await readFile(safePath(String(args.path), ctx.cwd), 'utf8');
+      const p = safePath(String(args.path), ctx.cwd);
+      // a read asked in the same turn as a write of this file sees what the write put there, not a file half written
+      const text = await oneAtATime(p, () => readFile(p, 'utf8'));
       return { output: text.length > 60_000 ? text.slice(0, 60_000) + '\n...[truncated]' : text };
     } catch (err) {
       return { output: String(err), isError: true };
@@ -69,21 +89,23 @@ export const writeFileTool: Tool = {
   async execute(args, ctx) {
     try {
       const p = safePath(String(args.path), ctx.cwd);
-      // the agent overwriting its own live config is high-blast-radius:
-      // snapshot first so a bad rewrite is one copy away from recovery
-      let backupNote = '';
-      if (p === join(ctx.home, 'config.json')) {
-        const bak = p + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
-        await copyFile(p, bak).then(() => { backupNote = ` (backup: ${bak})`; }).catch(() => { /* first write */ });
-      }
-      // a new file in a folder that does not exist yet is the normal shape of new
-      // work (a first module under a new directory). Until 0.23.55 it failed with
-      // ENOENT and cost a round trip through a shell mkdir - a dead end without one
-      const parent = dirname(p);
-      const newDir = !existsSync(parent);
-      if (newDir) await mkdir(parent, { recursive: true });
-      await writeFile(p, String(args.content ?? ''), 'utf8');
-      return { output: `wrote ${String(args.content ?? '').length} chars to ${p}${newDir ? ' (created directory ' + parent + ')' : ''}${backupNote}` };
+      return await oneAtATime(p, async () => {
+        // the agent overwriting its own live config is high-blast-radius:
+        // snapshot first so a bad rewrite is one copy away from recovery
+        let backupNote = '';
+        if (p === join(ctx.home, 'config.json')) {
+          const bak = p + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-');
+          await copyFile(p, bak).then(() => { backupNote = ` (backup: ${bak})`; }).catch(() => { /* first write */ });
+        }
+        // a new file in a folder that does not exist yet is the normal shape of new
+        // work (a first module under a new directory). Until 0.23.55 it failed with
+        // ENOENT and cost a round trip through a shell mkdir - a dead end without one
+        const parent = dirname(p);
+        const newDir = !existsSync(parent);
+        if (newDir) await mkdir(parent, { recursive: true });
+        await writeFile(p, String(args.content ?? ''), 'utf8');
+        return { output: `wrote ${String(args.content ?? '').length} chars to ${p}${newDir ? ' (created directory ' + parent + ')' : ''}${backupNote}` };
+      });
     } catch (err) {
       return { output: String(err), isError: true };
     }
@@ -128,14 +150,17 @@ export const editFileTool: Tool = {
       const rep = String(args.new_string ?? '');
       if (!old) return { output: 'old_string is empty - provide the text to replace', isError: true };
       if (old === rep) return { output: 'old_string and new_string are identical - nothing to change', isError: true };
-      const content = await readFile(p, 'utf8');
-      const idx = content.indexOf(old);
-      if (idx < 0) return { output: `old_string not found in ${p} - read the file first to find the exact text`, isError: true };
-      const second = content.indexOf(old, idx + 1);
-      if (second >= 0) return { output: `old_string is not unique in ${p} (found at offset ${idx} and ${second}) - make it more specific by including surrounding context`, isError: true };
-      const out = content.slice(0, idx) + rep + content.slice(idx + old.length);
-      await writeFile(p, out, 'utf8');
-      return { output: `edited ${p}: replaced ${old.length} chars with ${rep.length} chars at offset ${idx}` };
+      // read, change and write under the file's turn: an edit asked for at the same time as another finds what that one left
+      return await oneAtATime(p, async () => {
+        const content = await readFile(p, 'utf8');
+        const idx = content.indexOf(old);
+        if (idx < 0) return { output: `old_string not found in ${p} - read the file first to find the exact text`, isError: true };
+        const second = content.indexOf(old, idx + 1);
+        if (second >= 0) return { output: `old_string is not unique in ${p} (found at offset ${idx} and ${second}) - make it more specific by including surrounding context`, isError: true };
+        const out = content.slice(0, idx) + rep + content.slice(idx + old.length);
+        await writeFile(p, out, 'utf8');
+        return { output: `edited ${p}: replaced ${old.length} chars with ${rep.length} chars at offset ${idx}` };
+      });
     } catch (err) {
       return { output: String(err), isError: true };
     }
