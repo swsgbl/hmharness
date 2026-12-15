@@ -29,6 +29,9 @@ export interface GoalVerify {
 export interface GoalBudget { tokens?: number; sessions?: number; minutes?: number }
 export interface GoalSpent { tokens: number; sessions: number; minutes: number }
 
+/** What a session was asked to do: set the work up, or do one feature. */
+export type GoalRole = 'initializer' | 'developer';
+
 /** One session that ran towards the goal. */
 export interface GoalSession {
   index: number;
@@ -42,6 +45,8 @@ export interface GoalSession {
   tokens: number;
   /** What the session said last, bounded. */
   text: string;
+  /** Kept since 2026-12-16. A record from before has none: its role was its index, the first session being the one that set the work up. */
+  role?: GoalRole;
 }
 
 export interface GoalLogLine { time: string; event: string; detail?: string }

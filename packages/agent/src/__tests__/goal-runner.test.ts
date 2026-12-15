@@ -8,18 +8,23 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as sleepTimer } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  GOAL_HANDOFF_FILE, createGoal, deleteGoal, defaultConfig, readBeat, readGoal, sayToGoal, transitionGoal, updateGoal, writeBeat,
+  GOAL_DIR_IN_WORKSPACE, GOAL_FEATURES_FILE, GOAL_HANDOFF_FILE, createGoal, deleteGoal, defaultConfig, readBeat, readGoal, sayToGoal, transitionGoal, updateGoal, writeBeat,
   type GoalSession, type PersistentGoal,
 } from '@hmharness/kernel';
 import { GOAL_TICK_MS, goalHeader, goalTask, runGoal, type GoalEvent, type GoalSessionInput, type GoalSessionResult } from '../goal-runner.ts';
 
 const done = (text: string, tokens = 100, handoff: string | null = null): GoalSessionResult => ({ sessionId: 's', reason: 'final', turns: 3, tokens, text, handoff });
 const cutOff: GoalSessionResult = { sessionId: '', reason: 'interrupted', turns: 1, tokens: 1, text: '', handoff: null };
+/** What an initializer leaves in the workspace first of all: the feature list. */
+async function writeFeatureList(workspace: string): Promise<void> {
+  await mkdir(join(workspace, GOAL_DIR_IN_WORKSPACE), { recursive: true });
+  await writeFile(join(workspace, GOAL_DIR_IN_WORKSPACE, GOAL_FEATURES_FILE), '[]', 'utf8');
+}
 /** A session that hangs until somebody cuts it - or, with a deadline, until that passes. A test about where a session stops must fail on its assertion, not hang the suite. One cut before it started hanging returns at once. */
 const hang = async (input: GoalSessionInput, deadlineMs = 0): Promise<GoalSessionResult> => {
   const cut = await new Promise<boolean>((resolve) => {
@@ -65,13 +70,16 @@ test('three sessions towards the goal: the first sets the work up, each after do
     const script = [() => done('plan written, first feature started', 1_000, 'H1: the list is features.json'), () => done('feature one passes', 2_000, 'H2: feature one done'), () => done('feature two passes', 3_000)];
     const out = await runGoal({
       home, cfg: defaultConfig(), goalId: id, now: clock.now, sleep: clock.sleep,
-      runSession: async (input) => { inputs.push(input); return script[inputs.length - 1]!(); },
+      // the first session does what an initializer does first of all: it writes the feature list
+      runSession: async (input) => { inputs.push(input); if (input.role === 'initializer') await writeFeatureList(workspace); return script[inputs.length - 1]!(); },
       runCommand: async (command) => { checks.push(command); return checks.length === 3 ? { code: 0, output: '12 passed' } : { code: 1, output: '1 failed' }; },
     });
     assert.equal(out!.status, 'done');
     assert.equal(out!.sessions.length, 3);
     assert.deepEqual(out!.sessions.map((s) => [s.index, s.session, s.reason, s.turns, s.tokens]), [[1, 's', 'final', 3, 1_000], [2, 's', 'final', 3, 2_000], [3, 's', 'final', 3, 3_000]]);
     assert.deepEqual(inputs.map((i) => [i.index, i.role]), [[1, 'initializer'], [2, 'developer'], [3, 'developer']]);
+    // what each session was asked to do is kept on the goal, for whoever reads it later
+    assert.deepEqual(out!.sessions.map((s) => s.role), ['initializer', 'developer', 'developer']);
     // the first session is told the outcome and how completion is checked, and nothing from before
     assert.match(inputs[0]!.header, /OUTCOME - what done means:\nthe list view paginates/);
     assert.match(inputs[0]!.header, /`npm test`, run in the workspace, must exit 0 and print `12 passed`/);
@@ -93,6 +101,42 @@ test('three sessions towards the goal: the first sets the work up, each after do
     const file = await readFile(join(workspace, '.hmh/goal', GOAL_HANDOFF_FILE), 'utf8');
     assert.match(file, /^# Handoff of g-[0-9a-f-]+\n\nStatus: done\. 3 session\(s\) so far; the last ended [0-9T:.Z-]+ \(final\)\. Verification: `npm test`\.\n\nfeature two passes\n$/);
     assert.equal((await goal())!.status, 'done');
+  });
+});
+
+test('an initializer cut off before it wrote the feature list: the next session sets the work up too, and is named so', { timeout: 20_000 }, async () => {
+  await withGoal({ outcome: 'the list view paginates', verify: { command: 'npm test', expect: 'ok' } }, async ({ home, workspace, id, clock }) => {
+    const inputs: GoalSessionInput[] = [];
+    const out = await runGoal({
+      home, cfg: defaultConfig(), goalId: id, now: clock.now, sleep: clock.sleep,
+      // the first session is cut after one turn, as one stopped at a step nobody could approve is; the session after writes the list, as an initializer does
+      runSession: async (input) => {
+        inputs.push(input);
+        if (input.index === 1) return cutOff;
+        if (input.role === 'initializer') await writeFeatureList(workspace);
+        return done(`session ${input.index}`, 10);
+      },
+      runCommand: async () => ({ code: inputs.length >= 3 ? 0 : 1, output: 'ok' }),
+    });
+    assert.equal(out!.status, 'done');
+    assert.deepEqual(inputs.map((i) => [i.index, i.role]), [[1, 'initializer'], [2, 'initializer'], [3, 'developer']]);
+    assert.equal(inputs[1]!.task, goalTask('initializer'), 'no list to pick a feature from: it sets the work up again');
+    assert.match(inputs[1]!.header, /- session 2, which sets the work up\]/);
+    assert.deepEqual(out!.sessions.map((s) => [s.index, s.role]), [[1, 'initializer'], [2, 'initializer'], [3, 'developer']]);
+  });
+});
+
+test('a feature list left in the workspace by an earlier goal does not keep the first session from setting the work up', { timeout: 20_000 }, async () => {
+  await withGoal({ outcome: 'a', verify: { command: 'test', expect: 'ok' } }, async ({ home, workspace, id, clock }) => {
+    await writeFeatureList(workspace);
+    const roles: string[] = [];
+    const out = await runGoal({
+      home, cfg: defaultConfig(), goalId: id, now: clock.now, sleep: clock.sleep,
+      runSession: async (input) => { roles.push(input.role); return done('done', 10); },
+      runCommand: async () => ({ code: 0, output: 'ok' }),
+    });
+    assert.equal(out!.status, 'done');
+    assert.deepEqual(roles, ['initializer']);
   });
 });
 
@@ -237,7 +281,7 @@ test('with no command to check by, the goal waits for the user after a session -
 });
 
 test('a pause aborts the session in flight, nothing is checked, and the runner leaves the goal paused; a runner started after the resume goes on', { timeout: 20_000 }, async () => {
-  await withGoal({ outcome: 'a', verify: { command: 'test' }, budget: { sessions: 3 } }, async ({ home, id }) => {
+  await withGoal({ outcome: 'a', verify: { command: 'test' }, budget: { sessions: 3 } }, async ({ home, workspace, id }) => {
     const inputs: GoalSessionInput[] = [];
     let inSecond!: () => void;
     const secondStarted = new Promise<void>((r) => { inSecond = r; });
@@ -246,6 +290,7 @@ test('a pause aborts the session in flight, nothing is checked, and the runner l
       home, cfg: defaultConfig(), goalId: id,
       runSession: async (input: GoalSessionInput) => {
         inputs.push(input);
+        if (input.index === 1) await writeFeatureList(workspace);
         if (input.index === 2) { inSecond(); return hang(input, 5_000); }
         return done(`session ${input.index}`, 10);
       },
@@ -512,8 +557,11 @@ test('the header says what a session needs', () => {
     'BUDGET: 9000 tokens, 4 sessions, time unlimited. Spent so far: 1200 tokens in 1 session(s), 3 minute(s).',
     'under .hmh/goal/ in the workspace: features.json', 'HANDOFF FROM THE SESSION BEFORE:\ndo feature two', 'THE USER SAID, since the session before:\n- also the docs',
   ]) assert.ok(header.includes(part), part);
-  // the first session is named as the one that sets the work up
+  // the first session is named as the one that sets the work up - and so is any other session that does
   assert.match(goalHeader({ ...g, handoff: null }, 1), /- session 1, which sets the work up\]/);
+  assert.match(goalHeader({ ...g, handoff: null }, 2, [], true), /- session 2, which sets the work up\]/);
+  // whatever the grant covers, what leaves the machine is the user's to ask for
+  assert.match(header, /- keep the API\n\nWHAT STAYS WITH THE USER:\nCommit in the workspace as the work goes, where the project uses git\. Never push, publish, or send anything off the machine unless the outcome or a constraint says so - that is for the user to ask for\.\n\nHOW COMPLETION IS CHECKED:/);
   assert.match(goalHeader({ ...g, budget: {}, verify: { byUser: true } }, 3), /BUDGET: tokens unlimited, sessions unlimited, time unlimited\. Spent so far: 1200 tokens in 1 session\(s\), 3 minute\(s\)\./);
   // the tasks: one to set up, one to do a feature
   assert.match(goalTask('initializer'), /\.hmh\/goal\/features\.json/);
