@@ -19,7 +19,8 @@ import { chat, loadConfig, readConfigObjectSafe, type ProviderConfig } from '@hm
 import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
 import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
 import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, slotHolder, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
-import { appendMemory, readNotes } from './memory.ts';
+import { appendMemory, readNotes, workspaceForCwd } from './memory.ts';
+import { combineScopes, noteScope, scopeAllows, scopeOf, type Scope } from './scope.ts';
 import { benchRepeats, caseSummary, describePaired, pairedVerdict, type PairedVerdict } from './paired.ts';
 import { GATE_NOT_SET, judgeCarriedTask, type AgenticGateVerdict, type CarriedGate, type GateOff } from './agentic-gate.ts';
 import { readInsights } from './insights.ts';
@@ -89,6 +90,10 @@ export interface EvolveReport {
    *  when it was on. Absent when the caller said nothing about it. */
   agenticGate?: string | null;
   memoryDistilled: string | null;
+  /** the workspace this cycle worked inside (scope.ts, 2026-12-16): what it
+   *  read, distilled and proposed was allowed there. Absent on reports from
+   *  before, which worked on everything there was. */
+  workspace?: string | null;
   /** code-level evolution: proposed patches (DGM bridge) */
   codePatches?: Array<{ name: string; file: string; reason: string }>;
   /** code-level outcomes: merged/reverted/error per patch */
@@ -194,6 +199,10 @@ export async function runEvolution(opts: {
   home: string;
   provider: ProviderConfig;
   runCase: CaseRunner;
+  /** The workspace this cycle works inside (scope.ts): it reads what may be
+   *  delivered there, and what it derives is allowed exactly there. Left out,
+   *  it is the workspace the working directory belongs to; null says none. */
+  workspace?: string | null;
   maxProposals?: number;
   /** Skip the meta-model call and evaluate these proposals directly (tests / future UIs). */
   presetProposals?: SkillProposal[];
@@ -266,14 +275,32 @@ export async function runEvolution(opts: {
     return report;
   }
 
-  // 2. Gather evolution signals.
-  const insights = await readInsights(home, 40);
-  const notes = await readNotes(home);
-  const active = await listSkills(home);
+  // 2. Gather evolution signals - inside the scope this cycle works in
+  // (scope.ts, 2026-12-16). It reads what may be delivered where it runs, and
+  // what it derives from that is allowed exactly there: the intersection of
+  // the grants of all it read. Until then a cycle distilled the last notes
+  // into a global one and proposed global skills from every project's
+  // lessons, which made what was learned in one project act in another.
+  const workspace = opts.workspace !== undefined ? opts.workspace : await workspaceForCwd(home, process.cwd());
+  const scope = scopeOf(workspace);
+  report.workspace = workspace;
+  const allowed = <T extends { scope: Scope }>(entries: T[]): T[] => entries.filter((e) => scopeAllows(e.scope, scope));
+  const insights = await readInsights(home, 40, scope);
+  const notes = (await readNotes(home)).filter((n) => scopeAllows(noteScope(n.text), scope));
+  const active = allowed(await listSkills(home));
+  // a draft is on offer to no session; their names are kept whole, so that a new draft never writes over another workspace's
   const drafts = await listDrafts(home);
-  const canary = await listCanary(home);
+  const canary = allowed(await listCanary(home));
   report.insightCount = insights.length;
   report.noteCount = notes.length;
+  // what this cycle derives may go exactly where all of that may - and where
+  // the cycle itself runs, which is one of the things derived from: it saw the
+  // workspace's own skills by name and worked on its bench. In a workspace
+  // that makes everything it derives the workspace's, global evidence
+  // included; outside every workspace it read only what holds everywhere, and
+  // what it derives holds everywhere. null - should what it read span two
+  // workspaces, which the filter above keeps from happening - and nothing is derived.
+  const derived = combineScopes([scope, ...insights.map((i) => scopeOf(i.workspace)), ...notes.map((n) => noteScope(n.text))]);
   const insightIds = insights.map((i) => `${i.time.slice(0, 16)}:${i.session.slice(-6)}`);
   const toolCounts: Record<string, number> = {};
   for (const i of insights) for (const t of i.toolsUsed) toolCounts[t] = (toolCounts[t] ?? 0) + 1;
@@ -376,6 +403,13 @@ export async function runEvolution(opts: {
   const carriedByName = new Map<string, ProposalOutcome['carriedTask']>();
   let gateTokens = gate?.maxTokens ?? 0; // what the gate may still spend in this cycle
   for (const p of proposals.slice(0, maxProposals)) {
+    // not reachable while the signals are filtered by scope: kept so that a
+    // cycle handed evidence of two workspaces derives nothing from it
+    if (derived === null) {
+      report.outcomes.push({ name: p.name, action: 'held', reason: "held, not written: what this cycle read spans two workspaces, and a skill made of both is nobody's to use" });
+      say(`  held, not written (${p.name}: what this cycle read spans two workspaces)`);
+      continue;
+    }
     draftsMd.set(p.name, p.skill_md);
     say(`candidate "${p.name}": drafting + candidate bench`);
     try {
@@ -431,7 +465,8 @@ export async function runEvolution(opts: {
         say(`  deferred, not benched (the canary slot for ${p.failureMode} is held by ${heldBy})`);
         continue;
       }
-      await writeDraft(home, p.name, p.skill_md);
+      // the draft may go exactly where all it was learned from may: its scope is in its front matter
+      await writeDraft(home, p.name, p.skill_md, derived);
       // what the proposal said it means to fix travels with the skill: the
       // impact loop measures it on that failure mode
       await writeSkillTarget(home, p.name, p.failureMode);
@@ -711,14 +746,18 @@ export async function runEvolution(opts: {
   }
   }
 
-  // 7. Append-only memory distillation.
-  if (notes.length >= 4) {
+  // 7. Append-only memory distillation. The distilled note may go exactly
+  // where the notes it was made from may (scope.ts): it is written with
+  // their scope. Until 2026-12-16 it was global, whatever the notes were.
+  if (derived === null) {
+    say('memory distillation skipped: the notes span two workspaces');
+  } else if (notes.length >= 4) {
     const distilled = await distillMemory(provider, notes.map((n) => n.text).slice(-20), say);
     const distillPoison = distilled ? screenForPoison(distilled) : null;
     if (distillPoison) {
       say(`memory distillation rejected by poisoning screen (${distillPoison})`);
     } else if (distilled) {
-      await appendMemory(home, `(distilled) ${distilled}`);
+      await appendMemory(home, `(distilled) ${distilled}`, derived.workspace);
       report.memoryDistilled = distilled;
     }
   }

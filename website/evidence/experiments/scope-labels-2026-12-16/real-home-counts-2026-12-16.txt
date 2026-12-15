@@ -1,0 +1,3 @@
+registry: current,items, 8 workspace(s)
+notes: 1152, with a [ws:<name>] tag: 0
+insights: 2766, with a workspace field: 0

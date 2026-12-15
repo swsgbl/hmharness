@@ -5,8 +5,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contextPack, makeApproval, runAgentTask } from '../runner.ts';
-import { baseTools } from '../tools.ts';
+import { baseTools, rememberTool } from '../tools.ts';
 import { Registry, defaultConfig, type ChatMessage, type Tool } from '@hmharness/kernel';
+import { readNotes, sessionGetsCanary } from '@hmharness/evolution';
 
 /** A model on the loopback that answers at once. It replaces a provider that
  *  cannot be reached at all: the kernel retries that with backoff for 159 s
@@ -195,6 +196,66 @@ test('nothing replayed into a prompt from an older home carries a configured key
     assert.ok(pack.skills.includes('[REDACTED:key]'), 'the skill should still be injected: ' + JSON.stringify(pack));
     for (const block of [pack.memory, pack.skills, pack.insights, pack.cognitive]) assert.ok(!block.includes(odd), 'a configured key was replayed into a prompt');
     assert.deepEqual(pack.skillsInjected, ['relay-setup']);
+  } finally {
+    process.env.HMH_HOME = prevHome;
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('a skill of another workspace is not on offer here; one that holds everywhere is (2026-12-16)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-context-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  const skill = async (name: string, front: string): Promise<void> => {
+    await mkdir(join(home, 'skills', 'active', name), { recursive: true });
+    await writeFile(join(home, 'skills', 'active', name, 'SKILL.md'), `---\n${front}description: what ${name} does\n---\nbody\n`, 'utf8');
+  };
+  try {
+    // the library as it stands says nothing of where a skill may go, and holds everywhere; what evolution writes in a workspace says so
+    await skill('everywhere', 'name: everywhere\n');
+    await skill('of-site', 'name: of-site\nscope: "site"\n');
+    await skill('of-hmh', 'name: of-hmh\nscope: hmh\n');
+    // in a workspace: its own, and what holds everywhere
+    assert.deepEqual((await contextPack('fix the build', undefined, { workspace: 'hmh' })).skillsInjected, ['everywhere', 'of-hmh']);
+    assert.deepEqual((await contextPack('fix the build', undefined, { workspace: 'site' })).skillsInjected, ['everywhere', 'of-site']);
+    // outside every workspace: only what holds everywhere
+    for (const workspace of [undefined, null]) {
+      assert.deepEqual((await contextPack('fix the build', undefined, { workspace })).skillsInjected, ['everywhere'], `workspace ${workspace}`);
+    }
+    // canary skills go by the same rule. One in five sessions is given the canary block: find one
+    let canarySession = '';
+    for (let i = 0; i < 500 && !canarySession; i++) if (sessionGetsCanary(`s${i}`)) canarySession = `s${i}`;
+    assert.ok(canarySession, 'some session gets the canary block');
+    await mkdir(join(home, 'skills', 'canary', 'of-hmh-canary'), { recursive: true });
+    await writeFile(join(home, 'skills', 'canary', 'of-hmh-canary', 'SKILL.md'), '---\nname: of-hmh-canary\nscope: hmh\ndescription: what the canary does\n---\nbody\n', 'utf8');
+    assert.deepEqual((await contextPack('fix the build', canarySession, { workspace: 'hmh' })).skillsInjected, ['everywhere', 'of-hmh', 'of-hmh-canary']);
+    assert.deepEqual((await contextPack('fix the build', canarySession, { workspace: 'site' })).skillsInjected, ['everywhere', 'of-site'], 'another workspace\'s canary is not on offer');
+  } finally {
+    process.env.HMH_HOME = prevHome;
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('remember keeps a note to the workspace it is written in, unless the model says it holds everywhere', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-remember-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  // the registry as the web server writes it; a folder of the workspace to write from
+  const work = join(home, 'work');
+  await mkdir(work, { recursive: true });
+  await writeFile(join(home, 'workspaces.json'), JSON.stringify({ current: 'w0', items: [{ id: 'w0', name: 'proj', path: work }] }), 'utf8');
+  try {
+    // inside the workspace: the note is the workspace's, and the answer says so
+    assert.equal((await rememberTool.execute({ note: 'the report is built with the legacy flag' }, { cwd: work, home } as never)).output, 'remembered (workspace: proj).');
+    // said to hold everywhere - the model's own call, in the open: it is written as a global one, and the answer says so
+    assert.equal((await rememberTool.execute({ note: 'npm needs the proxy on this machine', scope: 'global' }, { cwd: work, home } as never)).output, 'remembered (global, as asked - written from workspace proj).');
+    // outside every workspace: global, whichever is asked
+    assert.equal((await rememberTool.execute({ note: 'a general lesson' }, { cwd: home, home } as never)).output, 'remembered.');
+    assert.deepEqual((await readNotes(home)).map((n) => n.text), [
+      'the report is built with the legacy flag [ws:proj]',
+      'npm needs the proxy on this machine',
+      'a general lesson',
+    ]);
   } finally {
     process.env.HMH_HOME = prevHome;
     await rm(home, { recursive: true, force: true, maxRetries: 5 });

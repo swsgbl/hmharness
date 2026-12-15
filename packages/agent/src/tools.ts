@@ -1117,10 +1117,17 @@ export const sshRunTool: Tool = {
 export const rememberTool: Tool = {
   name: 'remember',
   description:
-    'Persist a note to long-term memory (survives restarts, loaded into future sessions). Use for user preferences, project facts, and hard-won lessons - not transient details.',
+    'Persist a note to long-term memory (survives restarts, loaded into future sessions). Use for user preferences, project facts, and hard-won lessons - not transient details. Inside a registered workspace the note belongs to that project and is delivered there only, unless scope is "global".',
   parameters: {
     type: 'object',
-    properties: { note: { type: 'string', description: 'the fact/lesson to remember, one line preferred' } },
+    properties: {
+      note: { type: 'string', description: 'the fact/lesson to remember, one line preferred' },
+      scope: {
+        type: 'string',
+        enum: ['workspace', 'global'],
+        description: 'workspace (the default inside a registered workspace): delivered in this project only. global: delivered in every project - only for what holds on the whole machine (a tool\'s quirk, a network fact), never for a project\'s own facts, names or paths. Outside every workspace a note is global either way.',
+      },
+    },
     required: ['note'],
   },
   async execute(args, ctx) {
@@ -1128,8 +1135,11 @@ export const rememberTool: Tool = {
       const { appendMemory, workspaceForCwd } = await import('@hmharness/evolution');
       const home = ctx?.home ?? homeDir();
       const ws = await workspaceForCwd(home, ctx?.cwd ?? process.cwd());
-      await appendMemory(home, String(args.note ?? ''), ws ?? undefined);
-      return { output: ws ? `remembered (workspace: ${ws}).` : 'remembered.' };
+      // "global" is the model's own call, made in the open - it is in the transcript - and the only way a note written inside a workspace reaches the others (scope.ts)
+      const global = args.scope === 'global';
+      await appendMemory(home, String(args.note ?? ''), ws && !global ? ws : null);
+      if (!ws) return { output: 'remembered.' };
+      return { output: global ? `remembered (global, as asked - written from workspace ${ws}).` : `remembered (workspace: ${ws}).` };
     } catch (err) {
       return { output: String(err), isError: true };
     }

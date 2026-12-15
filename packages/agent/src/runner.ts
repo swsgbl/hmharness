@@ -35,7 +35,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { extractFeatures, routeDecision, recordRoutingOutcome } from '@hmharness/kernel';
-import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, type EmbeddingProvider } from '@hmharness/evolution';
+import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, scopeAllows, scopeOf, type EmbeddingProvider, type SkillEntry } from '@hmharness/evolution';
 import { sessionFailureModes, transcriptSize } from './session-modes.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { opsTools } from '@hmharness/domain-ops';
@@ -208,6 +208,12 @@ export async function contextPack(task: string, sessionId?: string, opts: { work
     return { memory: '', skills: '', insights: '', cognitive: '', skillsInjected: [] as string[] };
   }
 
+  // where this runs decides what it may be shown of what was learned
+  // elsewhere: a skill of another workspace is not on offer here, and outside
+  // every workspace only skills that hold everywhere are (scope.ts, 2026-12-16)
+  const scope = scopeOf(opts.workspace);
+  const allowed = (entries: SkillEntry[]): SkillEntry[] => entries.filter((s) => scopeAllows(s.scope, scope));
+
   const [memory, skills, insights, cognitive] = await Promise.all([
     // HMH_NO_CONTEXT=1 strips the harness EXPERIENCE layer (memory +
     // task-relevant insights) — the full-ablation arm for §26. The v0.22.3
@@ -217,13 +223,13 @@ export async function contextPack(task: string, sessionId?: string, opts: { work
     process.env.HMH_NO_CONTEXT === '1'
       ? Promise.resolve('')
       : retrieveMemory(home, task, { workspace: opts.workspace ?? undefined, embedding: opts.embedding }),
-    listSkills(home),
+    listSkills(home).then(allowed),
     // 2026-09-27 plan A: experience retrieval - the K most RELEVANT past
     // insights for THIS task (bigram similarity, recency tiebreak) instead
     // of the 5 most recent; a task similar to one from a month ago now
     // surfaces that lesson instead of five unrelated recent rows.
-    // Plan C: cross-project lessons stay retrievable but carry their
-    // origin stamp ([来自项目:X]) so the model can weigh them.
+    // Plan C had lessons of other projects delivered here with an origin
+    // stamp; since 2026-12-16 only what may be delivered here is retrieved.
     process.env.HMH_NO_CONTEXT === '1'
       ? Promise.resolve('')
       : retrieveInsights(home, task, { workspace: opts.workspace ?? undefined }),
@@ -238,7 +244,7 @@ export async function contextPack(task: string, sessionId?: string, opts: { work
   let canaryBlock = '';
   let canaryNames: string[] = [];
   if (sessionId && sessionGetsCanary(sessionId)) {
-    const canary = await listCanary(home);
+    const canary = allowed(await listCanary(home));
     if (canary.length > 0) {
       canaryNames = canary.map((s) => s.name);
       canaryBlock = canaryWatermark(canaryNames) + '\n' + skillsToPrompt(canary);
