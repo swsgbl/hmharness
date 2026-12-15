@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactMessages, compactWithDigest, compactWithEvictions, transcriptChars, DEFAULT_CONTEXT_CHARS, DIGEST_MARK } from '../context.ts';
+import { compactMessages, compactWithDigest, compactWithEvictions, transcriptChars, createDigestState, DIGEST_BATCH_CHARS, DEFAULT_CONTEXT_CHARS, DIGEST_MARK } from '../context.ts';
 import { contextWindowFor, contextBudgetChars, adaptiveContextChars } from '../window.ts';
 import { runLoop } from '../loop.ts';
 import type { ChatMessage } from '../types.ts';
@@ -132,6 +132,151 @@ test('compactWithDigest: under budget = no-op, summarizer never called', async (
   const out = await compactWithDigest([mk('system', 's'), mk('user', 'hi')], 10_000, async () => { calls++; return 'x'; });
   assert.equal(calls, 0);
   assert.equal(out.length, 2);
+});
+
+/* -------- the digest that rolls from a state kept between passes (2026-12-16) --------
+   The loop prunes the full transcript again on every turn and never feeds the
+   compacted view back, so the second pass of the test above - a merge over the
+   compacted transcript - was a shape the loop never had. These have it. */
+
+type Seen = { previousDigest: string | null; evicted: string[] };
+const recording = (): { seen: Seen[]; summarize: (input: Seen) => Promise<string> } => {
+  const seen: Seen[] = [];
+  return { seen, summarize: async (input) => { seen.push(input); return `digest ${seen.length}`; } };
+};
+/** how many outputs the prune to `budget` replaces */
+const evictedBy = (messages: ChatMessage[], budget: number): number => {
+  const { messages: pruned } = compactWithEvictions(messages, budget);
+  return pruned.filter((m, i) => m.content !== messages[i]!.content).length;
+};
+const outputs = (from: number, count: number, mark: string, chars = 1_000): ChatMessage[] => Array.from({ length: count }, (_, i) => mk('tool', `${mark} ${from + i}: ` + 'x'.repeat(chars)));
+const digestText = (messages: readonly ChatMessage[]): string[] => messages.filter((m) => String(m.content ?? '').startsWith(DIGEST_MARK)).map((m) => String(m.content).slice(DIGEST_MARK.length + 1));
+const BUDGET = 14_000;
+
+test('the digest rolls from a state kept between passes: the summariser is shown the digest it wrote before, and only what was evicted since', async () => {
+  const { seen, summarize } = recording();
+  const state = createDigestState();
+  const working: ChatMessage[] = [mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 20, 'log')];
+  const first = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]!.previousDigest, null);
+  assert.equal(seen[0]!.evicted.length, evictedBy(working, BUDGET));
+  assert.deepEqual(digestText(first), ['digest 1']);
+  // the loop's shape: the full transcript again, grown, never the compacted view
+  working.push(...outputs(20, 6, 'log'));
+  const second = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1]!.previousDigest, 'digest 1', 'the digest it wrote before is what it merges');
+  assert.equal(seen[1]!.evicted.length, evictedBy(working, BUDGET) - seen[0]!.evicted.length, 'and only what was evicted since');
+  for (const text of seen[1]!.evicted) assert.ok(!seen[0]!.evicted.includes(text), 'nothing is shown twice');
+  assert.deepEqual(digestText(second), ['digest 2']);
+  // a pass that evicts nothing new asks nothing, and the digest that stands is in the view still
+  const third = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.equal(seen.length, 2);
+  assert.deepEqual(digestText(third), ['digest 2']);
+});
+
+test('without a state a pass knows only its transcript: every pruned output is taken as newly evicted, and nothing is merged', async () => {
+  const { seen, summarize } = recording();
+  const working: ChatMessage[] = [mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 20, 'log')];
+  await compactWithDigest(working, BUDGET, summarize);
+  await compactWithDigest(working, BUDGET, summarize);
+  assert.equal(seen[1]!.previousDigest, null);
+  assert.deepEqual(seen[1]!.evicted, seen[0]!.evicted, 'the same outputs all over again - what the loop did on every turn until it kept a state');
+});
+
+test('what was evicted is shown a batch at a time: the rest waits for the passes after, and is merged then', async () => {
+  const { seen, summarize } = recording();
+  const state = createDigestState();
+  const working: ChatMessage[] = [mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 30, 'big', 4_000)];
+  // twenty-two outputs go at once (the last eight stay), 4,000 chars each on the summariser's side: five to a batch
+  const first = await compactWithDigest(working, 10_000, summarize, state);
+  assert.deepEqual(seen[0]!.evicted.map((t) => t.slice(0, 5)), ['big 0', 'big 1', 'big 2', 'big 3', 'big 4']);
+  assert.equal(seen[0]!.evicted.length * 4_000 <= DIGEST_BATCH_CHARS, true);
+  assert.equal(state.waiting.length, 17, 'the rest waits');
+  assert.deepEqual(digestText(first), ['digest 1']);
+  // the same transcript again: nothing new was evicted, and the summariser is shown the next batch
+  const second = await compactWithDigest(working, 10_000, summarize, state);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1]!.previousDigest, 'digest 1');
+  assert.deepEqual(seen[1]!.evicted.map((t) => t.slice(0, 5)), ['big 5', 'big 6', 'big 7', 'big 8', 'big 9']);
+  assert.deepEqual(digestText(second), ['digest 2']);
+  assert.equal(state.waiting.length, 12);
+});
+
+test('a summariser that fails loses nothing: the next pass hands it the same outputs, with the digest that stands', async () => {
+  let failing = true;
+  const seen: Seen[] = [];
+  const summarize = async (input: Seen): Promise<string> => { seen.push(input); if (failing) throw new Error('down'); return `digest ${seen.length}`; };
+  const state = createDigestState();
+  const working: ChatMessage[] = [mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 20, 'log')];
+  const first = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.deepEqual(digestText(first), [], 'the prune, as it is');
+  failing = false;
+  working.push(...outputs(20, 2, 'log'));
+  const second = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.deepEqual(seen[1]!.evicted.slice(0, seen[0]!.evicted.length), seen[0]!.evicted, 'what it was to write comes first');
+  assert.deepEqual(digestText(second), ['digest 2']);
+  // a digest that stands is kept when a later pass fails
+  failing = true;
+  working.push(...outputs(22, 8, 'log'));
+  const third = await compactWithDigest(working, BUDGET, summarize, state);
+  assert.deepEqual(digestText(third), ['digest 2']);
+});
+
+test('a summariser that says nothing leaves the digest that stands', async () => {
+  const { summarize } = recording();
+  const state = createDigestState();
+  const working: ChatMessage[] = [mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 20, 'log')];
+  await compactWithDigest(working, BUDGET, summarize, state);
+  working.push(...outputs(20, 8, 'log'));
+  const later = await compactWithDigest(working, BUDGET, async () => '', state);
+  assert.deepEqual(digestText(later), ['digest 1']);
+});
+
+test('a transcript under the budget still carries the digest that stands', async () => {
+  const { seen, summarize } = recording();
+  const state = createDigestState();
+  await compactWithDigest([mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 20, 'log')], BUDGET, summarize, state);
+  const small = await compactWithDigest([mk('system', 'sys'), mk('user', 'task'), ...outputs(0, 2, 'log')], BUDGET, summarize, state);
+  assert.deepEqual(digestText(small), ['digest 1']);
+  assert.equal(seen.length, 1, 'nothing new was evicted: the summariser was not asked');
+});
+
+test('runLoop: the digest rolls from turn to turn - the summariser merges from the second pass on, and the model is asked on the latest digest', async () => {
+  const read = {
+    name: 'read', description: 'read a file', parameters: { type: 'object' as const, properties: { n: { type: 'number' } }, required: ['n'] }, readOnly: true,
+    async execute(args: { n: number }) { return { output: `FILE ${args.n}: ` + 'y'.repeat(1_500) }; },
+  };
+  const registry = { get: () => read, toOpenAITools: () => [{ type: 'function' as const, function: { name: 'read', description: 'read a file', parameters: read.parameters } }] };
+  let reads = 0;
+  const views: ChatMessage[][] = [];
+  const chat = async (_p: unknown, messages: ChatMessage[]) => {
+    views.push(messages.map((x) => ({ ...x })));
+    if (reads >= 24) return { message: { role: 'assistant' as const, content: 'done' } };
+    const tool_calls = Array.from({ length: 4 }, () => { reads++; return { id: `r${reads}`, type: 'function' as const, function: { name: 'read', arguments: JSON.stringify({ n: reads }) } }; });
+    return { message: { role: 'assistant' as const, content: null, tool_calls } };
+  };
+  const seen: Array<{ previousDigest: string | null; files: string[] }> = [];
+  await runLoop({
+    provider: { baseUrl: 'x', apiKey: 'k', model: 'm' }, registry: registry as never,
+    messages: [mk('system', 'sys'), mk('user', 'task')],
+    ctx: { cwd: '.', home: '.' }, maxContextChars: 6_000, chatImpl: chat as never,
+    summarizeContext: async (input) => { seen.push({ previousDigest: input.previousDigest, files: input.evicted.map((t) => /^FILE (\d+)/.exec(t)?.[1]!) }); return `digest ${seen.length}`; },
+  });
+  // four reads a turn, over the budget from the second turn: a pass a turn from the third, over what the turns before left evictable
+  assert.equal(seen.length, 5, `${JSON.stringify(seen.map((s) => s.files))}`);
+  assert.equal(seen[0]!.previousDigest, null);
+  seen.forEach((s, i) => {
+    if (i === 0) return;
+    assert.equal(s.previousDigest, `digest ${i}`, 'merged with the digest before');
+    for (const f of s.files) assert.ok(!seen.slice(0, i).some((t) => t.files.includes(f)), `FILE ${f} was shown twice`);
+  });
+  // every view from the first pass on carries one digest, the latest
+  const withDigest = views.filter((v) => digestText(v).length > 0);
+  assert.ok(withDigest.length >= 3);
+  for (const v of withDigest) assert.equal(digestText(v).length, 1);
+  assert.deepEqual(withDigest.map((v) => digestText(v)[0]), withDigest.map((_, i) => `digest ${i + 1}`));
 });
 
 test('runLoop: adaptive glm budget + rolling digest reach the model call', async () => {

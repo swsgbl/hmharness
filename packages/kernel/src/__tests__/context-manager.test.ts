@@ -202,13 +202,14 @@ test('a fresh window opens after enough rebuilds: the head, the handoff and the 
   assert.equal(fresh[0], working[0]);
   assert.equal(fresh[1], working[1]);
   assert.equal(fresh[2]!.role, 'system');
-  assert.equal(fresh[2]!.content, `${HANDOFF_MARK}\nHANDOFF 2 from 2+3+4+5`);
+  // the fifth output went with the window before the prune reached it: held, and written into the handoff first
+  assert.equal(fresh[2]!.content, `${HANDOFF_MARK}\nHANDOFF 3 from 6`);
   assert.deepEqual(fresh[3], { role: 'system', content: FRESH_NOTE }, 'the instruction to read again and go on, a message of its own: the pass inside the window rewrites the handoff note, and must not take the instruction with it');
-  // the placeholders went with the window: their numbers are listed instead, with what asked for each
+  // the placeholders went with the window: their numbers are listed instead, with what asked for each - and the sixth with them
   assert.equal(fresh[4]!.role, 'system');
   assert.equal(fresh[4]!.content, [
     INDEX_MARK,
-    ...[0, 1, 2, 3, 4].map((i) => `#${i + 1} read_file {"path":"src/file${i}.ts"}: result ${i}: ` + 'x'.repeat(i < 10 ? 90 : 89)),
+    ...[0, 1, 2, 3, 4, 5].map((i) => `#${i + 1} read_file {"path":"src/file${i}.ts"}: result ${i}: ` + 'x'.repeat(i < 10 ? 90 : 89)),
   ].join('\n'));
   assert.equal(fresh[5]!.role, 'assistant');
   assert.equal(fresh[5]!.tool_calls?.[0]?.id, 'c6');
@@ -222,11 +223,63 @@ test('a fresh window opens after enough rebuilds: the head, the handoff and the 
   assert.equal(m.freshWindows, 1);
 });
 
+test('a fresh window takes nothing away unheard of: what the prune had not yet evicted is held for recall, and written into the handoff before the window opens', async () => {
+  const { calls, hook } = hookThatCounts();
+  const m = new ContextManager({ rebuildsBeforeFresh: 2 }, hook);
+  const working = transcript(6);
+  await m.step({ messages: working, budgetChars: WIDE });
+  working.push(...turn(6), ...turn(7), ...turn(8), ...turn(9));
+  const second = await m.step({ messages: working, budgetChars: WIDE });
+  assert.equal(second.event?.fresh, true);
+  // the prune took outputs 1 to 5; the sixth was still whole in the middle when the window opened, and went with it
+  assert.deepEqual(second.event?.evicted, [2, 3, 4, 5, 6]);
+  // the hook was shown it - after the four the prune took, in a handoff of its own, merged with the one before
+  assert.deepEqual(calls.map((c) => c.ids), [[1], [2, 3, 4, 5], [6]]);
+  assert.equal(m.handoff, 'HANDOFF 3 from 6');
+  assert.equal(m.answer({ id: 6 }), working[13]!.content, 'whole, by its number');
+  assert.equal(m.held, 6);
+  // nothing that was read is out of reach: each of the ten outputs is in the working transcript, or in the store
+  for (let i = 0; i < 10; i++) {
+    const text = `result ${i}: ` + 'x'.repeat(5_000);
+    const inTranscript = second.working!.some((x) => x.content === text);
+    const held = Array.from({ length: m.held }, (_, k) => k + 1).some((id) => m.answer({ id }) === text);
+    assert.ok(inTranscript || held, `output ${i} is nowhere`);
+  }
+  pairsHold(second.working!);
+});
+
+test('a hook that fails as the window opens: asked once, not again in that turn; the handoff that stands goes with the window, and what waited waits still', async () => {
+  let calls = 0;
+  const shown: number[][] = [];
+  // two outputs to a batch: the second pass writes two and leaves two; the window hands it the next pair, and it fails
+  const m = new ContextManager({ rebuildsBeforeFresh: 2, summarizeMaxChars: 10_500 }, async ({ evicted }) => { calls++; shown.push(evicted.map((e) => e.id)); if (calls === 3) throw new Error('down'); return `HANDOFF ${calls}`; });
+  const working = transcript(6);
+  await m.step({ messages: working, budgetChars: WIDE });
+  working.push(...turn(6), ...turn(7), ...turn(8), ...turn(9));
+  const second = await m.step({ messages: working, budgetChars: WIDE });
+  assert.equal(calls, 3, 'no second try in the turn the window opened');
+  assert.deepEqual(shown, [[1], [2, 3], [4, 5]]);
+  assert.equal(second.event?.fresh, true, 'the window opens all the same');
+  assert.equal(second.working![2]!.content, `${HANDOFF_MARK}\nHANDOFF 2`, 'with the handoff that stands');
+  // everything the window took is held, and the last three are still waiting for the hook
+  assert.deepEqual(second.event?.evicted, [2, 3, 4, 5, 6]);
+  assert.equal(m.answer({ id: 5 }), working[11]!.content);
+  // the pass after, with the hook back: what waited is shown first
+  const fresh = second.working!;
+  fresh.push(...turn(10), ...turn(11));
+  const third = await m.step({ messages: fresh, budgetChars: WIDE });
+  assert.equal(calls, 4);
+  assert.equal(m.handoff, 'HANDOFF 4');
+  assert.deepEqual(shown[3], [4, 5], 'what waited is shown first, before what this pass evicted');
+  assert.equal(third.event?.fresh, false, 'one rebuild since the window: not another one yet');
+});
+
 test('a pass that got under the budget still opens a window when the count is reached; steering said in the dropped part is kept, in its order', async () => {
   const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
   const working: ChatMessage[] = [...transcript(3), { role: 'user', content: 'first note' }, ...turn(3), ...turn(4), { role: 'user', content: 'second note' }, ...turn(5)];
   const r = await m.step({ messages: working, budgetChars: 28_000 });
-  assert.deepEqual(r.event?.evicted, [1]);
+  // the prune took the first output; the window, the two more between the head and the kept tail
+  assert.deepEqual(r.event?.evicted, [1, 2, 3]);
   assert.equal(r.event?.fresh, true);
   // the tail begins at the first assistant message of the last eight; the note said before it is kept in front of it
   assert.deepEqual(r.working!.map((x) => x.role), ['system', 'user', 'system', 'system', 'system', 'user', 'assistant', 'tool', 'assistant', 'tool', 'user', 'assistant', 'tool']);
@@ -239,7 +292,8 @@ test('the kept tail begins at a turn boundary: never with a result whose call wa
   const working: ChatMessage[] = [...transcript(7), { role: 'user', content: 'a note in between' }, ...turn(7), ...turn(8)];
   // 21 messages: the last eight would begin with the result of turn 5
   const r = await m.step({ messages: working, budgetChars: 45_000 });
-  assert.deepEqual(r.event?.evicted, [1]);
+  // the prune took the first; the window, the five more before the tail that begins at turn 6
+  assert.deepEqual(r.event?.evicted, [1, 2, 3, 4, 5, 6]);
   assert.equal(r.event?.fresh, true);
   // so they begin with the call of turn 6, and run to the end
   assert.deepEqual(r.working!.map((x) => x.role), ['system', 'user', 'system', 'system', 'system', 'assistant', 'tool', 'user', 'assistant', 'tool', 'assistant', 'tool']);
@@ -287,16 +341,16 @@ test('a tail that is large by itself: the window opens because pruning cannot br
   assert.equal(r2.working!.filter((x) => String(x.content ?? '').startsWith(INDEX_MARK)).length, 1);
 });
 
-test('never twice in one turn: what is still waiting for the hook is written up inside the window, not under a second one', async () => {
+test('never twice in one turn: what is still waiting for the hook is written up before the window opens, not under a second one', async () => {
   const seen: number[][] = [];
   const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => { seen.push(evicted.map((e) => e.id)); return 'HANDOFF'; });
   const r = await m.step({ messages: transcript(10, 20_000), budgetChars: BUDGET });
-  // 120,000 chars went out at once: the hook is shown two outputs a time, and the second pair waits for the pass inside the window
-  assert.deepEqual(seen, [[1, 2], [3, 4]]);
+  // 120,000 chars went out at once: the hook is shown two outputs a time - and before the window opens it is shown all of them, three batches in this turn, never under a second window
+  assert.deepEqual(seen, [[1, 2], [3, 4], [5, 6]]);
   assert.equal(m.freshWindows, 1);
   assert.equal(r.event?.fresh, true);
   assert.equal(r.working?.length, 13);
-  // the pass inside the window wrote two more outputs into the handoff - and the instruction that goes with the window outlived it
+  // and the instruction that goes with the window outlived the passes that wrote the handoff
   assert.equal(r.messages!.filter(isFreshNote).length, 1);
   assert.match(String(r.messages!.find((x) => String(x.content ?? '').startsWith(HANDOFF_MARK))!.content), /HANDOFF$/);
 });
@@ -426,6 +480,14 @@ test('two hundred turns through the manager: the head is never touched, every pl
     assert.equal(r.messages[1]!.content, TASK);
     for (const id of placeholdersOf(r.messages)) assert.match(m.answer({ id }), /^turn(\d+) \1: x{2000}$/);
     pairsHold(r.messages);
+    // nothing that was read is out of reach: every output so far is in the working transcript, or held for recall - whole
+    for (let j = 0; j <= i; j++) {
+      const text = `turn${j} ${j}: ` + 'x'.repeat(2_000);
+      if (working.some((x) => x.content === text)) continue;
+      const id = /#(\d+) \(char 0\)/.exec(m.answer({ query: `turn${j} ${j}: ` }))?.[1];
+      assert.ok(id, `turn ${j}: neither in the transcript nor in the store (at turn ${i})`);
+      assert.equal(m.answer({ id: Number(id) }), text, `turn ${j}: fetched back whole (at turn ${i})`);
+    }
     // the working transcript is never compacted by a pass: only a fresh window shortens it
     assert.deepEqual(placeholdersOf(working), []);
     assert.ok(working.length < 120, `the working transcript stays short (${working.length} messages at turn ${i})`);
@@ -530,21 +592,25 @@ test('the loop with the manager: a fresh window changes what the transcript is f
   });
   assert.equal(result.reason, 'final');
   assert.equal(model.calls(), 6);
-  assert.deepEqual(events, [{ evicted: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], fresh: true }]);
+  // the prune took the ten oldest of twenty-four; the window, the eight more before the kept tail - reads 19 to 24 - that the prune had not reached: none of them is dropped unheard of
+  assert.deepEqual(events, [{ evicted: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], fresh: true }]);
+  assert.equal(m.held, 18, 'every one of them can be fetched back');
   // the conversation a follow-up continues from: head, handoff, what can be fetched back, the turn's six reads, one more turn, the answer
   const files = result.messages.filter((x) => x.role === 'tool').map((x) => /^FILE (\d+):/.exec(String(x.content))?.[1]);
   assert.deepEqual(files, ['19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30']);
-  assert.equal(result.messages[2]!.content, `${HANDOFF_MARK}\nHANDOFF of 1+2+3+4+5+6+7+8+9+10`);
+  assert.equal(result.messages[2]!.content, `${HANDOFF_MARK}\nHANDOFF of 11+12+13+14+15+16+17+18`, 'the last handoff is the one written over what the window took away');
   // the instruction that goes with the window reached the model on the turn of the window - and on no turn after
   assert.ok(model.views[4]!.some(isFreshNote), 'in the view of the window');
   assert.ok(!model.views[5]!.some(isFreshNote), 'and not in the view after it');
   assert.ok(!result.messages.some(isFreshNote), 'and not in the conversation a follow-up continues from');
-  assert.ok(model.views[5]!.some((x) => content(x) === `${HANDOFF_MARK}\nHANDOFF of 1+2+3+4+5+6+7+8+9+10`), 'the handoff itself stays');
+  assert.ok(model.views[5]!.some((x) => content(x) === `${HANDOFF_MARK}\nHANDOFF of 11+12+13+14+15+16+17+18`), 'the handoff itself stays');
+  // the list of what can be fetched back: the newest sixteen as far as they fit, and how many more there are
   const index = String(result.messages[3]!.content).split('\n');
   assert.equal(index[0], INDEX_MARK);
-  assert.equal(index[1], '#1 read {"n":1}: FILE 1: ' + 'y'.repeat(92));
-  assert.equal(index[10], '#10 read {"n":10}: FILE 10: ' + 'y'.repeat(91));
-  assert.equal(index.length, 11);
+  assert.equal(index[1], '#3 read {"n":3}: FILE 3: ' + 'y'.repeat(92));
+  assert.equal(index[16], '#18 read {"n":18}: FILE 18: ' + 'y'.repeat(91));
+  assert.equal(index[17], '… and 2 earlier one(s): search them with a query.');
+  assert.equal(index.length, 18);
   assert.equal(result.messages[4]!.role, 'assistant');
   assert.equal(result.messages.at(-1)!.content, 'done');
   assert.ok(!result.messages.some((x) => String(x.content ?? '').startsWith('[context budget]')), 'the note of the context is not part of the conversation');

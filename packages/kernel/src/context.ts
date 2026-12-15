@@ -87,43 +87,84 @@ export function compactWithEvictions(messages: ChatMessage[], budget = DEFAULT_C
   return { messages: out, evictedChars: evicted };
 }
 
+/** The most of what was evicted the summariser is shown on one pass, separators included; the rest waits for the passes after. The runner's digest prompt cuts what it is given at the same number, so nothing it is shown is lost there. */
+export const DIGEST_BATCH_CHARS = 24_000;
+const EVICTED_CUT = 4_000;
+const BATCH_SEP = '\n---\n';
+
+/**
+ * What the rolling digest remembers between passes: the digest as it stands,
+ * the outputs already taken as evicted, and those of them the summariser has
+ * not been shown yet. The loop prunes the full transcript again on every turn,
+ * so the transcript says nothing of what was handed over before - this does.
+ */
+export interface DigestState {
+  /** the digest as it stands; null until the summariser has written one */
+  body: string | null;
+  /** the tool outputs already taken as evicted, by the message object */
+  known: WeakSet<object>;
+  /** evicted and not yet shown to the summariser, oldest first */
+  waiting: string[];
+}
+
+export const createDigestState = (): DigestState => ({ body: null, known: new WeakSet(), waiting: [] });
+
 /**
  * Compact with a rolling digest. The digest is ONE system note placed right
  * after the first user message (inside the protected head), so it survives
- * every future compaction. Each pass merges: summarize(previous digest body
- * + newly evicted tool outputs). Summarizer failures degrade silently to
- * the deterministic prune (the digest just stops growing).
+ * every future compaction. Each pass shows the summariser what was evicted
+ * since the pass before - at most `DIGEST_BATCH_CHARS` of it, the rest on the
+ * passes after - and the digest it wrote before, and merges the two. Summarizer
+ * failures degrade silently to the deterministic prune (the digest stops
+ * growing, and what it was to write waits for the next pass).
+ *
+ * `state` is what the digest remembers between passes. The loop keeps one from
+ * turn to turn. Without one a pass knows only the transcript it is given: a
+ * digest note already in it is the one merged, and every pruned output is
+ * taken as newly evicted. Until 2026-12-16 the loop kept none, and the digest
+ * never rolled: each turn the summariser was asked again, with no digest to
+ * merge and with the same oldest slice of everything pruned so far.
  */
 export async function compactWithDigest(
   messages: ChatMessage[],
   budget: number,
   summarize: (input: { previousDigest: string | null; evicted: string[] }) => Promise<string>,
+  state: DigestState = createDigestState(),
 ): Promise<ChatMessage[]> {
-  const { messages: pruned, evictedChars } = compactWithEvictions(messages, budget);
-  if (evictedChars === 0) return pruned;
+  if (transcriptChars(messages) <= budget && state.body === null && !state.waiting.length) return messages;
+  const { messages: pruned } = compactWithEvictions(messages, budget);
   const digestIdx = findDigest(pruned);
-  const previousDigest = digestIdx >= 0 ? (pruned[digestIdx].content ?? '').slice(DIGEST_MARK.length).trim() : null;
-  const evicted = [] as string[];
-  // what was evicted = tombstoned positions vs the input (compare by index)
+  // a digest that came in with the transcript is the one to merge when the state has none of its own
+  const standing = state.body ?? (digestIdx >= 0 ? (pruned[digestIdx].content ?? '').slice(DIGEST_MARK.length).trim() : null);
   for (let i = 0; i < pruned.length; i++) {
-    if (pruned[i].role === 'tool'
-      && String(pruned[i].content ?? '').includes('pruned to fit budget')
-      && messages[i]?.role === 'tool' && messages[i].content !== pruned[i].content) {
-      evicted.push(String(messages[i].content).slice(0, 4000));
+    if (pruned[i].role !== 'tool' || !String(pruned[i].content ?? '').includes('pruned to fit budget')) continue;
+    const original = messages[i];
+    if (!original || original.content === pruned[i].content || state.known.has(original)) continue;
+    state.known.add(original);
+    state.waiting.push(String(original.content).slice(0, EVICTED_CUT));
+  }
+  const shown: string[] = [];
+  let chars = 0;
+  while (state.waiting.length && (shown.length === 0 || chars + BATCH_SEP.length + state.waiting[0]!.length <= DIGEST_BATCH_CHARS)) {
+    const next = state.waiting.shift()!;
+    chars += next.length + (shown.length ? BATCH_SEP.length : 0);
+    shown.push(next);
+  }
+  let body = standing;
+  if (shown.length) {
+    try {
+      const written = (await summarize({ previousDigest: standing, evicted: shown })).trim().slice(0, 12_000);
+      // a summariser that says nothing leaves the digest that stands
+      if (written) body = written;
+    } catch {
+      state.waiting.unshift(...shown); // summarizer down -> keep deterministic result; what it was to write waits for the next pass
     }
   }
-  if (evicted.length === 0 && previousDigest) return pruned; // nothing new to distill
-  let body: string;
-  try {
-    body = (await summarize({ previousDigest, evicted })).trim().slice(0, 12_000);
-  } catch {
-    return pruned; // summarizer down -> keep deterministic result
-  }
-  if (!body) return pruned;
+  state.body = body;
+  if (body === null) return pruned;
   const note: ChatMessage = { role: 'system', content: `${DIGEST_MARK}\n${body}` };
   if (digestIdx >= 0) {
-    const out = pruned.map((m, i) => (i === digestIdx ? note : m));
-    return out;
+    return pruned.map((m, i) => (i === digestIdx ? note : m));
   }
   // insert after the first user message (protected head)
   const firstUser = pruned.findIndex((m) => m.role === 'user');
