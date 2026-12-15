@@ -15,7 +15,7 @@
  * - A run is judged only by the tests its task.json names. A test file the
  *   agent wrote is not the truth, and the judge does not run it.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { copyFile, cp, mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -69,10 +69,19 @@ export interface TestRun {
   timedOut: boolean;
 }
 
-/** How tests are run. A function, so the rules above are tested on logs that are written down, not on logs a machine happened to print. */
-export type RunTests = (cwd: string, files: readonly string[]) => TestRun;
+export interface TestRunOptions {
+  /** how long the tests may take; five minutes unless said */
+  limitMs?: number;
+  /** when this fires the tests are cut where they stand (the task's own time limit) */
+  signal?: AbortSignal;
+}
 
-const TEST_TIMEOUT_MS = 300_000;
+/** How tests are run. A function, so the rules above are tested on logs that are written down, not on logs a machine happened to print. */
+export type RunTests = (cwd: string, files: readonly string[], options?: TestRunOptions) => TestRun | Promise<TestRun>;
+
+export const TEST_TIMEOUT_MS = 300_000;
+/** The most output that is kept; past it, the latest half of that. */
+const MAX_LOG_CHARS = 64 << 20;
 
 /** tsx's loader as this package finds it, by absolute URL, so a workspace
  *  anywhere can run TypeScript tests; the bare name when it is not here. */
@@ -86,15 +95,64 @@ const TSX: string = (() => {
  *  every log unread. */
 export const testRunnerArgs = (files: readonly string[]): string[] => ['--import', TSX, '--test', '--test-reporter=spec', ...files];
 
-/** node's test runner on `files`, run from `cwd`. The node that runs this process is the node that runs them. */
-export const runTestFiles: RunTests = (cwd, files) => {
+/** Stops a process and everything it started: the whole tree on Windows
+ *  (found through the process itself, so it is stopped while that one still
+ *  lives), and elsewhere the process group - a child started detached leads
+ *  one of its own. */
+export function stopTree(pid: number): void {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  else {
+    try { process.kill(-pid, 'SIGKILL'); } catch { /* not a group of its own */ }
+    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+  }
+}
+
+/** node's test runner on `files`, run from `cwd`. The node that runs this
+ *  process is the node that runs them. It never blocks the caller: a run
+ *  that reaches its limit is stopped whole - the runner and what the tests
+ *  started - and its output is taken as it stands, and the caller's own
+ *  signal ends it sooner. The driver used to wait for it in one blocking
+ *  call, so the task's time limit could not act while a test run was going
+ *  (the stage of 2026-12-15 stopped on that). */
+export const runTestFiles: RunTests = async (cwd, files, options = {}) => {
   // node's own test runner marks the files it runs with NODE_TEST_CONTEXT. Left in the
   // environment, it makes a nested `node --test` run nothing at all - quietly (found when
   // the controls were first run from inside this package's test suite).
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, testRunnerArgs(files), { cwd, env, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 << 20, windowsHide: true });
-  return { log: strip((r.stdout || '') + (r.stderr || '')), exit: r.status, timedOut: (r.error as { code?: string } | undefined)?.code === 'ETIMEDOUT' };
+  const child = spawn(process.execPath, testRunnerArgs(files), { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+  const pid = child.pid;
+  // the two streams are kept apart and read in the order they were read before - all of
+  // the one, then all of the other - so that a log reads the same as it did
+  const text = { out: '', err: '' };
+  const keep = (stream: 'out' | 'err') => (chunk: string): void => {
+    text[stream] += chunk;
+    if (text[stream].length > MAX_LOG_CHARS) text[stream] = text[stream].slice(-(MAX_LOG_CHARS >> 1));
+  };
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', keep('out'));
+  child.stderr.on('data', keep('err'));
+  let done: (code: number | null) => void = () => {};
+  const ended = new Promise<number | null>((resolve) => {
+    done = resolve;
+    child.on('error', () => resolve(null));
+    child.once('close', (code) => resolve(code));
+  });
+  let timedOut = false;
+  const cut = (): void => {
+    timedOut = true;
+    if (pid !== undefined) stopTree(pid);
+    // the output is taken as it stands: the caller is not kept waiting until the runner is seen gone
+    done(child.exitCode);
+  };
+  const timer = setTimeout(cut, options.limitMs ?? TEST_TIMEOUT_MS);
+  options.signal?.addEventListener('abort', cut, { once: true });
+  if (options.signal?.aborted) cut();
+  const code = await ended;
+  clearTimeout(timer);
+  options.signal?.removeEventListener('abort', cut);
+  return { log: strip(text.out + text.err), exit: timedOut ? null : code, timedOut };
 };
 
 /** Every test file currently under `cwd`, by its path relative to it:
@@ -190,7 +248,7 @@ export async function judgeWorkspace(task: AgenticTask, wsDir: string, expect?: 
     await mkdir(dirname(join(wsDir, f)), { recursive: true });
     await copyFile(join(task.dir, 'truth', f), join(wsDir, f));
   }
-  const r = run(wsDir, [...task.meta.visibleTests, ...task.meta.truthTests]);
+  const r = await run(wsDir, [...task.meta.visibleTests, ...task.meta.truthTests]);
   const verdict = verdictFromLog(r.log, expect, [...task.meta.visibleTests, ...task.meta.truthTests]);
   return r.timedOut ? { ...verdict, outcome: 'fail', reason: 'timed-out' } : verdict;
 }

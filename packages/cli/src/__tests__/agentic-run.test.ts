@@ -11,13 +11,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { isolationOf, loadAgenticTask, type checkTaskSet, type TaskSetCheck } from '@hmharness/evaluation';
 import { schedule, type PlannedRun } from '@hmharness/evolution';
-import { DRIVER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, PROVIDER_WAIT_S, providerOf, reportText, runAgentic, spentOf, standingOf, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
+import { DRIVER, LOADER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, PROVIDER_WAIT_S, providerOf, reportText, runAgentic, spentOf, standingOf, startDriver, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
 import { validTask } from './agentic-fixture.ts';
 import { scriptedWorker } from './scripted-worker.ts';
 
@@ -26,6 +27,30 @@ const KEY = 'SENTINEL-NOT-A-REAL-KEY-7f3a9c';
 const withRoot = async <T>(fn: (root: string) => Promise<T>): Promise<T> => {
   const root = mkdtempSync(join(tmpdir(), 'hmh-agentic-run-'));
   try { return await fn(root); } finally { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+};
+/** `needles` as one pattern for a command line, written so that it does not
+ *  match the text of the query that carries it (a class of one letter is not
+ *  that letter, as text). */
+const pattern = (...needles: string[]): string => needles.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/.$/, '[$&]')).join('|');
+/** How many processes carry one of `needles` on their command line; a query never counts itself. */
+const processes = (...needles: string[]): number => {
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${pattern(...needles)}' }).Count`], { encoding: 'utf8', windowsHide: true });
+    return Number((r.stdout || '').trim() || 0);
+  }
+  const r = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').filter((l) => needles.some((n) => l.includes(n))).length;
+};
+/** Waits until the count reads `want`; the last reading is what comes back. */
+const processesBecome = async (needles: readonly string[], want: number, ms = 20_000): Promise<number> => {
+  const until = Date.now() + ms;
+  for (let n = processes(...needles); n !== want && Date.now() < until; n = processes(...needles)) await new Promise((r) => setTimeout(r, 500));
+  return processes(...needles);
+};
+/** Stops every process that carries one of `needles` - what a test of this file started, and nothing else. */
+const stopThem = (...needles: string[]): void => {
+  if (process.platform === 'win32') spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${pattern(...needles)}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { windowsHide: true });
+  else for (const n of needles) spawnSync('pkill', ['-f', n]);
 };
 const IDS = Array.from({ length: 12 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
 /** the controls' verdict without running them: every task valid, one truth test and one visible test */
@@ -738,6 +763,83 @@ test('a run directory left without an ending is put beside the run, and the run 
     assert.deepEqual(hung, { kind: 'fault', fault: 'instrument', why: 'the driver did not end' });
     assert.ok(Date.now() - asked < 60_000, `the wait asked for is the wait given: ${Date.now() - asked} ms`);
   assert.deepEqual([existsSync(join(refuses, 'home', 'config.json')), existsSync(join(hangs, 'home', 'config.json'))], [false, false], 'the key is gone however the driver ended');
+}));
+
+test('a driver that does not end is stopped whole: what it started goes with it', () => withRoot(async (root) => {
+  // the stand-in starts a process that never ends - what a driver has going while run_tests is - and then does not end itself
+  const marker = 'hmh-driver-probe';
+  // the stand-in's file is named here alone: a cleanup that stops what carries it never hits another test's
+  const standIn = 'hmh-tree-test.mjs';
+  const needles = [marker, standIn];
+  const driver = join(root, standIn);
+  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { stdio: 'inherit' });`, 'setInterval(() => {}, 1000);', ''].join('\n'));
+  const setup = { driver, loader: null, provider: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: KEY, model: 'm' }, skills: null, controlSkills: null, expect: () => null };
+  const task = await loadAgenticTask(validTask(join(root, 'tasks'), 'real'));
+  let clean = false;
+  try {
+    const ended = startDriver(setup, { task, arm: 'evolved', run: 0, attempt: 0, stage: 1, runDir: join(root, 'run') }, 12_000);
+    // known-answer: the stand-in really started something, and both are really still there
+    assert.equal(await processesBecome(needles, 2), 2, 'the stand-in and its probe are not both on the machine');
+    const got = await ended;
+    assert.deepEqual([got.timedOut, got.stderr], [true, '']);
+    // and it is gone with the driver - not left running on the machine
+    clean = (await processesBecome(needles, 0)) === 0;
+    assert.ok(clean, 'what the driver started outlived it');
+  } finally {
+    // a test that fails must not leave the probe behind
+    if (!clean) stopThem(...needles);
+  }
+}));
+
+/** A test file that never finishes, and that starts a process which never
+ *  ends either - a hung suite, with something behind it. */
+const hangTest = (marker: string): string => [
+  "import test from 'node:test';",
+  "import { spawn } from 'node:child_process';",
+  "test('hangs', () => {",
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { stdio: 'inherit' });`,
+  "  return new Promise(() => {});",
+  "});",
+  '',
+].join('\n');
+
+test("through the real driver: the task's time limit ends a run_tests that hangs - a timeout on record, in the task's own time, and nothing left running", () => withRoot(async (root) => {
+  const dir = validTask(join(root, 'tasks'), 'real');
+  // a task of four seconds
+  writeFileSync(join(dir, 'task.json'), JSON.stringify({ id: 'real', visibleTests: ['greet.test.mjs'], truthTests: ['truth.test.mjs'], timeoutMs: 4_000 }));
+  const marker = 'hmh-driver-hang';
+  // the hanging test's file is named here alone: a cleanup that stops what carries it never hits another test's
+  const hangFile = 'hang-driver-e2e.test.mjs';
+  const needles = [marker, hangFile];
+  // the agent writes a test that hangs, and calls run_tests on it (the night of 2026-12-15, 04:59)
+  const model = await scriptedWorker([
+    { call: { name: 'write_file', arguments: { path: hangFile, content: hangTest(marker) } } },
+    { call: { name: 'run_tests', arguments: {} } },
+  ]);
+  let clean = false;
+  try {
+    const task = await loadAgenticTask(dir);
+    const runDir = join(root, 'runs', 'real--control--0--0');
+    const setup = { driver: DRIVER, loader: LOADER, provider: { baseUrl: model.url, apiKey: KEY, model: 'scripted' }, skills: null, controlSkills: null, expect: () => ({ truth: 1, visible: 1 }) };
+    const t0 = Date.now();
+    const out = await driverExecutor(setup)({ task, arm: 'control', run: 0, attempt: 0, stage: 0, runDir });
+    const elapsed = Date.now() - t0;
+    assert.deepEqual([out.kind, out.kind === 'judged' ? [out.passed, out.reason] : out], ['judged', [false, 'timeout']], "the task's own time limit is the run's failure");
+    assert.ok(elapsed < 30_000, `the run took ${elapsed} ms: it waited for something other than its own time limit`);
+    // known-answer: run_tests was called, and came back in seconds - cut by the task's limit, not held to the five minutes of its own
+    const trace = readFileSync(join(runDir, 'trace.jsonl'), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as { t: string; kind: string; name?: string; output?: string });
+    const call = trace.find((e) => e.kind === 'tool_call' && e.name === 'run_tests');
+    const back = trace.find((e) => e.kind === 'tool_result' && e.name === 'run_tests');
+    assert.ok(call !== undefined && back !== undefined, 'run_tests was called, and it came back');
+    assert.match(back!.output!, /did not finish within the time limit/);
+    const held = Date.parse(back!.t) - Date.parse(call!.t);
+    assert.ok(held < 10_000, `run_tests was held for ${held} ms`);
+    clean = (await processesBecome(needles, 0)) === 0;
+    assert.ok(clean, 'what run_tests started outlived the run');
+  } finally {
+    if (!clean) stopThem(...needles);
+    await model.close();
+  }
 }));
 
 test('stage 0 through the real driver on one task: five runs of the control arm, each judged against the workspace it left', () => withRoot(async (root) => {

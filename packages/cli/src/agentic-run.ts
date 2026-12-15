@@ -43,7 +43,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSyn
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseJsonText, type ProviderConfig } from '@hmharness/kernel';
-import { checkTaskSet, isolationOf, judgeWorkspace, loadAgenticTask, type AgenticTask, type JudgeResult, type TaskSetCheck, type TestCount } from '@hmharness/evaluation';
+import { checkTaskSet, isolationOf, judgeWorkspace, loadAgenticTask, stopTree, type AgenticTask, type JudgeResult, type TaskSetCheck, type TestCount } from '@hmharness/evaluation';
 import { MAX_ATTEMPTS, PREREG_NULL_RUNS, readEvaluation, reconcile, schedule, stage0, type EvaluationReport, type PlannedRun, type Reading, type RunRecord, type Stage0 } from '@hmharness/evolution';
 import type { DriverResult } from './agentic-driver.ts';
 
@@ -230,15 +230,18 @@ interface Ended { exit: number | null; timedOut: boolean; stderr: string }
 
 /** Start the driver and wait for it to end. It is given the task's own time
  *  limit and two more minutes; one that is still running after that is
- *  stopped - a driver that does not end is not a run that can be waited out. */
+ *  stopped whole - the driver and everything it started, a test run of its
+ *  own included (2026-12-15: one was going when its driver was stopped, and
+ *  only the driver was). A driver that does not end is not a run that can be
+ *  waited out. */
 export function startDriver(setup: DriverSetup, req: ExecRequest, killAfterMs: number): Promise<Ended> {
   const args = [...(setup.loader ? ['--import', setup.loader] : []), setup.driver, req.runDir, req.task.dir];
   return new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     let stderr = '', timedOut = false;
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d: string) => { stderr = (stderr + d).slice(-4000); });
-    const timer = setTimeout(() => { timedOut = true; child.kill(); }, killAfterMs);
+    const timer = setTimeout(() => { timedOut = true; if (child.pid !== undefined) stopTree(child.pid); }, killAfterMs);
     child.on('error', (e) => { clearTimeout(timer); resolvePromise({ exit: null, timedOut: false, stderr: stderr + String(e) }); });
     child.on('close', (exit) => { clearTimeout(timer); resolvePromise({ exit, timedOut, stderr }); });
   });

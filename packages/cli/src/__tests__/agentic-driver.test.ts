@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Tool } from '@hmharness/kernel';
 import {
   NOT_INHERITED, checkSchemas, confine, countOutOfRun, deepClean, feedbackFromLog, normPath,
-  outsidePath, runTestsTool, toolsNote, type Fence,
+  outsidePath, runTestsTool, toolsNote, type DriverContext, type Fence,
 } from '../agentic-driver.ts';
 
 /** A directory of one's own, for the length of `fn` - awaited, so that an
@@ -174,10 +174,30 @@ test('runTestsTool: the files the workspace holds now, through the runner it was
     next = { log: '', exit: null, timedOut: true };
     const slow = await t.execute({}, { cwd: join(dir, 'ws'), home: dir });
     assert.equal(slow.isError, true, 'a hang is an error');
-    assert.match(slow.output!, /did not finish within the time limit/);
+    assert.equal(slow.output, "The tests did not finish within the time limit (five minutes at most; the task's own time limit ends them sooner): a test, or the code it runs, hangs.");
     const none = await runTestsTool({ discoverTests: () => [], runTestFiles }).execute({}, { cwd: join(dir, 'ws'), home: dir });
     assert.equal(none.isError, true, 'no test file is an error');
     assert.match(none.output!, /No test file/);
     assert.equal(calls.length, 2, 'the timed-out run was the second and last: nothing was run for an empty workspace');
   });
+});
+
+test("run_tests: the task's time limit is handed to the runner, and a runner that answers later is waited for", async () => {
+  const seen: Array<AbortSignal | undefined> = [];
+  let answer: (() => void) | undefined;
+  const runTestFiles = (_cwd: string, _files: readonly string[], options?: { signal?: AbortSignal }): Promise<{ log: string; exit: number | null; timedOut: boolean }> => {
+    seen.push(options?.signal);
+    return new Promise((done) => { answer = () => done({ log: SPEC, exit: 0, timedOut: false }); });
+  };
+  const controller = new AbortController();
+  const ctx: DriverContext = { cwd: process.cwd(), home: process.cwd(), signal: controller.signal };
+  let settled = false;
+  const pending = runTestsTool({ discoverTests: () => ['greet.test.mjs'], runTestFiles }).execute({}, ctx).then((r) => { settled = true; return r; });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual([seen, settled], [[controller.signal], false], 'the runner is given the signal on the context, and the tool waits for its answer');
+  answer!();
+  assert.equal((await pending).output, EXPECTED);
+  // and a context without one - a caller that passes none - is given none
+  await runTestsTool({ discoverTests: () => ['greet.test.mjs'], runTestFiles: async () => ({ log: SPEC, exit: 0, timedOut: false }) }).execute({}, { cwd: process.cwd(), home: process.cwd() });
+  assert.equal(seen[1], undefined);
 });
