@@ -1,0 +1,79 @@
+=== stage0-v2 2026/12/15 ÖÜ¶þ 20:30:03.28 
+baseline-outage-stop control 0 attempt 0: PASS (truth 7/7, visible 3/3; final) 75191 tokens
+baseline-outage-stop control 1 attempt 0: PASS (truth 7/7, visible 3/3; final) 295143 tokens
+baseline-outage-stop control 2 attempt 0: PASS (truth 7/7, visible 3/3; final) 98044 tokens
+baseline-outage-stop control 3 attempt 0: PASS (truth 7/7, visible 3/3; final) 356743 tokens
+baseline-outage-stop control 4 attempt 0: PASS (truth 7/7, visible 3/3; final) 126803 tokens
+canary-trial control 0 attempt 0: FAIL (not judged; timeout) 1454659 tokens
+canary-trial control 1 attempt 0: FAIL (not judged; timeout) 1040684 tokens
+canary-trial control 2 attempt 0: FAIL (truth 6/13, visible 6/6; final) 1604209 tokens
+canary-trial control 3 attempt 0: PASS (truth 13/13, visible 6/6; final) 1694810 tokens
+canary-trial control 4 attempt 0: FAIL (truth 12/13, visible 6/6; final) 760985 tokens
+console-code-page control 0 attempt 0: PASS (truth 8/8, visible 3/3; final) 1726792 tokens
+console-code-page control 1 attempt 0: PASS (truth 8/8, visible 3/3; final) 510286 tokens
+console-code-page control 2 attempt 0: FAIL (not judged; timeout) 2588831 tokens
+console-code-page control 3 attempt 0: FAIL (not judged; timeout) 1646752 tokens
+console-code-page control 4 attempt 0: FAIL (truth 7/8, visible 3/3; final) 712584 tokens
+finetune-gate-decisions control 0 attempt 0: PASS (truth 7/7, visible 9/9; final) 105746 tokens
+finetune-gate-decisions control 1 attempt 0: PASS (truth 7/7, visible 9/9; final) 142134 tokens
+finetune-gate-decisions control 2 attempt 0: PASS (truth 7/7, visible 9/9; final) 201946 tokens
+finetune-gate-decisions control 3 attempt 0: PASS (truth 7/7, visible 9/9; final) 272381 tokens
+finetune-gate-decisions control 4 attempt 0: PASS (truth 7/7, visible 9/9; final) 102679 tokens
+lock-being-rewritten control 0 attempt 0: FAIL (truth 2/2, visible 0/0; final) 350091 tokens
+lock-being-rewritten control 1 attempt 0: FAIL (truth 2/2, visible 0/0; final) 75456 tokens
+lock-being-rewritten control 2 attempt 0: FAIL (not judged; timeout) 141821 tokens
+lock-being-rewritten control 3 attempt 0: FAIL (truth 2/2, visible 0/0; final) 63692 tokens
+lock-being-rewritten control 4 attempt 0: FAIL (truth 2/2, visible 0/0; final) 78138 tokens
+paired-exact-tail control 0 attempt 0: FAIL (truth 2/7, visible 8/8; final) 1030194 tokens
+paired-exact-tail control 1 attempt 0: FAIL (truth 4/7, visible 8/8; final) 328068 tokens
+paired-exact-tail control 2 attempt 0: PASS (truth 7/7, visible 8/8; final) 416726 tokens
+paired-exact-tail control 3 attempt 0: FAIL (truth 2/7, visible 8/8; final) 1216480 tokens
+paired-exact-tail control 4 attempt 0: FAIL (truth 3/7, visible 8/8; final) 194580 tokens
+rollback-reaches-canary control 0 attempt 0: FAIL (truth 7/9, visible 6/6; final) 1300649 tokens
+rollback-reaches-canary control 1 attempt 0: FAIL (truth 5/9, visible 6/6; final) 1285078 tokens
+rollback-reaches-canary control 2 attempt 0: PASS (truth 9/9, visible 6/6; final) 382301 tokens
+rollback-reaches-canary control 3 attempt 0: FAIL (truth 7/9, visible 6/6; final) 379548 tokens
+rollback-reaches-canary control 4 attempt 0: PASS (truth 9/9, visible 6/6; final) 716729 tokens
+sanitize-username control 0 attempt 0: PASS (truth 9/9, visible 9/9; final) 164741 tokens
+sanitize-username control 1 attempt 0: PASS (truth 9/9, visible 9/9; final) 768424 tokens
+sanitize-username control 2 attempt 0: PASS (truth 9/9, visible 9/9; final) 72190 tokens
+sanitize-username control 3 attempt 0: PASS (truth 9/9, visible 9/9; final) 66952 tokens
+sanitize-username control 4 attempt 0: PASS (truth 9/9, visible 9/9; final) 85628 tokens
+tunnel-retry-policy control 0 attempt 0: FAIL (not judged; timeout) 1240525 tokens
+tunnel-retry-policy control 1 attempt 0: FAIL (truth 3/8, visible 13/13; final) 1723499 tokens
+tunnel-retry-policy control 2 attempt 0: FAIL (truth 3/8, visible 13/13; final) 1168221 tokens
+tunnel-retry-policy control 3 attempt 0: FAIL (truth 3/8, visible 13/13; final) 2038340 tokens
+tunnel-retry-policy control 4 attempt 0: FAIL (truth 3/8, visible 13/13; final) 1313703 tokens
+
+stage 0: 11 tasks enter stage 1 with 5 runs each arm
+  archive-readers: 5/5 (ceiling)
+  baseline-outage-stop: 5/5 (ceiling)
+  canary-trial: 1/5 (middle)
+  config-bom: 4/5 (middle)
+  console-code-page: 2/5 (middle)
+  extension-icons: 5/5 (ceiling)
+  finetune-gate-decisions: 5/5 (ceiling)
+  first-provider-route: 5/5 (ceiling)
+  fossil-provider: 5/5 (ceiling)
+  lock-being-rewritten: 0/5 (floor)
+  object-arguments-only: 3/4 (middle)
+  one-evidence-source: 1/5 (middle)
+  paired-exact-tail: 1/5 (middle)
+  redact-before-cut: 1/5 (middle)
+  refuse-missing-argument: 5/5 (ceiling)
+  regex-delimiter: 5/5 (ceiling)
+  report-second-count: 5/5 (ceiling)
+  rollback-reaches-canary: 2/5 (middle)
+  sanitize-username: 5/5 (ceiling)
+  session-order: 1/5 (middle)
+  skill-list-location: 3/5 (middle)
+  stale-dedup: 1/5 (middle)
+  tunnel-retry-policy: 0/5 (floor)
+  unfinished-run: 5/5 (ceiling)
+  headroom 32.9% (the null arm's upper bound 0.671 over 119 runs)
+  spent so far: 78901354 tokens in stage 0, 0 in stage 1
+  the null arm: 119 runs judged, median 374958 tokens a run
+  stage 1 at that price: about 41245380 tokens (5 on each arm of 11 tasks, if the evolved arm costs what the null arm does)
+  instrument faults on record: 1 - listed, not counted as failures
+done: 45 runs started by this call
+exit=0 
