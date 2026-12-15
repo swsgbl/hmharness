@@ -47,6 +47,13 @@ export interface Tool {
    * repeat always executes for real.
    */
   readOnly?: boolean;
+  /**
+   * Never served from the loop's repeat dedup: an exact repeat always
+   * executes and returns its whole result. For a read-only tool whose full
+   * result is the point - a cached 500-char head is the one thing
+   * `recall_context` exists to prevent.
+   */
+  noDedup?: boolean;
   execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
 
@@ -118,6 +125,31 @@ export interface HmhConfig {
   approval?: 'ask' | 'auto';
   /** Rough context budget in chars before old tool outputs get pruned. */
   maxContextChars?: number;
+  /** Context management, second version: opt-in with `mode: 'v2'`. Every
+   *  evicted tool output can be fetched back through `recall_context`, the
+   *  evicted text is written into a structured handoff, a fresh window opens
+   *  after enough rebuilds or when pruning cannot bring the transcript down,
+   *  and the usage the provider reports can start a compaction early. Absent,
+   *  or any other mode: the prune and its rolling digest, as before. */
+  contextManager?: {
+    mode?: 'legacy' | 'v2';
+    /** The system prompt of the handoff hook. The default asks for fixed sections. */
+    handoffPrompt?: string;
+    /** The most a handoff may be, in chars (default 8,000). */
+    maxHandoffChars?: number;
+    /** A fresh window opens after the handoff has been rebuilt this many times (default 4). */
+    rebuildsBeforeFresh?: number;
+    /** The share of the model's window at which the usage the provider reports starts a compaction (default 0.75). */
+    usageTrigger?: number;
+    /** Messages kept after a fresh window, from a turn boundary (default 8). */
+    keepRecentMessages?: number;
+    /** The most the store of evicted outputs holds, in chars (default 2,000,000). */
+    storeMaxChars?: number;
+    /** The most of one evicted output the handoff hook is shown: its head, and its tail (default 6,000). */
+    summarizeChunkChars?: number;
+    /** The most the hook is shown at once, over all outputs (default 48,000). */
+    summarizeMaxChars?: number;
+  };
   /** MCP servers whose tools are projected into the registry at startup. */
   mcpServers?: Record<string, McpServerImport>;
   /** SSH hosts the agent may operate (name -> {host,user,port,keyPath}).

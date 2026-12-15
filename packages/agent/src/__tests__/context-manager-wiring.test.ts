@@ -1,0 +1,200 @@
+/**
+ * The second context manager through the whole runner (2026-12-15).
+ *
+ * The kernel tests pin what the manager and the loop do. These run it through
+ * `runAgentTask` with a scripted model, so the wiring is seen too: the config
+ * switch, the handoff written by the chat route, the recall tool on offer,
+ * and the compaction on the run's record. And that with the switch off nothing
+ * of it is there.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runAgentTask } from '../runner.ts';
+import { baseTools } from '../tools.ts';
+import { FRESH_NOTE_MARK, HANDOFF_MARK, INDEX_MARK, RECALL_TOOL, isFreshNote } from '@hmharness/kernel';
+import { Registry, defaultConfig, type ChatMessage, type Tool, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
+
+/** every read is told apart by its number - and by its arguments, or the loop's repeat dedup would answer the second with a head of the first */
+const big: Tool = {
+  name: 'big', description: 'a large read', readOnly: true,
+  parameters: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
+  async execute(args: { n: number }) { return { output: `BIG ${args.n} ` + 'x'.repeat(12_000) }; },
+};
+const read = (n: number): string => `BIG ${n} ` + 'x'.repeat(12_000);
+
+type Step = { text: string } | { call: string; args: Record<string, unknown> };
+interface Scripted {
+  url: string;
+  /** the main-loop requests (tools on offer) */
+  seen: ChatMessage[][];
+  /** the tools on offer on each main-loop request, by name */
+  offered: string[][];
+  /** the side calls (no tools on offer): the handoff, the digest, whatever else asks */
+  side: ChatMessage[][];
+  close(): Promise<void>;
+}
+
+/** A model that follows a script for main-loop requests, one step per request, and answers every side call: a handoff text when asked for a handoff, "ok" otherwise. Every request is recorded. */
+async function scriptedModel(steps: Step[], handoff = 'HANDOFF: the first read is done'): Promise<Scripted> {
+  const seen: ChatMessage[][] = [];
+  const offered: string[][] = [];
+  const side: ChatMessage[][] = [];
+  const queue = [...steps];
+  const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => { void handle(req, res); });
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let body = '';
+    for await (const part of req) body += part;
+    if (!(req.url || '').includes('/chat/completions')) {
+      if ((req.url || '').includes('/models')) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: [{ id: 'm' }] })); }
+      else { res.writeHead(404); res.end('{}'); }
+      return;
+    }
+    const parsed = JSON.parse(body) as { messages?: ChatMessage[]; tools?: Array<{ function: { name: string } }>; stream?: boolean };
+    const messages = parsed.messages ?? [];
+    if (!(parsed.tools ?? []).length) {
+      side.push(messages);
+      const askedForHandoff = messages.some((m) => m.role === 'user' && String(m.content ?? '').startsWith('REMOVED FROM THE CONVERSATION'));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: askedForHandoff ? handoff : 'ok' }, finish_reason: 'stop' }] }));
+      return;
+    }
+    seen.push(messages);
+    offered.push((parsed.tools ?? []).map((t) => t.function.name));
+    const step = queue.shift() ?? { text: null };
+    const toolCall = 'call' in step ? [{ id: 'call_' + seen.length, type: 'function' as const, function: { name: step.call, arguments: JSON.stringify(step.args ?? {}) } }] : undefined;
+    const text = toolCall ? null : (step as { text: string | null }).text;
+    if (parsed.stream) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const chunk = (delta: object, finish: string | null = null): string => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}\n\n`;
+      if (toolCall) res.write(chunk({ tool_calls: toolCall.map((c) => ({ index: 0, ...c })) }));
+      if (text) res.write(chunk({ content: text }));
+      res.write(chunk({}, toolCall ? 'tool_calls' : 'stop'));
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } else {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text, ...(toolCall ? { tool_calls: toolCall } : {}) }, finish_reason: toolCall ? 'tool_calls' : 'stop' }] }));
+    }
+  }
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    seen,
+    offered,
+    side,
+    close: () => new Promise<void>((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),
+  };
+}
+
+const cfgFor = (baseUrl: string, contextManager: HmhConfig['contextManager']): HmhConfig => ({ ...defaultConfig(), provider: { baseUrl, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig, maxContextChars: 30_000, contextManager });
+const reg = (): Registry => { const r = new Registry(); for (const t of baseTools) r.register(t); r.register(big); return r; };
+/** five large reads, one a turn: by the sixth request the first of them is old enough to be evicted */
+const reads = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ call: 'big', args: { n: i + 1 } }));
+const content = (m: ChatMessage): string => (typeof m.content === 'string' ? m.content : '');
+const handoffRequests = (side: ChatMessage[][]): ChatMessage[][] => side.filter((ms) => ms.some((m) => m.role === 'user' && content(m).startsWith('REMOVED FROM THE CONVERSATION')));
+
+async function withTempHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-cm-'));
+  const prev = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  try { return await fn(home); } finally {
+    if (prev === undefined) delete process.env.HMH_HOME; else process.env.HMH_HOME = prev;
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+}
+
+/** The run's record under the home, as events. */
+async function trajectoryEvents(home: string): Promise<Array<{ type: string; payload: Record<string, unknown> }>> {
+  const runDir = join(home, 'runs');
+  const text = (await Promise.all((await readdir(runDir)).map((id) => readFile(join(runDir, id, 'trajectory.jsonl'), 'utf8')))).join('\n');
+  return text.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { type: string; payload: Record<string, unknown> });
+}
+
+test('runner with contextManager v2: the handoff is written by the chat route, recall_context is on offer, the evicted output comes back whole, and the compaction is on the record', async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(5), { call: RECALL_TOOL, args: { id: 1 } }, { text: 'done' }]);
+    try {
+      const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2' }), yes: true, events: {} });
+      assert.equal(r.reason, 'final', 'the task finished; text=' + JSON.stringify(r.text));
+      assert.equal(r.text, 'done');
+      assert.equal(model.seen.length, 7, 'five reads, one recall, one answer');
+      assert.ok(model.offered.every((names) => names.includes(RECALL_TOOL) && names.includes('big')), 'the recall tool is on offer on every turn, next to the others');
+      const first = read(1);
+      // the handoff: side calls to the chat route, asked in the kernel's words, shown what was evicted
+      const asked = handoffRequests(model.side);
+      assert.ok(asked.length >= 1, 'the handoff hook was called');
+      assert.match(content(asked[0]![0]!), /^You write the handoff of a long-running agent/);
+      assert.ok(content(asked[0]![0]!).includes('goal and constraints'));
+      assert.match(content(asked[0]![1]!), /^REMOVED FROM THE CONVERSATION, oldest first/);
+      // the store keeps the whole output; the hook is shown its head and its tail - the error at the end of a long output is what a handoff must not miss
+      assert.ok(asked[0]![1]!.content!.endsWith('--- #1\n' + first.slice(0, 4_500) + '\n…[6006 chars left out]…\n' + first.slice(-1_500)), 'the first output, head and tail, not only a head of it');
+      // the sixth request is asked on a fresh window: the handoff, the list of what can be fetched back, the recent reads - and no placeholder
+      const sixth = model.seen[5]!;
+      assert.ok(sixth.some((m) => content(m) === `${HANDOFF_MARK}\nHANDOFF: the first read is done`), 'the handoff the model wrote is in the view');
+      assert.ok(sixth.some((m) => content(m).startsWith(FRESH_NOTE_MARK)), 'with the instruction to read again and go on - a message of its own, so the pass inside the window leaves it standing');
+      assert.ok(sixth.some((m) => content(m) === `${INDEX_MARK}\n#1 big {"n":1}: ${first.slice(0, 100)}`), 'the one output that can be fetched back, by its number, with what asked for it and its first line');
+      assert.ok(!sixth.some((m) => content(m).startsWith('[earlier tool output')), 'the placeholders went with the window');
+      // the seventh request carries what the recall returned: the whole first output, back next to the reads kept
+      assert.ok(model.seen[6]!.some((m) => m.role === 'tool' && content(m) === first), 'the first output is back in full');
+      // the run's record says what happened
+      const events = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted');
+      assert.ok(events.length >= 1, 'the compaction is on the record');
+      assert.equal(events[0]!.payload.reason, 'budget');
+      assert.equal(events[0]!.payload.evicted, 1);
+      assert.equal(events[0]!.payload.fresh, true);
+      assert.equal(events[0]!.payload.handoffChars, 'HANDOFF: the first read is done'.length);
+      // the thread a follow-up continues from: the head, the handoff, and the recalled text
+      assert.ok(r.messages[0]!.role === 'system');
+      assert.ok(r.messages.some((m) => content(m).startsWith(HANDOFF_MARK)));
+      assert.ok(r.messages.some((m) => m.role === 'tool' && content(m) === first), 'and it is in the thread a follow-up continues from');
+      assert.ok(!r.messages.some(isFreshNote), 'the instruction of the window is not carried into the thread');
+    } finally { await model.close(); }
+  });
+});
+
+test('runner: the handoff hook is asked in the user\'s own words when the config gives them', async () => {
+  await withTempHome(async () => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2', handoffPrompt: 'MY OWN HANDOFF RULES', rebuildsBeforeFresh: 50 }), yes: true, events: {} });
+      const asked = handoffRequests(model.side);
+      assert.equal(asked.length, 1);
+      assert.equal(content(asked[0]![0]!), 'MY OWN HANDOFF RULES', 'the system prompt is the one from the config, nothing added');
+    } finally { await model.close(); }
+  });
+});
+
+test('runner without contextManager: no recall tool, no handoff - the prune and its digest, as before', async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, undefined), yes: true, events: {} });
+      assert.equal(model.seen.length, 6);
+      assert.ok(model.offered.every((names) => !names.includes(RECALL_TOOL)), 'no recall tool is offered');
+      assert.equal(handoffRequests(model.side).length, 0, 'no handoff is asked for');
+      assert.ok(model.side.some((ms) => ms.some((m) => content(m).includes('NEWLY EVICTED CONTENT'))), 'the rolling digest is, as before');
+      // the sixth request: the first read is a headstone, in the legacy words
+      const sixth = model.seen[5]!;
+      assert.ok(sixth.some((m) => content(m).startsWith('[earlier tool output, pruned to fit budget')), 'the legacy headstone');
+      assert.ok(!sixth.some((m) => content(m).startsWith(HANDOFF_MARK)));
+      assert.equal((await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted').length, 0);
+    } finally { await model.close(); }
+  });
+});
+
+test('runner with contextManager mode legacy: the same as without it', async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'legacy' }), yes: true, events: {} });
+      assert.equal(handoffRequests(model.side).length, 0);
+      assert.ok(model.seen[5]!.some((m) => content(m).startsWith('[earlier tool output, pruned to fit budget')));
+      assert.equal((await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted').length, 0);
+    } finally { await model.close(); }
+  });
+});

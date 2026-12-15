@@ -21,7 +21,7 @@ export function transcriptChars(messages: ChatMessage[]): number {
 }
 
 /** Messages too old to prune - keep the opening (system+task) and the tail. */
-function protectedRange(messages: ChatMessage[]): Set<number> {
+export function protectedRange(messages: ChatMessage[]): Set<number> {
   const keep = new Set<number>();
   // system + first user message always survive
   for (let i = 0; i < messages.length; i++) {

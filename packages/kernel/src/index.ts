@@ -9,6 +9,7 @@ export * from './session.ts';
 export * from './router.ts';
 export * from './config.ts';
 export * from './context.ts';
+export * from './context-manager.ts';
 export * from './mcp.ts';
 export * from './goal.ts';
 export * from './mcp2026.ts';
