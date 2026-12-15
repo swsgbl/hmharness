@@ -139,3 +139,11 @@ back, up to thirty minutes (`--provider-wait=<seconds>`; 0: not at all). An
 endpoint still down then stops the evaluation with the reason, nothing taken;
 the same command goes on from its records. Each wait is a line of `waits.jsonl`
 in the out directory, and is counted in the report.
+
+A run of the tests that hangs is cut - at five minutes, and at the task's own
+time limit when that comes first - together with everything the tests started;
+its output is taken as it stands, and nothing is left running on the machine. A
+run cut at the task's limit is a timeout on record, which the protocol counts
+as a failure. Until 2026-12-15 a test run still going at the limit held the
+whole run past it, and the orchestrator gave up on the run as the instrument's
+fault.

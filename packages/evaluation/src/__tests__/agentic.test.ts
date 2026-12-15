@@ -2,10 +2,12 @@
  * Agentic tasks for the pre-registered evaluation: the task format, the
  * judge and the controls (stage 3.4a of the self-evolution plan). The rules
  * are tested on logs that are written down; the real runner is exercised
- * once, on a tiny task, in a directory outside the repository.
+ * once on a tiny task, three times on a test that hangs and once on one that
+ * talks, in directories outside the repository.
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +79,8 @@ async function withTemp(fn: (root: string) => Promise<void>): Promise<void> {
   try {
     await fn(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    // a process that was just stopped can hold its directory for a moment longer
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 }
 
@@ -336,9 +339,141 @@ test('the controls on a real task with the real runner, outside the repository',
   const gone = await judgeWorkspace(task, ws, c.expect);
   assert.deepEqual([gone.outcome, gone.reason], ['fail', 'did-not-run']);
   // a log straight from the runner reads clean
-  const run = runTestFiles(ws, ['sum.test.mjs']);
+  const run = await runTestFiles(ws, ['sum.test.mjs']);
   assert.deepEqual([run.timedOut, /\x1b/.test(run.log)], [false, false]);
   // and the runner names its reporter: node 22's default is TAP, which the reader does not know
   const args = testRunnerArgs(['sum.test.mjs']);
   assert.deepEqual([args[0], args[2], args[3], args[4]], ['--import', '--test', '--test-reporter=spec', 'sum.test.mjs']);
+}));
+
+/* ---- a test run that does not end ---- */
+
+/** This run's own names. No process left behind by an earlier run - by one
+ *  that hung, say - carries them: on 2026-12-15 a probe left by a hung run
+ *  was counted by the next run, and its known answer did not come out. */
+const RUN = `${process.pid.toString(36)}${Date.now().toString(36)}`;
+/** The file the hanging test is written to. */
+const HANG_FILE = `hang-eval-${RUN}.test.mjs`;
+const MARKER = `hmh-hang-probe-${RUN}`;
+/** A test file that never finishes, and that starts a process which never
+ *  ends either - started detached, as a test that means to leave something
+ *  behind does. That process is the one a tree has to be stopped whole for:
+ *  started any other way it dies with the process that started it (measured
+ *  on Windows, 2026-12-15). The test keeps its own loop alive with a timer:
+ *  a child started detached and unref'ed does not, on node 22, and the test
+ *  then ends by itself in half a second (CI, 2026-12-15). The probe ends by
+ *  itself after five minutes, should it ever be left behind. */
+const HANG_TEST = [
+  "import test from 'node:test';",
+  "import { spawn } from 'node:child_process';",
+  "test('hangs', () => {",
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${MARKER}'], { detached: true, stdio: 'ignore' }).unref();`,
+  '  setInterval(() => {}, 60_000);',
+  "  return new Promise(() => {});",
+  "});",
+  '',
+].join('\n');
+
+/** `needles` as one pattern for a command line, written so that it does not
+ *  match the text of the query that carries it (a class of one letter is not
+ *  that letter, as text). */
+const pattern = (...needles: string[]): string => needles.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/.$/, '[$&]')).join('|');
+const LEFT = pattern(MARKER, HANG_FILE);
+
+/** How many processes of a hanging run are on the machine: the runner, the
+ *  file's own process and the probe - three while it hangs, none once it is
+ *  stopped whole. */
+function processes(): number {
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${LEFT}' }).Count`], { encoding: 'utf8', windowsHide: true });
+    return Number((r.stdout || '').trim() || 0);
+  }
+  const r = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').filter((l) => l.includes(MARKER) || l.includes(HANG_FILE)).length;
+}
+
+/** Waits until the count reads `want`; the last reading is what comes back. */
+async function processesBecome(want: number, ms = 20_000): Promise<number> {
+  const until = Date.now() + ms;
+  for (let n = processes(); n !== want && Date.now() < until; n = processes()) await new Promise((r) => setTimeout(r, 500));
+  return processes();
+}
+
+/** Stops every process of a hanging run - what these tests started, and
+ *  nothing else - so that a test that fails leaves none behind. */
+function stopThem(): void {
+  if (process.platform === 'win32') spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${LEFT}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { windowsHide: true });
+  else { spawnSync('pkill', ['-f', MARKER]); spawnSync('pkill', ['-f', HANG_FILE]); }
+}
+
+/** `fn`, and then nothing of a hanging run on the machine whatever it came to. */
+async function leavingNothing(fn: () => Promise<void>): Promise<void> {
+  try { await fn(); } finally { if (processes() !== 0) stopThem(); }
+}
+
+// and once more when the file ends: a test that was timed out never gets to its own finally
+after(() => { if (processes() !== 0) stopThem(); });
+
+// each of the three is given a minute: one that is never cut would wait for good, and must say so instead
+test('a test run that hangs is stopped whole at its limit: the runner, and what the tests started', { timeout: 60_000 }, async () => withTemp(async (root) => {
+  const ws = join(root, 'hang');
+  await mkdir(ws, { recursive: true });
+  await writeFile(join(ws, HANG_FILE), HANG_TEST);
+  await leavingNothing(async () => {
+    const t0 = Date.now();
+    const run = await runTestFiles(ws, [HANG_FILE], { limitMs: 2_000 });
+    const elapsed = Date.now() - t0;
+    assert.deepEqual([run.timedOut, run.exit], [true, null]);
+    // the limit and a moment - not the five minutes a limit of its own would have meant
+    assert.ok(elapsed < 20_000, `returned after ${elapsed} ms`);
+    // nothing it started is left running on the machine
+    assert.equal(await processesBecome(0), 0, 'what the tests started outlived the limit');
+  });
+}));
+
+test("the caller's own signal ends a test run before its limit - the probe was there, and is gone", { timeout: 60_000 }, async () => withTemp(async (root) => {
+  const ws = join(root, 'hang-signal');
+  await mkdir(ws, { recursive: true });
+  await writeFile(join(ws, HANG_FILE), HANG_TEST);
+  await leavingNothing(async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const running = runTestFiles(ws, [HANG_FILE], { limitMs: 60_000, signal: controller.signal });
+    // known-answer: the hang is real - the runner, its file and the probe are all on the machine before anything is cut
+    assert.equal(await processesBecome(3), 3, 'the hanging test did not get going');
+    controller.abort();
+    const run = await running;
+    assert.deepEqual([run.timedOut, run.exit], [true, null]);
+    assert.ok(Date.now() - started < 30_000, 'waited for the limit despite the signal');
+    assert.equal(await processesBecome(0), 0, 'the run outlived the signal');
+  });
+}));
+
+test('a signal that has already fired cuts the run before any test is waited for', { timeout: 60_000 }, async () => withTemp(async (root) => {
+  const ws = join(root, 'hang-fired');
+  await mkdir(ws, { recursive: true });
+  await writeFile(join(ws, HANG_FILE), HANG_TEST);
+  await leavingNothing(async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const t0 = Date.now();
+    const run = await runTestFiles(ws, [HANG_FILE], { limitMs: 60_000, signal: controller.signal });
+    assert.deepEqual([run.timedOut, Date.now() - t0 < 30_000], [true, true]);
+    assert.equal(await processesBecome(0), 0, 'a test was started for a signal that had already fired');
+  });
+}));
+
+test("what a test writes to its output and to its errors is both in the log, and the log still reads clean", async () => withTemp(async (root) => {
+  const ws = join(root, 'streams');
+  await mkdir(ws, { recursive: true });
+  await writeFile(join(ws, 'talk.test.mjs'), [
+    "import test from 'node:test';",
+    "test('talks', () => { process.stdout.write('OUT-ONE\\n'); process.stderr.write('ERR-ONE\\n'); process.stdout.write('OUT-TWO\\n'); });",
+    '',
+  ].join('\n'));
+  const run = await runTestFiles(ws, ['talk.test.mjs']);
+  assert.deepEqual([run.timedOut, run.exit], [false, 0]);
+  for (const word of ['OUT-ONE', 'ERR-ONE', 'OUT-TWO']) assert.ok(run.log.includes(word), `${word} is not in the log:\n${run.log}`);
+  const read = parseTestLog(run.log);
+  assert.deepEqual([read.per, read.agree], [{ talks: true }, true]);
 }));

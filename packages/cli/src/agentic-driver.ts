@@ -121,10 +121,17 @@ export function feedbackFromLog(log: string, max = MAX_FEEDBACK_CHARS): string {
   return ([head, detail].filter(Boolean).join('\n\n') || log.slice(-4000)).slice(0, max);
 }
 
+/** What the driver's tools are given: the workspace, the home - and the
+ *  task's own time limit, which ends a test run still going when it fires. */
+export interface DriverContext extends ToolContext {
+  signal?: AbortSignal;
+}
+
 /** run_tests: every test file that is in the workspace now, the ones the
  *  agent created included. It runs what is in those files at this moment.
  *  The two functions come from the caller: the evaluation package is loaded
- *  only after this process is being watched. */
+ *  only after this process is being watched. A test run that hangs is cut
+ *  at its limit - and at the task's, whichever comes first. */
 export function runTestsTool(find: { discoverTests(cwd: string): string[]; runTestFiles: RunTests }): Tool {
   return {
     name: 'run_tests',
@@ -133,8 +140,8 @@ export function runTestsTool(find: { discoverTests(cwd: string): string[]; runTe
     async execute(_args, ctx) {
       const files = find.discoverTests(ctx.cwd);
       if (files.length === 0) return { output: 'No test file (*.test.ts, *.test.mjs, ...) is in the workspace.', isError: true };
-      const r = find.runTestFiles(ctx.cwd, files);
-      if (r.timedOut) return { output: 'The tests did not finish within the time limit (five minutes): a test, or the code it runs, hangs.', isError: true };
+      const r = await find.runTestFiles(ctx.cwd, files, { signal: (ctx as DriverContext).signal });
+      if (r.timedOut) return { output: "The tests did not finish within the time limit (five minutes at most; the task's own time limit ends them sooner): a test, or the code it runs, hangs.", isError: true };
       return { output: feedbackFromLog(r.log) };
     },
   };
@@ -262,11 +269,13 @@ async function main(): Promise<void> {
     if (task.meta.visibleTests.length > 0) registry.register(runTestsTool(evaluation));
     checkSchemas(registry.list());
     writeFileSync(join(runDir, 'tools.json'), JSON.stringify(registry.toOpenAITools(), null, 1));
-    if (task.meta.visibleTests.length > 0) writeFileSync(join(runDir, 'visible-baseline.log'), evaluation.runTestFiles(ws, task.meta.visibleTests).log);
+    if (task.meta.visibleTests.length > 0) writeFileSync(join(runDir, 'visible-baseline.log'), (await evaluation.runTestFiles(ws, task.meta.visibleTests)).log);
 
     const controller = new AbortController();
     let timedOut = false;
     const timer = task.meta.timeoutMs ? setTimeout(() => { timedOut = true; controller.abort(); }, task.meta.timeoutMs) : null;
+    // the tools get the task's time limit too: a test run still going when it fires is cut there
+    const toolCtx: DriverContext = { cwd: ws, home, signal: controller.signal };
     let result: Awaited<ReturnType<typeof agent.runAgentTask>> | undefined;
     let failure: unknown;
     try {
@@ -274,7 +283,7 @@ async function main(): Promise<void> {
         task: task.text,
         registry,
         cfg,
-        ctx: { cwd: ws, home },
+        ctx: toolCtx,
         yes: true,
         inheritInstructions: false,
         signal: controller.signal,

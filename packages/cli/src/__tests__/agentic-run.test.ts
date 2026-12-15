@@ -8,16 +8,17 @@
  * the stop and the resume can be read without a process. The real driver is
  * used where it matters: once on its own, once through stage 0.
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { isolationOf, loadAgenticTask, type checkTaskSet, type TaskSetCheck } from '@hmharness/evaluation';
 import { schedule, type PlannedRun } from '@hmharness/evolution';
-import { DRIVER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, PROVIDER_WAIT_S, providerOf, reportText, runAgentic, spentOf, standingOf, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
+import { DRIVER, LOADER, driverExecutor, faultOf, fingerprint, nullArmOf, outcomeOf, PROVIDER_WAIT_S, providerOf, reportText, runAgentic, spentOf, standingOf, startDriver, type ExecRequest, type Outcome, type RunLine, type RunReport } from '../agentic-run.ts';
 import { validTask } from './agentic-fixture.ts';
 import { scriptedWorker } from './scripted-worker.ts';
 
@@ -26,6 +27,30 @@ const KEY = 'SENTINEL-NOT-A-REAL-KEY-7f3a9c';
 const withRoot = async <T>(fn: (root: string) => Promise<T>): Promise<T> => {
   const root = mkdtempSync(join(tmpdir(), 'hmh-agentic-run-'));
   try { return await fn(root); } finally { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+};
+/** `needles` as one pattern for a command line, written so that it does not
+ *  match the text of the query that carries it (a class of one letter is not
+ *  that letter, as text). */
+const pattern = (...needles: string[]): string => needles.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/.$/, '[$&]')).join('|');
+/** How many processes carry one of `needles` on their command line; a query never counts itself. */
+const processes = (...needles: string[]): number => {
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${pattern(...needles)}' }).Count`], { encoding: 'utf8', windowsHide: true });
+    return Number((r.stdout || '').trim() || 0);
+  }
+  const r = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' });
+  return (r.stdout || '').split('\n').filter((l) => needles.some((n) => l.includes(n))).length;
+};
+/** Waits until the count reads `want`; the last reading is what comes back. */
+const processesBecome = async (needles: readonly string[], want: number, ms = 20_000): Promise<number> => {
+  const until = Date.now() + ms;
+  for (let n = processes(...needles); n !== want && Date.now() < until; n = processes(...needles)) await new Promise((r) => setTimeout(r, 500));
+  return processes(...needles);
+};
+/** Stops every process that carries one of `needles` - what a test of this file started, and nothing else. */
+const stopThem = (...needles: string[]): void => {
+  if (process.platform === 'win32') spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '${pattern(...needles)}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { windowsHide: true });
+  else for (const n of needles) spawnSync('pkill', ['-f', n]);
 };
 const IDS = Array.from({ length: 12 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
 /** the controls' verdict without running them: every task valid, one truth test and one visible test */
@@ -455,11 +480,13 @@ test('an endpoint still down when the wait is over stops the evaluation - nothin
     const stopped = await runAgentic({ ...opts, providerWaitS: 1 });
     const took = Date.now() - began;
     assert.equal(stopped.stopped, 't01 control 0: the provider\'s endpoint has not answered for 1 s, no further attempt was taken - run the same command again to go on from the records');
-    assert.ok(took >= 700 && took < 15_000, `a second of waiting, give or take a probe: ${took} ms`);
+    // the wait is designed to last the second minus what its last question may take (333 ms), so 667 ms and up:
+    // a floor of 700 sat on top of that and failed once at 681 (2026-12-15)
+    assert.ok(took >= 600 && took < 15_000, `a second of waiting, give or take a probe: ${took} ms`);
     assert.deepEqual([driver.calls.length, stopped.runsDone, existsSync(join(out, 'runs.jsonl')), stopped.stage0, stopped.waited?.times], [0, 0, false, null, 1], 'no attempt, no record, and no verdict from a stage that did not run');
     assert.deepEqual(logged.filter((l) => l.startsWith('t01 control')), ['t01 control 0: the provider\'s endpoint does not answer - no attempt is taken until it does (waiting up to 1 s)'], 'said once as the wait begins; no line of a run');
     const [wait] = waitsOf(out);
-    assert.deepEqual([wait.answered, wait.asks > 1, wait.until - wait.from >= 700, wait.until - began <= took], [false, true, true, true], 'the wait is on record: asked again and again, never answered, as long as the command allowed');
+    assert.deepEqual([wait.answered, wait.asks > 1, wait.until - wait.from >= 600, wait.until - began <= took], [false, true, true, true], 'the wait is on record: asked again and again, never answered, as long as the command allowed');
     assert.ok(reportText(stopped).includes('STOPPED: t01 control 0: the provider\'s endpoint has not answered for 1 s'));
     // the endpoint is back: the same command goes on where it stood, from the first attempt
     await endpoint.open();
@@ -673,7 +700,8 @@ test('the real executor: each arm gets its own skills under home/skills, the key
   } finally { await model.close(); }
 }));
 
-test('a run directory left without an ending is put beside the run, and the run starts over clean', () => withRoot(async (root) => {
+// a minute: among what it checks is a driver that has to be stopped - one that is not would be waited for for good
+test('a run directory left without an ending is put beside the run, and the run starts over clean', { timeout: 60_000 }, () => withRoot(async (root) => {
   // a driver that stands in: it lays the workspace like the real one and writes down what it found in the directory
   const standIn = join(root, 'stand-in.mjs');
   writeFileSync(standIn, [
@@ -738,6 +766,95 @@ test('a run directory left without an ending is put beside the run, and the run 
     assert.deepEqual(hung, { kind: 'fault', fault: 'instrument', why: 'the driver did not end' });
     assert.ok(Date.now() - asked < 60_000, `the wait asked for is the wait given: ${Date.now() - asked} ms`);
   assert.deepEqual([existsSync(join(refuses, 'home', 'config.json')), existsSync(join(hangs, 'home', 'config.json'))], [false, false], 'the key is gone however the driver ended');
+}));
+
+/** This run's own names: nothing left behind by an earlier run carries them.
+ *  On 2026-12-15 a probe left behind by a run that hung was counted by the
+ *  next run, and the next run's known answer did not come out. The probes
+ *  end by themselves after five minutes, should they ever be left behind. */
+const RUN = `${process.pid.toString(36)}${Date.now().toString(36)}`;
+const TREE_TEST = `hmh-tree-test-${RUN}.mjs`;
+const TREE_PROBE = `hmh-driver-probe-${RUN}`;
+const HANG_FILE = `hang-driver-e2e-${RUN}.test.mjs`;
+const HANG_PROBE = `hmh-driver-hang-${RUN}`;
+// and once more when the file ends: a test that was timed out never gets to its own finally
+after(() => stopThem(TREE_TEST, TREE_PROBE, HANG_FILE, HANG_PROBE));
+
+// a minute: a driver that is never stopped would be waited for for good, and the test must say so instead
+test('a driver that does not end is stopped whole: what it started goes with it', { timeout: 60_000 }, () => withRoot(async (root) => {
+  // the stand-in starts a process that never ends - detached, as a test that means to leave something
+  // behind does; started any other way it would die with its parent, and nothing whole would be left to stop
+  const needles = [TREE_PROBE, TREE_TEST];
+  const driver = join(root, TREE_TEST);
+  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${TREE_PROBE}'], { detached: true, stdio: 'ignore' }).unref();`, 'setInterval(() => {}, 1000);', ''].join('\n'));
+  const setup = { driver, loader: null, provider: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: KEY, model: 'm' }, skills: null, controlSkills: null, expect: () => null };
+  const task = await loadAgenticTask(validTask(join(root, 'tasks'), 'real'));
+  let clean = false;
+  try {
+    const ended = startDriver(setup, { task, arm: 'evolved', run: 0, attempt: 0, stage: 1, runDir: join(root, 'run') }, 12_000);
+    // known-answer: the stand-in really started something, and both are really still there
+    assert.equal(await processesBecome(needles, 2), 2, 'the stand-in and its probe are not both on the machine');
+    const got = await ended;
+    assert.deepEqual([got.timedOut, got.stderr], [true, '']);
+    // and it is gone with the driver - not left running on the machine
+    clean = (await processesBecome(needles, 0)) === 0;
+    assert.ok(clean, 'what the driver started outlived it');
+  } finally {
+    // a test that fails must not leave the probe behind
+    if (!clean) stopThem(...needles);
+  }
+}));
+
+/** A test file that never finishes, and that starts a process which never
+ *  ends either - detached, so that stopping the runner alone would leave it.
+ *  The test keeps its own loop alive with a timer: a child started detached
+ *  and unref'ed does not, on node 22, and the test then ends by itself in
+ *  half a second (CI, 2026-12-15). */
+const hangTest = (): string => [
+  "import test from 'node:test';",
+  "import { spawn } from 'node:child_process';",
+  "test('hangs', () => {",
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${HANG_PROBE}'], { detached: true, stdio: 'ignore' }).unref();`,
+  '  setInterval(() => {}, 60_000);',
+  "  return new Promise(() => {});",
+  "});",
+  '',
+].join('\n');
+
+test("through the real driver: the task's time limit ends a run_tests that hangs - a timeout on record, in the task's own time, and nothing left running", { timeout: 60_000 }, () => withRoot(async (root) => {
+  const dir = validTask(join(root, 'tasks'), 'real');
+  // a task of four seconds
+  writeFileSync(join(dir, 'task.json'), JSON.stringify({ id: 'real', visibleTests: ['greet.test.mjs'], truthTests: ['truth.test.mjs'], timeoutMs: 4_000 }));
+  const needles = [HANG_PROBE, HANG_FILE];
+  // the agent writes a test that hangs, and calls run_tests on it (the night of 2026-12-15, 04:59)
+  const model = await scriptedWorker([
+    { call: { name: 'write_file', arguments: { path: HANG_FILE, content: hangTest() } } },
+    { call: { name: 'run_tests', arguments: {} } },
+  ]);
+  let clean = false;
+  try {
+    const task = await loadAgenticTask(dir);
+    const runDir = join(root, 'runs', 'real--control--0--0');
+    const setup = { driver: DRIVER, loader: LOADER, provider: { baseUrl: model.url, apiKey: KEY, model: 'scripted' }, skills: null, controlSkills: null, expect: () => ({ truth: 1, visible: 1 }) };
+    const t0 = Date.now();
+    const out = await driverExecutor(setup)({ task, arm: 'control', run: 0, attempt: 0, stage: 0, runDir });
+    const elapsed = Date.now() - t0;
+    assert.deepEqual([out.kind, out.kind === 'judged' ? [out.passed, out.reason] : out], ['judged', [false, 'timeout']], "the task's own time limit is the run's failure");
+    assert.ok(elapsed < 30_000, `the run took ${elapsed} ms: it waited for something other than its own time limit`);
+    // known-answer: run_tests was called, and came back in seconds - cut by the task's limit, not held to the five minutes of its own
+    const trace = readFileSync(join(runDir, 'trace.jsonl'), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as { t: string; kind: string; name?: string; output?: string });
+    const call = trace.find((e) => e.kind === 'tool_call' && e.name === 'run_tests');
+    const back = trace.find((e) => e.kind === 'tool_result' && e.name === 'run_tests');
+    assert.ok(call !== undefined && back !== undefined, 'run_tests was called, and it came back');
+    assert.match(back!.output!, /did not finish within the time limit/);
+    const held = Date.parse(back!.t) - Date.parse(call!.t);
+    assert.ok(held < 10_000, `run_tests was held for ${held} ms`);
+    clean = (await processesBecome(needles, 0)) === 0;
+    assert.ok(clean, 'what run_tests started outlived the run');
+  } finally {
+    if (!clean) stopThem(...needles);
+    await model.close();
+  }
 }));
 
 test('stage 0 through the real driver on one task: five runs of the control arm, each judged against the workspace it left', () => withRoot(async (root) => {
