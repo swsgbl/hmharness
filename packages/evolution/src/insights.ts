@@ -8,6 +8,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FailureModeId } from './session-audit.ts';
+import { scopeAllows, scopeOf, type Scope } from './scope.ts';
 
 export interface Insight {
   time: string;
@@ -36,10 +37,11 @@ export interface Insight {
   /** P0 impact attribution: skills (incl. canaries) injected into this
    *  session's system prompt - the join key for canary A/B comparison. */
   skillsInjected?: string[];
-  /** Plan C (2026-09-27): the workspace (project) this session ran in.
-   *  Retrieval stays GLOBAL - a lesson learned in project A is reachable
-   *  from project B - but the origin is stamped on the injected line so
-   *  the model can weigh "same tooling, different codebase" advice. */
+  /** The workspace (project) this session ran in, where one was registered
+   *  for it: the insight's scope (scope.ts). It is delivered in that
+   *  workspace only. Plan C (2026-09-27) delivered such an insight
+   *  everywhere, stamped with its origin for the model to weigh; since
+   *  2026-12-16 what was learned in one project does not act in another. */
   workspace?: string;
 }
 
@@ -238,8 +240,10 @@ function asInsight(raw: unknown): Insight | null {
   } as Insight;
 }
 
-/** Read recent insights as structured records (the evolve loop's raw feed). */
-export async function readInsights(home: string, limit = 40): Promise<Insight[]> {
+/** Read recent insights as structured records (the evolve loop's raw feed).
+ *  With a context, only what may be delivered there (scope.ts); the newest
+ *  `limit` records are read either way, and filtered after. */
+export async function readInsights(home: string, limit = 40, context?: Scope): Promise<Insight[]> {
   try {
     const text = await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8');
     const lines = text.trim().split('\n').filter(Boolean).slice(-limit);
@@ -252,7 +256,7 @@ export async function readInsights(home: string, limit = 40): Promise<Insight[]>
         continue; // skip corrupt line
       }
       const insight = asInsight(parsed);
-      if (insight) out.push(insight);
+      if (insight && (!context || scopeAllows(scopeOf(insight.workspace), context))) out.push(insight);
     }
     // records written before redaction knew the configured keys may still
     // carry one: every reader of the archive - the evolve loop, the labellers,
@@ -323,12 +327,8 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
   return inter / (a.size + b.size - inter);
 }
 
-function formatInsight(i: Insight, currentWorkspace?: string): string {
-  // cross-project origin stamp (plan C): lessons from ANOTHER project are
-  // still injected (global retrieval) but labelled, so the model knows the
-  // tooling lesson may not carry the codebase specifics with it
-  const from = i.workspace && currentWorkspace && i.workspace !== currentWorkspace ? ` [来自项目:${i.workspace}]` : '';
-  return `- [${i.outcome}] ${i.task.slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})${from}`;
+function formatInsight(i: Insight): string {
+  return `- [${i.outcome}] ${i.task.slice(0, 60)} (turns ${i.turns}, tools ${i.toolsUsed.join(',') || 'none'})`;
 }
 
 /** Noise floor: below this similarity an insight is unrelated to the task.
@@ -341,17 +341,24 @@ export const INSIGHT_SIM_FLOOR = 0.05;
  * The K most RELEVANT insights for this task (recency as tiebreak), falling
  * back to the K most recent when nothing clears the noise floor - so the
  * prompt always carries some experience, exactly like before.
+ *
+ * Since 2026-12-16 only what may be delivered here is among them, the
+ * fallback included: an insight learned in another workspace is filtered out
+ * before anything is scored, outside every workspace too (scope.ts). Plan C
+ * delivered those everywhere, stamped `[来自项目:X]` for the model to weigh.
  */
-export async function retrieveInsights(home: string, task: string, opts: { topK?: number; pool?: number; workspace?: string } = {}): Promise<string> {
+export async function retrieveInsights(home: string, task: string, opts: { topK?: number; pool?: number; workspace?: string | null } = {}): Promise<string> {
   const topK = opts.topK ?? 5;
   const pool = opts.pool ?? 500;
+  const context = scopeOf(opts.workspace);
   let rows: Insight[] = [];
   try {
     const text = await readFile(join(home, 'insights', 'insights.jsonl'), 'utf8');
     rows = text.trim().split('\n').filter(Boolean)
       .map((l) => { try { return JSON.parse(l) as Insight; } catch { return null; } })
       .filter((x): x is Insight => x !== null)
-      .slice(-pool);
+      .slice(-pool)
+      .filter((r) => scopeAllows(scopeOf(r.workspace), context));
     // an archive written before redaction knew the configured keys may still
     // carry one: nothing read back from it leaves unredacted
     const known = await loadConfiguredSecrets(home);
@@ -361,7 +368,7 @@ export async function retrieveInsights(home: string, task: string, opts: { topK?
   }
   if (rows.length === 0) return '';
   const q = bigrams(task);
-  if (q.size === 0) return rows.slice(-topK).map((r) => formatInsight(r, opts.workspace)).join('\n');
+  if (q.size === 0) return rows.slice(-topK).map((r) => formatInsight(r)).join('\n');
   // newest first within the pool, so idx IS the recency rank
   const newestFirst = rows.toReversed();
   const scored = newestFirst
@@ -370,6 +377,6 @@ export async function retrieveInsights(home: string, task: string, opts: { topK?
     .sort((a, b) => b.s - a.s)
     .slice(0, topK)
     .map((x) => x.r);
-  if (scored.length === 0) return rows.slice(-topK).map((r) => formatInsight(r, opts.workspace)).join('\n');
-  return scored.map((r) => formatInsight(r, opts.workspace)).join('\n');
+  if (scored.length === 0) return rows.slice(-topK).map((r) => formatInsight(r)).join('\n');
+  return scored.map((r) => formatInsight(r)).join('\n');
 }

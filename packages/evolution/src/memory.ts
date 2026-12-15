@@ -5,11 +5,15 @@
  * hard-won context gets lost). Injection is retrieval-based and layered:
  *
  *   1. lexical scoring (ASCII words + CJK bigrams, no deps) - the baseline
- *   2. workspace scoping - notes tagged [ws:<name>] are boosted 2.5x when
- *      the current task runs inside that workspace and dampened to 0.3x in
- *      others. Isolation WITHOUT walls: project-local facts rank first at
- *      home, but global lessons stay reachable everywhere. Untagged notes
- *      (the entire pre-existing memory) behave exactly as before.
+ *   2. scope (2026-12-16, scope.ts): a note tagged [ws:<name>] belongs to that
+ *      workspace and is delivered there only - filtered out before anything
+ *      is ranked, in other workspaces and outside every workspace alike.
+ *      Until then such a note was only dampened to 0.3x abroad ("isolation
+ *      without walls"), which let what was learned in one project act in
+ *      another; and the registry was never read as the web server writes it,
+ *      so no note of a real home was ever tagged. Untagged notes - the whole
+ *      memory there is - hold everywhere, as before. At home a workspace's
+ *      own notes rank 2.5x above the global ones.
  *   3. optional embedding hybrid - when an embedding provider is passed in,
  *      notes are vectorised once (cache: memory/embeddings.json, keyed by
  *      content hash) and ranked by cosine similarity blended with the
@@ -20,6 +24,7 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { rankContext } from './ranker.ts';
+import { noteScope, scopeAllows, scopeOf, tagNote } from './scope.ts';
 
 export interface MemoryNote {
   time: string;
@@ -46,12 +51,19 @@ export async function readNotes(home: string): Promise<MemoryNote[]> {
 interface WorkspaceEntry { id?: string; name: string; path: string; current?: boolean }
 
 /** Resolve the workspace a cwd belongs to (longest path prefix wins).
- *  Returns null outside every workspace - those notes stay global. */
+ *  Returns null outside every workspace - there only what holds everywhere is delivered.
+ *
+ *  The registry is the web server's: `{ current, items: [{ id, name, path }] }`
+ *  (web/src/server.ts). Until 2026-12-16 this read a `workspaces` key, or a
+ *  bare array - shapes nothing writes - so on a real home with workspaces
+ *  registered it found none, and not one note or insight there was ever
+ *  scoped (website/evidence/experiments/scope-labels-2026-12-16). Those
+ *  shapes are still read. */
 export async function workspaceForCwd(home: string, cwd: string): Promise<string | null> {
   let entries: WorkspaceEntry[];
   try {
-    const j = JSON.parse(await readFile(join(home, 'workspaces.json'), 'utf8')) as { workspaces?: WorkspaceEntry[] } | WorkspaceEntry[];
-    entries = Array.isArray(j) ? j : (j.workspaces ?? []);
+    const j = JSON.parse(await readFile(join(home, 'workspaces.json'), 'utf8')) as { workspaces?: WorkspaceEntry[]; items?: WorkspaceEntry[] } | WorkspaceEntry[];
+    entries = Array.isArray(j) ? j : (j.items ?? j.workspaces ?? []);
   } catch {
     return null;
   }
@@ -66,12 +78,6 @@ export async function workspaceForCwd(home: string, cwd: string): Promise<string
     }
   }
   return best?.name ?? null;
-}
-
-const WS_TAG = /\s*\[ws:([^\]]+)\]\s*$/;
-function noteWorkspace(text: string): string | null {
-  const m = text.match(WS_TAG);
-  return m ? m[1] : null;
 }
 
 /** Tokenize for scoring: ASCII words as-is, CJK runs as bigrams. */
@@ -91,8 +97,10 @@ export function scoreNotes(notes: MemoryNote[], task: string, workspace?: string
     let overlap = 0;
     for (const t of n) if (taskTokens.has(t)) overlap++;
     let score = overlap + idx / Math.max(notes.length, 1) * 0.01;
-    // workspace scoping: boost at home, dampen abroad, globals untouched
-    const ws = noteWorkspace(note.text);
+    // at home a workspace's own notes rank first; a note of another
+    // workspace counts for little - retrieveMemory filters those out before
+    // ranking (scope.ts), so this is for a caller that hands over everything
+    const ws = noteScope(note.text).workspace;
     if (workspace && ws === workspace) score *= 2.5;
     else if (workspace && ws && ws !== workspace) score *= 0.3;
     return { note, score };
@@ -176,7 +184,10 @@ export async function retrieveMemory(
   opts: { topK?: number; newest?: number; maxChars?: number; workspace?: string; embedding?: EmbeddingProvider; fetchImpl?: typeof fetch } = {},
 ): Promise<string> {
   const { topK = 12, newest = 3, maxChars = 4000 } = opts;
-  const notes = await readNotes(home);
+  const all = await readNotes(home);
+  // what was learned in another workspace is not delivered here - nor is it outside every workspace: filtered before anything is ranked, the newest few included (scope.ts)
+  const context = scopeOf(opts.workspace);
+  const notes = all.filter((n) => scopeAllows(noteScope(n.text), context));
   if (notes.length === 0) return '';
   let ranked: Array<{ note: MemoryNote; score: number }>;
   if (opts.embedding) {
@@ -233,10 +244,10 @@ export async function loadMemory(home: string): Promise<string> {
   }
 }
 
-export async function appendMemory(home: string, note: string, workspace?: string): Promise<void> {
+export async function appendMemory(home: string, note: string, workspace?: string | null): Promise<void> {
   const dir = join(home, 'memory');
   await mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  const tag = workspace ? ` [ws:${workspace}]` : '';
-  await appendFile(join(dir, 'memory.md'), `\n- [${stamp}] ${note.replace(/\n+/g, ' ').trim()}${tag}\n`, 'utf8');
+  const text = tagNote(note.replace(/\n+/g, ' ').trim(), scopeOf(workspace));
+  await appendFile(join(dir, 'memory.md'), `\n- [${stamp}] ${text}\n`, 'utf8');
 }

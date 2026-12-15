@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { EVERYWHERE, parseSkillScope, withSkillScope, type Scope } from './scope.ts';
 
 const execCb = promisify(execFile);
 
@@ -27,6 +28,8 @@ export interface SkillEntry {
   description: string;
   file: string;
   state: SkillState;
+  /** Where the skill may be offered, from `scope:` in its front matter: nowhere named, and it holds everywhere (scope.ts). */
+  scope: Scope;
 }
 
 /** Skills the user pinned: evolution never moves, merges or decays them.
@@ -166,7 +169,8 @@ async function scan(dir: string, exclude: string[], state: SkillState): Promise<
   for (const d of dirs) {
     const file = join(dir, d.name, 'SKILL.md');
     try {
-      entries.push({ name: d.name, description: parseDescription(await readFile(file, 'utf8')), file, state });
+      const text = await readFile(file, 'utf8');
+      entries.push({ name: d.name, description: parseDescription(text), file, state, scope: parseSkillScope(text) });
     } catch {
       /* directory without SKILL.md - not a skill */
     }
@@ -203,12 +207,15 @@ export function skillsToPrompt(entries: SkillEntry[]): string {
 /** The directory a candidate's draft is written to. */
 export const draftDir = (home: string, name: string): string => join(home, 'skills', 'draft', sanitize(name));
 
-/** Write (or overwrite) a draft; drafts are cheap and reversible by deletion. */
-export async function writeDraft(home: string, name: string, skillMd: string): Promise<string> {
+/** Write (or overwrite) a draft; drafts are cheap and reversible by deletion.
+ *  A draft that belongs to one workspace says so in its front matter: where a
+ *  skill may go follows from what it was learned of (scope.ts), and is not
+ *  the model's to say - a scope the text names already is replaced. */
+export async function writeDraft(home: string, name: string, skillMd: string, scope: Scope = EVERYWHERE): Promise<string> {
   const dir = draftDir(home, name);
   await mkdir(dir, { recursive: true });
   const file = join(dir, 'SKILL.md');
-  await writeFile(file, skillMd, 'utf8');
+  await writeFile(file, withSkillScope(skillMd, scope), 'utf8');
   return file;
 }
 

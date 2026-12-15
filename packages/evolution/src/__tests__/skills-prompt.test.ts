@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseDescription, skillsToPrompt, type SkillEntry } from '../skills.ts';
+import { EVERYWHERE } from '../scope.ts';
 
 // 2026-11-25 技能正文可达性。系统提示词的技能清单原来每行只有 "名字: 描述", 不带文件位置,
 // 而 SKILL.md 分布在 skills\<name>\、skills\active\<name>\、skills\canary\<name>\ 三处,
@@ -8,8 +9,8 @@ import { parseDescription, skillsToPrompt, type SkillEntry } from '../skills.ts'
 // 77 次读取里 23 次因为猜错路径失败。清单每行加目录标记, "标记 → 路径"的图例在系统提示词里。
 const SEP = process.platform === 'win32' ? '\\' : '/';
 const HOME = [SEP === '\\' ? 'C:\\Users\\u' : '/home/u', '.hmharness'].join(SEP);
-const file = (...parts: string[]) => [HOME, 'skills', ...parts, 'SKILL.md'].join(SEP);
-const entry = (name: string, f: string, state: SkillEntry['state'] = 'active'): SkillEntry => ({ name, description: `does ${name}`, file: f, state });
+const file = (...parts: string[]): string => [HOME, 'skills', ...parts, 'SKILL.md'].join(SEP);
+const entry = (name: string, f: string, state: SkillEntry['state'] = 'active'): SkillEntry => ({ name, description: `does ${name}`, file: f, state, scope: EVERYWHERE });
 
 test('skillsToPrompt tags the sub-folder a SKILL.md lives in; top-level skills carry no tag', () => {
   const out = skillsToPrompt([
@@ -29,7 +30,7 @@ test('skillsToPrompt tags the sub-folder a SKILL.md lives in; top-level skills c
 test('skillsToPrompt stays a plain list: name and description first, missing description kept, unknown root untagged', () => {
   const out = skillsToPrompt([
     entry('odd', [SEP === '\\' ? 'D:\\elsewhere' : '/elsewhere', 'odd', 'SKILL.md'].join(SEP)),
-    { name: 'bare', description: '', file: '', state: 'active' },
+    { name: 'bare', description: '', file: '', state: 'active', scope: EVERYWHERE },
   ]);
   assert.equal(out, '- odd: does odd\n- bare: (no description)');
   assert.equal(skillsToPrompt([]), '');

@@ -56,6 +56,29 @@ test('workspaceForCwd: longest prefix wins, separators/case tolerant, null outsi
   }
 });
 
+test('workspaceForCwd reads the registry as the web server writes it: { current, items }', async () => {
+  const wsHome = await mkdtemp(join(tmpdir(), 'hmh-ws-'));
+  try {
+    // what web/src/server.ts saves. Until 2026-12-16 this reader looked for a
+    // `workspaces` key, or a bare array - shapes nothing writes - and found
+    // no workspace of a real home: not one note or insight there was scoped
+    await writeFile(join(wsHome, 'workspaces.json'), JSON.stringify({ current: 'ws0', items: [
+      { id: 'ws0', name: 'hmh', path: 'G:\\code\\hmh' },
+      { id: 'ws1', name: 'site', path: 'G:/code/site' },
+    ] }), 'utf8');
+    assert.equal(await workspaceForCwd(wsHome, 'G:\\code\\hmh\\packages\\cli'), 'hmh', 'a folder inside the workspace');
+    assert.equal(await workspaceForCwd(wsHome, 'g:\\CODE\\site'), 'site', 'case and slashes do not count');
+    assert.equal(await workspaceForCwd(wsHome, 'G:\\code'), null, 'outside every workspace');
+    // the shapes nothing writes any more are still read
+    await writeFile(join(wsHome, 'workspaces.json'), JSON.stringify([{ name: 'bare', path: 'G:\\bare' }]), 'utf8');
+    assert.equal(await workspaceForCwd(wsHome, 'G:\\bare\\x'), 'bare', 'a bare array');
+    await writeFile(join(wsHome, 'workspaces.json'), JSON.stringify({ current: '', workspaces: [{ name: 'older', path: 'G:\\older' }] }), 'utf8');
+    assert.equal(await workspaceForCwd(wsHome, 'G:\\older'), 'older', 'a `workspaces` key');
+  } finally {
+    await rm(wsHome, { recursive: true, force: true });
+  }
+});
+
 test('workspace tags: boost at home, dampen abroad, untagged untouched', async () => {
   const notes = [
     { time: 't1', text: 'build flag X for this repo [ws:projA]' },
@@ -77,6 +100,26 @@ test('appendMemory tags the workspace; tag survives readNotes', async () => {
   const notes = await readNotes(home);
   const tagged = notes.find((n) => n.text.includes('project-local fact'));
   assert.match(tagged?.text ?? '', /\[ws:projA\]$/);
+});
+
+test('retrieval delivers a workspace\'s own notes and the global ones only - the newest few included', async () => {
+  const scopedHome = await mkdtemp(join(tmpdir(), 'hmh-mem-'));
+  try {
+    await appendMemory(scopedHome, 'the deploy key lives in vault alpha', 'projA');
+    await appendMemory(scopedHome, 'the deploy key lives in vault beta', 'projB');
+    await appendMemory(scopedHome, 'the proxy on this machine is flaky');
+    await appendMemory(scopedHome, 'deploy with hdc after the build', 'projB');
+    const inB = await retrieveMemory(scopedHome, 'deploy', { workspace: 'projB', topK: 10, newest: 10 });
+    assert.ok(inB.includes('vault beta') && inB.includes('the proxy on this machine') && inB.includes('hdc after the build'), inB);
+    assert.ok(!inB.includes('vault alpha'), 'another workspace\'s note is not delivered: ' + inB);
+    // outside every workspace, or in one that has no notes of its own: only what holds everywhere
+    for (const workspace of [undefined, 'projC']) {
+      const out = await retrieveMemory(scopedHome, 'deploy', { workspace, topK: 10, newest: 10 });
+      assert.ok(out.includes('the proxy on this machine') && !out.includes('vault'), `${workspace}: ${out}`);
+    }
+  } finally {
+    await rm(scopedHome, { recursive: true, force: true });
+  }
 });
 
 /* -------- optional embedding hybrid -------- */

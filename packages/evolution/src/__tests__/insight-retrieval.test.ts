@@ -79,7 +79,7 @@ test('noise floor keeps unrelated natural-language experience out', () => {
   assert.ok(jaccard(bigrams('deploy hap via hdc'), bigrams('deploy hap through hdc')) > INSIGHT_SIM_FLOOR, 'related tasks clear it');
 });
 
-test('plan C: cross-project lessons are stamped, same-project ones are not', async () => {
+test('an insight of another workspace is not retrieved here; one without a workspace is retrieved everywhere', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hmh-ret4-'));
   try {
     await mkdir(join(home, 'insights'), { recursive: true });
@@ -88,15 +88,20 @@ test('plan C: cross-project lessons are stamped, same-project ones are not', asy
       mk('deploy hap via hdc on the emulator', 'project-alpha'),
       mk('deploy hap via hdc on the real device', undefined),
     ].join('\n') + '\n', 'utf8');
-    // from project BETA: the alpha lesson arrives WITH its origin stamp
+    // from project BETA: the alpha lesson is not delivered at all. Plan C (2026-09-27) delivered it everywhere, stamped with its origin for the model to weigh
     const cross = await retrieveInsights(home, 'deploy hap via hdc', { workspace: 'project-beta' });
-    assert.ok(cross.includes('[来自项目:project-alpha]'), 'cross-project stamp present: ' + cross.split('\n')[0]);
-    // from project ALPHA itself: no stamp on its own lesson
+    assert.ok(!cross.includes('on the emulator'), 'another workspace\'s lesson is not delivered: ' + cross);
+    assert.ok(cross.includes('on the real device'), 'a lesson that holds everywhere is');
+    // from project ALPHA itself: its own lesson, and the global one, and no stamp
     const own = await retrieveInsights(home, 'deploy hap via hdc on the emulator', { workspace: 'project-alpha' });
-    assert.ok(!own.includes('[来自项目:'), 'same-project rows carry no stamp');
-    // legacy rows without a workspace field stay clean everywhere
-    const legacy = await retrieveInsights(home, 'deploy hap via hdc on the real device', { workspace: 'project-beta' });
-    assert.ok(!legacy.split('\n')[0].includes('[来自项目:'), 'workspace-less rows never stamped');
+    assert.ok(own.includes('on the emulator') && own.includes('on the real device'), own);
+    assert.ok(!own.includes('[来自项目:'), 'nothing is stamped: what is delivered belongs here');
+    // outside every workspace: only what holds everywhere
+    const nowhere = await retrieveInsights(home, 'deploy hap via hdc on the emulator');
+    assert.ok(!nowhere.includes('on the emulator') && nowhere.includes('on the real device'), nowhere);
+    // the recency fallback - a task like nothing on record - filters the same way
+    const fallback = await retrieveInsights(home, 'cook pasta', { workspace: 'project-beta' });
+    assert.ok(!fallback.includes('on the emulator') && fallback.includes('on the real device'), fallback);
   } finally {
     await rm(home, { recursive: true, force: true });
   }
