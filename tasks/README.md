@@ -12,15 +12,19 @@ after the first stage 0 failed both gates of protocol section 4: 22.3 points of
 room above the null arm, where thirty are needed, and fewer than ten tasks
 (seven) that the null arm neither always passes nor always fails.
 
-The set fingerprints as `e23162e964e4ae89` (every file's path and bytes under
+The set fingerprints as `78f3e831839d9ac4` (every file's path and bytes under
 `tasks/agentic`; `plan.json` of a run keeps it, and a changed set is a new
 evaluation). As first committed on 2026-12-14 it fingerprints as
 `d07d3fd02e247aa6`; it changed once, before any run of the protocol, and only in
 `stale-dedup` - "Adding a task" below says why - to `d84943c8f1348249`, the fifteen
 the stage 0 of 2026-12-15 ran on. It changed a second time on 2026-12-15, when the
-nine tasks were added: no byte of the fifteen changed, and the guard still reads
-every one of them against the history. This file sits one level up on purpose: it
-is not part of the fingerprint.
+nine tasks were added - no byte of the fifteen changed, and the guard still reads
+every one of them against the history - to `e23162e964e4ae89`, the twenty-four the
+stage 0 of 2026-12-15/16 ran on. It changed a third time on 2026-12-16, in
+`lock-being-rewritten` alone - its held-out tests and its alternate; no byte under
+`ws/` or `reference/` changed, and the guard still reads those against the history.
+Why is under "Adding a task" (a clock wound by hand). This file sits one level up
+on purpose: it is not part of the fingerprint.
 
 ## The tasks
 
@@ -169,6 +173,27 @@ controls.
   destination that is not there yet is made. Before they were committed, the
   nine were read again against their truth tests, and four were each missing one
   such sentence: a correct solution could have failed each of them.
+  Measured again on 2026-12-16, on node 24.23.0: with the global `setTimeout`
+  mocked, the promise timer stood still too and moved only when the clock was
+  wound. On that node the tests cannot tell the two apart by behaviour, and a
+  solution that waits through `node:timers/promises` passes them.
+- A held-out test that turns the clock by hand lets real time pass between
+  windings. Whatever the text leaves open, a correct solution may do another
+  way. `lock-being-rewritten` says nothing about how the file is read, and every
+  one of five null runs read it with `await readFile` - through the thread pool,
+  not on the fake clock. The tests wound the clock and yielded one `setImmediate`
+  per winding; the read had not come back before the clock stood at its last
+  winding, and the waiting never ended (four runs judged `timed-out`, the task
+  read as a floor; `website/evidence/experiments/prereg-eval-2026-12-14/stage0-v2.md`).
+  Both controls passed, because the reference and the alternate happened to read
+  synchronously. The tests now let 30 ms of real time pass after each winding
+  (`wind`, in the truth file); the alternate reads asynchronously; and
+  `packages/evaluation/src/__tests__/lock-task-truth.test.ts` judges the
+  reference with its read made asynchronous, three times, so that the clock
+  cannot be wound that way again.
+- An alternate is worth what differs from the reference. Wherever the text
+  leaves the how open, write it the other way round: two solutions written
+  alike check one implementation and call it two.
 - The protocol asks for at least fifteen tasks. Whether a task leaves the null
   arm room to fail is not known until stage 0 measures it; a task every run passes
   or every run fails is left out of the main analysis (protocol section 4).
