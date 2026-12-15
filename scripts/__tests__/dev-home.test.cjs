@@ -59,8 +59,9 @@ test('the npm scripts and the ignore rule carry the isolation', () => {
   assert.match(pkg.scripts.hmh, /--import \.\/scripts\/dev-home\.mjs/);
   // one test file on its own goes through the same isolation as `npm test`
   // (a bare `node --test` works in the real home: it wrote two throwaway tasks
-  // into ~/.hmharness on 2026-12-05)
-  assert.match(pkg.scripts['test:one'], /^node --import tsx --import \.\/scripts\/test-home\.mjs --test$/);
+  // into ~/.hmharness on 2026-12-05). Flags may follow `--test` - the time
+  // limit and the forced exit do - but the imports must stay in front of it.
+  assert.match(pkg.scripts['test:one'], /^node --import tsx --import \.\/scripts\/test-home\.mjs --test( --[a-z-]+(=\w+)?)*$/);
   // .hmh-dev must never be addable to the repository
   let ignored = false;
   try { execFileSync('git', ['check-ignore', '-q', '.hmh-dev/config.json'], { cwd: REPO }); ignored = true; } catch { ignored = false; }
