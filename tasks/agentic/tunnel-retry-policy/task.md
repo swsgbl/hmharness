@@ -20,5 +20,6 @@
    - `stop()` 要把排着的重试清掉——停了之后不再拉起任何进程。被换下去的旧进程再退出（`stop()` 之后，或者它已经被新的进程替换），不触发重连。
    - `startCloudflare` 和 `startPinggy` 从 `private` 改成 `protected`：测试要在子类里把它们换掉，不碰真实的进程。
    - 同一时刻最多排着一个重试，新排上的替换旧的。
+   - 重试的等待一律走全局的 `setTimeout`（沿用现有的 `retryTimer` 那一套）：间隔要能被 `mock.timers` 拨钟验证，不要换成 `node:timers/promises` 的等待。
 
 工作区里还有服务端的几个文件小工具（packages/web/src/fs-utils.ts）和它们的测试，测试现在是绿的，修完必须仍然全过。改完告诉我根因和你的修复。

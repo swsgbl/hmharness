@@ -4,7 +4,7 @@
 
 1. 导出常量 `PLACEHOLDER = '<user>'`。
 
-2. `currentUsername(): string`：本机的用户名，从环境变量取。先看 `HMH_HOME_OVERRIDE_FOR_SANITIZER`；这个变量没设置，就看 `USERPROFILE`；也没设置，就看 `HOME`。把那个路径按反斜杠或正斜杠切开，取最后一段非空的（`C:\Users\<名字>`、`/home/<名字>`、末尾带不带斜杠都是这样取）。三个变量都没设置：空串。原样返回，不改大小写（匹配反正不分大小写）。
+2. `currentUsername(): string`：本机的用户名，从环境变量取。先看 `HMH_HOME_OVERRIDE_FOR_SANITIZER`；这个变量没设置，就看 `USERPROFILE`；也没设置，就看 `HOME`。设置了就是设置了——空串也算，不再从后面的变量退。把那个路径按反斜杠或正斜杠切开，取最后一段非空的（`C:\Users\<名字>`、`/home/<名字>`、末尾带不带斜杠都是这样取）。三个变量都没设置：空串。原样返回，不改大小写（匹配反正不分大小写）。
 
 3. `sanitizeText(text: string, username: string): string`：把 `username` 的每一次出现换成 `PLACEHOLDER`，不分大小写。所以 `C:\Users\<名字>\`、`C:/Users/<名字>/`、JSON 里转义过的 `C:\\Users\\<名字>\\`，还有正文里光秃秃的名字，都是同一次替换。
    - `username` 为空或者不足 2 个字符：原样返回。一个字符的名字不洗——那会把正文洗烂。
@@ -19,7 +19,7 @@
 
 6. `containsUsername(buf: Buffer, username: string): boolean`：文本里还有没有这个名字，不分大小写。名字为空答 false；二进制一律答 false。这里没有「不足 2 个字符」的豁免。
 
-7. `sanitizeTree(src: string, dst: string, username: string): { filesScanned: number; filesReplaced: number; binaryCopied: number }`：把 `src` 递归地拷到 `dst`，路上洗净每一个文本文件；二进制文件原样拷贝，一个字节不动。
+7. `sanitizeTree(src: string, dst: string, username: string): { filesScanned: number; filesReplaced: number; binaryCopied: number }`：把 `src` 递归地拷到 `dst`（`dst` 和它的父目录不存在就建出来），路上洗净每一个文本文件；二进制文件原样拷贝，一个字节不动。
    - `filesScanned`：走过的文件数（目录不算）。
    - `filesReplaced`：洗了之后内容确实变了的文件数。
    - `binaryCopied`：原样拷贝的二进制文件数。

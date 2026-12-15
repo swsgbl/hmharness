@@ -8,10 +8,11 @@ was before the fix. An agent is given the workspace, the visible tests and
 frozen on 2026-12-14. Nine were added on 2026-12-15 under the protocol's second
 version
 ([`prereg-eval-protocol-v2-2026-12-15.md`](../docs/research/prereg-eval-protocol-v2-2026-12-15.md)),
-after the first stage 0 left fewer than ten tasks that the null arm neither
-always passes nor always fails.
+after the first stage 0 failed both gates of protocol section 4: 22.3 points of
+room above the null arm, where thirty are needed, and fewer than ten tasks
+(seven) that the null arm neither always passes nor always fails.
 
-The set fingerprints as `2c650d3d4f1ea1ba` (every file's path and bytes under
+The set fingerprints as `e23162e964e4ae89` (every file's path and bytes under
 `tasks/agentic`; `plan.json` of a run keeps it, and a changed set is a new
 evaluation). As first committed on 2026-12-14 it fingerprints as
 `d07d3fd02e247aa6`; it changed once, before any run of the protocol, and only in
@@ -157,6 +158,17 @@ controls.
   test then loads it by itself (`await import`), so that every case runs on the
   starting workspace and fails there; a static import would crash the whole file
   while the module is missing, and no truth test would have run on the start.
+- Everything the truth tests lean on is said in the task text. The protocol lets
+  a held-out test assert only behaviour the text names, so a mechanism a test
+  needs is part of the text: which timer a wait goes through (the tests turn the
+  clock with `mock.timers`, which reaches the global `setTimeout` and not the
+  promise timer of `node:timers/promises` - measured on node 24: after
+  `tick(1000)` the promise timer was still waiting and settled by real time,
+  at 1007 ms), whether a variable set to an empty string counts as set, whether
+  a file that is not there is an error and not an empty read, whether a
+  destination that is not there yet is made. Before they were committed, the
+  nine were read again against their truth tests, and four were each missing one
+  such sentence: a correct solution could have failed each of them.
 - The protocol asks for at least fifteen tasks. Whether a task leaves the null
   arm room to fail is not known until stage 0 measures it; a task every run passes
   or every run fails is left out of the main analysis (protocol section 4).

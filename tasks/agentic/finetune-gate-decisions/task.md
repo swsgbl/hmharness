@@ -26,6 +26,7 @@
    - `split === 'eval'` 的算验证行（大小写敏感）：`evalTotal` 数整个文件里的全部，返回的 `eval` 只留前 `quota.eval` 行。其余的算训练行：`trainTotal` 数全部，`train` 只留前 `quota.train` 行。
    - 按文件顺序。两个总数数的是整个文件，不是配额里的那几行，所以要读到文件末尾。
    - CRLF 换行、最后一行没有换行符，都照常。
+   - 文件不存在、读不出来：抛出错误，不答一份空的——空的读数只能来自一个空的文件。
 
 7. `isFineTuneRetired(backend, now = new Date()): boolean`：`backend.retired` 是 `{ since: 'YYYY-MM-DD', source: string, quote: string }`（ISO 日期，只到日）。`retired` 存在、并且 `now` 不早于 `since` 那一天的零点（UTC），才是真；前一天还不算。`backend` 的其余字段这里用不到。
 
