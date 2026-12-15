@@ -12,6 +12,7 @@ export * from './context.ts';
 export * from './context-manager.ts';
 export * from './mcp.ts';
 export * from './goal.ts';
+export * from './goals.ts';
 export * from './mcp2026.ts';
 export * from './adaptive-router.ts';
 export * from './qrcode.ts';

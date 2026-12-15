@@ -36,6 +36,10 @@ export {
   type AgentTaskOptions,
   type RunnerEvents,
 } from './runner.ts';
+export {
+  runGoal, goalHeader, goalTask, GOAL_TICK_MS,
+  type GoalEvent, type GoalRole, type GoalSessionInput, type GoalSessionResult, type GoalRunOptions, type GoalCommandResult,
+} from './goal-runner.ts';
 export * from './skills-conformance.ts';
 export * from './acp.ts';
 export * from './topology.ts';

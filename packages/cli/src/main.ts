@@ -588,6 +588,24 @@ usage:
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
+  hmh goal start "<outcome>" [--workspace=<dir>] [--constraint="<text>"]...
+                           a persistent goal: sessions towards it, one at a
+                             time, each from a fresh context and the handoff
+                             of the one before, until a verification command
+                             passes. [--verify=<cmd> --expect=<text>] is that
+                             command (without it the user confirms);
+                             [--max-tokens=N --max-sessions=N --max-minutes=N]
+                             bound the spend; [--watch=<cmd> --every=<min>]
+                             waits, between sessions, for a command's output
+                             to change; --yes approves the sessions' actions
+                             (else the goal stops at the first step nobody
+                             can approve)
+  hmh goal [status] [<id>] | list | run <id> [--yes] | resume <id> [--yes]
+  hmh goal say <id> "<text>" | pause <id> | done <id> | log <id> [-n N]
+  hmh goal edit <id> [--outcome= --constraint= --verify= --expect= --watch= --every= --max-tokens=]
+  hmh goal clear <id> | clear --ended
+                           run: the runner in this terminal; resume: one in
+                             the background, as start does
   hmh skills [--promote|--rollback|--unpromote <name>]
   hmh skills add <git-url-or-local-dir>   install skills (multi-skill packs supported)
   hmh state backup [--full] | restore [id] | remove <id|--all> | list
@@ -741,6 +759,27 @@ flags:
     }
     const cfg = await loadConfig();
     process.exitCode = await runSessionAudit(rest.slice(1), homeDir(), (cfg.locale ?? 'zh') as Locale, (s) => stdout.write(s), (s) => process.stderr.write(s));
+    return;
+  }
+  if (cmd === 'goal') {
+    // `hmh goal`: a persistent goal - a runner works towards it in the
+    // background, session after session; this says where it stands, talks to
+    // it, pauses it, ends it (2026-12-15, goal mode). The commands that start
+    // a runner need a home that works; the others read the home and change
+    // only the goal's record, so they do not create one: no initHome().
+    const sub = rest[0] ?? 'status';
+    if (sub === 'start' || sub === 'resume' || sub === 'run') await initHome();
+    const cfg = await loadConfig();
+    const { runGoalCommand, spawnGoalRunner } = await import('./goal-cmd.ts');
+    // Ctrl+C stops the runner of this terminal: the session in flight is cut and recorded, and the goal keeps its status
+    const stop = new AbortController();
+    if (sub === 'run') { process.once('SIGINT', () => stop.abort()); process.once('SIGTERM', () => stop.abort()); }
+    const home = homeDir();
+    process.exitCode = await runGoalCommand({
+      home, cfg, locale: (cfg.locale ?? 'zh') as Locale, cwd: process.cwd(),
+      out: (s) => stdout.write(s), err: (s) => process.stderr.write(s),
+      spawnRunner: (id, yes) => spawnGoalRunner(home, id, yes), stopSignal: sub === 'run' ? stop.signal : undefined,
+    }, rest);
     return;
   }
   if (cmd === 'bench') {
