@@ -253,6 +253,8 @@ async function main(): Promise<void> {
     const cfg = await loadConfig();
     // a run never evolves in the background: that is the harness changing under the measurement
     cfg.autoEvolveEvery = 0;
+    // and it is always asked on the legacy prune: which context management a run uses, and which tools it is offered, belong to the instrument and not to the home's config
+    delete cfg.contextManager;
     if (task.meta.maxTurns) cfg.maxTurns = task.meta.maxTurns;
     if (!cfg.provider?.baseUrl) throw new Error(`agentic-driver: no provider in ${join(home, 'config.json')} - the run has nowhere to send its turns`);
 

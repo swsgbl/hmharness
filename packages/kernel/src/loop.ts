@@ -8,7 +8,8 @@
  * transcript is compacted against the context budget.
  */
 import { compactMessages, compactWithDigest, transcriptChars } from './context.ts';
-import { adaptiveContextChars, adaptiveMaxTurns } from './window.ts';
+import { ContextManager, isFreshNote, type CompactionEvent } from './context-manager.ts';
+import { adaptiveContextChars, adaptiveMaxTurns, contextWindowFor } from './window.ts';
 import type { ChatMessage, RegistryLike } from './loop-types.ts';
 import { chat, type DeltaKind } from './provider.ts';
 import type { ProviderConfig, ToolContext } from './types.ts';
@@ -32,6 +33,10 @@ export interface LoopEvents {
    *  (web Ctrl+Enter / TUI Enter-while-running). The message is appended
    *  after the previous tool batch, before the next model call. */
   onInjected?(message: string): void;
+  /** Called after a compaction of the second version (loop option
+   *  `contextManager`): what was evicted, how large the transcript was and
+   *  became, and whether a fresh window was opened. For the session log. */
+  onCompaction?(event: CompactionEvent): void;
   onFinal?(text: string, turns: number): void;
 }
 
@@ -133,7 +138,7 @@ export const TRUNCATED_TAIL = '\n\n[Reply truncated: the model hit its output le
  *  they must not ride into the next one: a stale "context is running low - wrap
  *  up" read by a later task in the same thread makes it wind down before it
  *  began. What a caller gets back is the thread without them. */
-const TRANSIENT_NOTE = /^\[(?:context budget|turn checkpoint|intent only|empty reply)\]/;
+const TRANSIENT_NOTE = /^\[(?:context budget|turn checkpoint|intent only|empty reply|token budget|handoff: just written)\]/;
 function conversationOf(working: ChatMessage[]): ChatMessage[] {
   return working.filter((m) => !(m.role === 'system' && TRANSIENT_NOTE.test(String(m.content ?? ''))));
 }
@@ -193,6 +198,14 @@ export async function runLoop(opts: {
    *  evicts content, it is distilled into a persistent digest note instead
    *  of being dropped. Absent -> deterministic prune only. */
   summarizeContext?: (input: { previousDigest: string | null; evicted: string[] }) => Promise<string>;
+  /** Context management, second version (opt-in; HmhConfig.contextManager.mode
+   *  === 'v2'). With it the loop compacts through the manager instead: every
+   *  evicted tool output can be fetched back through `recall_context`, the
+   *  evicted text is written into a structured handoff, a fresh window opens
+   *  when the handoff has been rebuilt enough times, and each compaction is
+   *  reported on `events.onCompaction`. Absent -> the legacy prune, and the
+   *  digest hook above when there is one. */
+  contextManager?: ContextManager;
   /** Hard total turn cap — override for testing (default: unlimited; the
    *  loop stops on idle detection, not turn count — Codex-style
    *  fire-and-forget for long-running development tasks). */
@@ -213,7 +226,9 @@ export async function runLoop(opts: {
    *  poll() drains its pending queue; each entry becomes a user turn. */
   injections?: { poll(): Array<{ text: string }> };
 }): Promise<LoopResult> {
-  const { provider, registry, ctx, events } = opts;
+  const { provider, ctx, events } = opts;
+  // with the second context manager the loop sees the registry with `recall_context` added; nothing else of it changes
+  const registry = opts.contextManager ? opts.contextManager.withRecall(opts.registry) : opts.registry;
   const modelCall = opts.chatImpl ?? chat;
   // Codex-style: no turn cap. The loop runs until the model gives a final
   // answer, goes idle (no successful tool calls for N turns), or hits a
@@ -227,8 +242,14 @@ export async function runLoop(opts: {
   let toolUses = 0;
   const usage = { promptTokens: 0, completionTokens: 0 };
   const tools = registry.toOpenAITools();
+  // second context manager: the window it is told about, and what the last
+  // model call measured (null until a provider counted something)
+  const windowTokens = opts.contextManager ? contextWindowFor(provider).windowTokens : null;
+  let lastUsage: { promptTokens: number; viewChars: number } | null = null;
 
   let wrapupSignaled = false;
+  // the token reminders of the second manager, each said once a run
+  let budgetQuarter = false, budgetTenth = false;
   let turn = 0;
   let idleTurns = 0; // consecutive turns with no successful tool calls
   let reason: 'final' | 'idle' | 'turn-valve' | 'token-valve' | 'interrupted' = 'final';
@@ -275,24 +296,57 @@ export async function runLoop(opts: {
       world++; // the user acted out of band: whatever was read before may be gone
     }
 
-    const compacted = opts.summarizeContext
-      ? await compactWithDigest(working, budget, opts.summarizeContext)
-      : compactMessages(working, budget);
+    let compacted: ChatMessage[];
+    if (opts.contextManager) {
+      const step = await opts.contextManager.step({ messages: working, budgetChars: budget, windowTokens, last: lastUsage, turn });
+      // a fresh window changes what the working transcript is from now on
+      if (step.working) working.splice(0, working.length, ...step.working);
+      if (step.event) events?.onCompaction?.(step.event);
+      compacted = step.messages;
+    } else {
+      compacted = opts.summarizeContext
+        ? await compactWithDigest(working, budget, opts.summarizeContext)
+        : compactMessages(working, budget);
+    }
 
-    // Context budget wrap-up signal: when usage crosses 80%, nudge the model
-    // to wind down (Codex token_budget_context + DeepSeek 80% pressure).
+    // A note the loop says before the model is asked goes into the transcript and into what it is asked on, this turn. Under the budget the two are the same array, and then once is enough. Until 2026-12-15 the note went into the transcript only, and reached the model a turn later - or never, when the run ended on that turn.
+    const say = (note: ChatMessage): void => {
+      working.push(note);
+      if (compacted !== working) compacted.push(note);
+    };
+
+    // Context budget signal at 80%. The legacy prune has no way to carry
+    // work past the window, so it asks the model to wind down (Codex
+    // token_budget_context + DeepSeek 80% pressure). The second manager does:
+    // what matters goes into the handoff and a fresh window follows, so there
+    // it asks the model to keep the work clean and go on.
     if (!wrapupSignaled && transcriptChars(compacted) > budget * 0.8) {
       wrapupSignaled = true;
-      working.push({
+      say({
         role: 'system',
-        content: '[context budget] Context is running low. Wrap up the current task: summarize what was accomplished, suggest concrete next steps, and stop starting new sub-tasks.',
+        content: opts.contextManager
+          ? '[context budget] The context is nearly full. Do not stop for that: what matters for continuing goes into the handoff, and a fresh window follows. Leave the work in a clean state as you go (a commit, where the project uses git), and carry on.'
+          : '[context budget] Context is running low. Wrap up the current task: summarize what was accomplished, suggest concrete next steps, and stop starting new sub-tasks.',
       });
+    }
+
+    // Token reminders of the second manager (Codex rollout_budget): each is
+    // said once, when the spend crosses three quarters and nine tenths of the valve.
+    if (opts.contextManager) {
+      const spent = usage.promptTokens + usage.completionTokens;
+      if (!budgetQuarter && spent > hardTokenLimit * 0.75) {
+        budgetQuarter = true;
+        say({ role: 'system', content: `[token budget] Three quarters of this run's token budget is spent (${spent} of about ${hardTokenLimit}). Finish what is under way and record the state of the work as you go: the handoff carries it.` });
+      } else if (!budgetTenth && spent > hardTokenLimit * 0.9) {
+        budgetTenth = true;
+        say({ role: 'system', content: `[token budget] A tenth of this run's token budget is left (${spent} of about ${hardTokenLimit}). Start nothing new: write what was done and what remains, leave the work in a clean state, and answer.` });
+      }
     }
 
     // Soft turn checkpoint: at the adaptive limit, nudge to conclude — but
     // the model can keep working if it's mid-task (no cap, fire-and-forget).
     if (turn === softTurnLimit || (turn > softTurnLimit && turn % softTurnLimit === 0)) {
-      working.push({
+      say({
         role: 'system',
         content: `[turn checkpoint] You have been working for ${turn} turns. If the task is substantially complete, give your final answer. If not, continue — there is no turn limit; work until done.`,
       });
@@ -328,6 +382,17 @@ export async function runLoop(opts: {
         + (chatRes.message.tool_calls ?? []).reduce((n, c) => n + c.function.arguments.length, 0);
       usage.promptTokens += Math.ceil(promptChars / 4);
       usage.completionTokens += Math.ceil(replyChars / 4);
+    }
+    // What the last call measured, when the provider counted something: the
+    // second context manager reads it against the window. A gateway that
+    // counts nothing leaves it null - the char budget stands alone then.
+    lastUsage = chatRes.usage?.prompt_tokens
+      ? { promptTokens: chatRes.usage.prompt_tokens, viewChars: transcriptChars(compacted) }
+      : null;
+    // The instruction that rode in with a fresh window was for the call just made: left in the transcript, it would be a standing order to read everything again on every turn
+    if (opts.contextManager) {
+      const at = working.findIndex(isFreshNote);
+      if (at >= 0) working.splice(at, 1);
     }
     const { message } = chatRes;
     events?.onAssistant?.(message);
@@ -498,7 +563,8 @@ export async function runLoop(opts: {
       // Re-verification breaker: an EXACT repeat (same tool, same args) of a
       // recent successful readOnly call returns the cached head instead of
       // re-running - but only if nothing has changed the world since. The note
-      // tells the model WHY, so it stops trying to re-verify.
+      // tells the model WHY, so it stops trying to re-verify. (A tool marked
+      // noDedup never enters the ring below, so it is never answered from here.)
       const key = callKey(p.name, p.args);
       const prev = recentCalls.get(key);
       if (registry.get(p.name)!.readOnly === true && prev && !prev.isError && prev.world === world && turn - prev.turn <= 20) {
@@ -511,8 +577,9 @@ export async function runLoop(opts: {
         p.output = r.output;
         p.isError = r.isError === true;
         // remember successful READ-ONLY results for the dedup ring (errors go
-        // through the failed-command short-circuit instead)
-        if (!p.isError && registry.get(p.name)!.readOnly === true) {
+        // through the failed-command short-circuit instead); a noDedup tool
+        // stays out of the ring
+        if (!p.isError && registry.get(p.name)!.readOnly === true && registry.get(p.name)!.noDedup !== true) {
           recentCalls.set(key, { head: p.output.slice(0, RESULT_HEAD_CHARS), isError: false, turn, world });
           if (recentCalls.size > 50) {
             // drop the oldest entries when the ring fills

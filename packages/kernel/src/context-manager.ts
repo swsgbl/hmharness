@@ -1,0 +1,418 @@
+/**
+ * @hmharness/kernel - context-manager (context management, second version)
+ *
+ * The legacy prune (context.ts) keeps the head of each evicted tool output
+ * and nothing else; with a summarize hook the evicted text is distilled, 120
+ * words at a time, into one rolling digest. Two things go missing on a long
+ * run: the original of what was evicted (the model goes and reads the file
+ * again - 20+ turns of a 2026-10-07 session were re-verification), and the
+ * state a 120-word digest has no room for.
+ *
+ * This module adds, all of it opt-in (HmhConfig.contextManager.mode === 'v2'):
+ * - recall: every evicted tool output gets a number, its placeholder names
+ *   it, and the loop serves `recall_context` from a store - nothing evicted is
+ *   lost while the run lasts
+ * - a structured handoff: fixed sections, a cap of its own, merged with the
+ *   one before instead of rewritten
+ * - a trigger on the usage the provider reports: the transcript's chars say
+ *   nothing about the system prompt, the tool schemas and what was injected
+ * - a fresh window after several rebuilds, or when pruning could not bring
+ *   the transcript under its budget: the placeholders go, the handoff and the
+ *   recent turns stay
+ * - an event per compaction, for the session log
+ *
+ * Nothing here calls a model: the handoff text comes from the hook given. No
+ * hook, or a hook that fails, leaves the deterministic prune - and what was
+ * waiting for the hook waits still.
+ */
+import { HEADSTONE_CHARS, protectedRange, transcriptChars } from './context.ts';
+import type { RegistryLike } from './loop-types.ts';
+import type { ChatMessage, Tool } from './types.ts';
+
+/** What the last model call measured: the prompt tokens the provider counted, and the chars of the transcript view it was asked on. */
+export interface LastUsage { promptTokens: number; viewChars: number }
+
+export const RECALL_TOOL = 'recall_context';
+export const HANDOFF_MARK = '[handoff: the work so far]';
+/** Said once, with the window it belongs to: the loop takes it out of the transcript after the first model call (a standing order to read everything again would cost a re-verification every turn). */
+export const FRESH_NOTE_MARK = '[handoff: just written]';
+export const FRESH_NOTE = `${FRESH_NOTE_MARK}\nThe conversation was just compacted into the handoff above. Before acting, read again any file or command you were in the middle of, then continue with the next steps.`;
+/** A fresh window takes the placeholders away, and with them the numbers: this note says what the store still holds. */
+export const INDEX_MARK = '[removed outputs you can fetch back with recall_context]';
+const INDEX_MAX_CHARS = 2_000;
+
+/** The sections of a handoff, in the order they are written. */
+export const HANDOFF_SECTIONS = [
+  'goal and constraints',
+  'progress, with how each step was verified',
+  'decisions, each with its reason',
+  'files, identifiers and commands that worked',
+  'errors met and their fixes',
+  'open questions',
+  'next steps',
+] as const;
+
+export interface ManagerSettings {
+  /** The most a handoff may be, in chars */
+  maxHandoffChars: number;
+  /** A fresh window opens after the handoff has been rebuilt this many times */
+  rebuildsBeforeFresh: number;
+  /** The share of the model's window at which the usage the provider reports starts a compaction */
+  usageTrigger: number;
+  /** Messages kept after a fresh window, from a turn boundary */
+  keepRecentMessages: number;
+  /** The most the store of evicted outputs holds, in chars; the oldest go first */
+  storeMaxChars: number;
+  /** The most of one evicted output the hook is shown: its head, and its tail */
+  summarizeChunkChars: number;
+  /** The most the hook is shown at once, over all outputs */
+  summarizeMaxChars: number;
+}
+
+export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
+  maxHandoffChars: 8_000,
+  rebuildsBeforeFresh: 4,
+  usageTrigger: 0.75,
+  keepRecentMessages: 8,
+  storeMaxChars: 2_000_000,
+  summarizeChunkChars: 6_000,
+  summarizeMaxChars: 48_000,
+};
+
+/** One `recall_context` call returns at most this many chars of an output. */
+export const RECALL_MAX_CHARS = 20_000;
+const SEARCH_HITS = 10;
+
+/** The settings in force: a value is used only when it is a finite number in
+ *  its own range; anything else - absent, a string, out of range - is the default. */
+export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSettings {
+  const inRange = <K extends keyof ManagerSettings>(key: K, low: number, high: number): ManagerSettings[K] => {
+    const v = over[key];
+    return typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high ? v : DEFAULT_MANAGER_SETTINGS[key];
+  };
+  return {
+    maxHandoffChars: inRange('maxHandoffChars', 500, 60_000),
+    rebuildsBeforeFresh: Math.round(inRange('rebuildsBeforeFresh', 1, 50)),
+    usageTrigger: inRange('usageTrigger', 0.3, 0.95),
+    keepRecentMessages: Math.round(inRange('keepRecentMessages', 2, 40)),
+    storeMaxChars: inRange('storeMaxChars', 100_000, 20_000_000),
+    summarizeChunkChars: inRange('summarizeChunkChars', 500, 20_000),
+    summarizeMaxChars: inRange('summarizeMaxChars', 1_000, 200_000),
+  };
+}
+
+export interface EvictedOutput { id: number; content: string }
+
+/** Writes the handoff from the one before and what was evicted since. A rejected promise leaves the prune as it is. */
+export type HandoffHook = (input: { previous: string | null; evicted: EvictedOutput[] }) => Promise<string>;
+
+export interface CompactionEvent {
+  turn: number;
+  /** 'budget': the transcript was over its chars. 'usage': it was not, and the count the provider reported said the whole prompt was near the window. */
+  reason: 'budget' | 'usage';
+  /** Chars of what the model is asked on, before and after; the handoff is counted */
+  charsBefore: number;
+  charsAfter: number;
+  /** the outputs evicted on this pass, oldest first */
+  evicted: number[];
+  /** the handoff after this pass; null when there is none */
+  handoffChars: number | null;
+  /** a fresh window was opened */
+  fresh: boolean;
+}
+
+export interface StepResult {
+  /** What the model is asked on: the transcript with its placeholders and the handoff */
+  messages: ChatMessage[];
+  /** Set when a fresh window was opened: what the working transcript is from now on. */
+  working?: ChatMessage[];
+  event: CompactionEvent | null;
+}
+
+/** The prompt of the handoff hook. `system` may be replaced by the user's own (HmhConfig.contextManager.handoffPrompt). */
+export function handoffPrompt(input: { previous: string | null; evicted: EvictedOutput[] }, system?: string): { system: string; user: string } {
+  return {
+    system: system?.trim() || `You write the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. Write these sections, in this order, each as short bullets:\n${HANDOFF_SECTIONS.map((s) => `- ${s}`).join('\n')}\nRules: keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition and anything the next instance can read again from a file that still exists. When a previous handoff is given, merge: keep what is still true, change what changed, leave out what is obsolete - do not shorten it into fewer words. Write nothing else.`,
+    user: (input.previous ? `PREVIOUS HANDOFF:\n${input.previous}\n\n` : '') + `REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n${input.evicted.map((e) => `--- #${e.id}\n${e.content}`).join('\n')}`,
+  };
+}
+
+const isHandoff = (m: ChatMessage): boolean => m.role === 'system' && typeof m.content === 'string' && m.content.startsWith(HANDOFF_MARK);
+
+/** The instruction that rode in with a fresh window, and that the loop takes out again after the first model call. */
+export const isFreshNote = (m: ChatMessage): boolean => m.role === 'system' && typeof m.content === 'string' && m.content.startsWith(FRESH_NOTE_MARK);
+
+/** What replaces an evicted tool output: its head, and the number that fetches the rest back. */
+export function placeholder(id: number, original: string): string {
+  const head = original.slice(0, HEADSTONE_CHARS).replace(/\s+$/, '');
+  return `[earlier tool output #${id}, pruned to fit budget - head kept; the whole of it: recall_context with id ${id}]\n${head}${original.length > HEADSTONE_CHARS ? '\n…' : ''}`;
+}
+
+/** Where the kept tail of a fresh window begins: the assistant message at or after `start`, so that no tool result is kept without the call that asked for it. */
+function tailBoundary(messages: readonly ChatMessage[], start: number): number {
+  for (let i = Math.max(0, start); i < messages.length; i++) if (messages[i].role === 'assistant') return i;
+  return Math.max(0, start);
+}
+
+/** What asked for the tool output at `i`: the tool's name and its arguments, short. */
+function callLabel(messages: readonly ChatMessage[], i: number): string {
+  const id = messages[i]!.tool_call_id;
+  for (let j = i - 1; j >= 0; j--) {
+    const call = messages[j]!.tool_calls?.find((c) => c.id === id);
+    if (call) return `${call.function.name} ${call.function.arguments}`.slice(0, 120);
+  }
+  return String(messages[i]!.name ?? 'tool');
+}
+
+const firstLine = (content: string): string => content.split('\n', 1)[0]!.replace(/\s+/g, ' ').slice(0, 100);
+
+export class ContextManager {
+  readonly settings: ManagerSettings;
+  private readonly hook: HandoffHook | null;
+  /** The number of an evicted output, by the message object it came from (the working transcript keeps its objects). */
+  private readonly ids = new WeakMap<ChatMessage, number>();
+  private readonly store = new Map<number, { content: string; label: string }>();
+  private storeChars = 0;
+  private dropped = 0;
+  private nextId = 1;
+  /** Evicted, and not yet handed to the hook */
+  private waiting: EvictedOutput[] = [];
+  private rebuildsSinceFresh = 0;
+  /** The handoff as it stands; null until the hook has written one */
+  handoff: string | null = null;
+  rebuilds = 0;
+  freshWindows = 0;
+  compactions = 0;
+  /** the outputs in the store, by number */
+  get held(): number { return this.store.size; }
+
+  constructor(settings: Partial<ManagerSettings> = {}, hook: HandoffHook | null = null) {
+    this.settings = managerSettings(settings);
+    this.hook = hook;
+  }
+
+  /** The transcript's budget for this turn: the char budget, narrowed by what the last call measured. `viewChars / promptTokens` is how many transcript chars went into one prompt token, counted at most (the prompt holds the tool schemas and the system prompt too). The transcript may keep at most the trigger's share of the window at that rate - so a text denser in tokens than the budget assumes (CJK against a 2.5 chars/token guess) is evicted earlier, and a prompt that is large for other reasons changes nothing. Never below a quarter of the char budget. */
+  budgetFor(budgetChars: number, windowTokens: number | null | undefined, last: LastUsage | null | undefined): number {
+    // A transcript under a fifth of the budget says more about the system prompt and the tool schemas than about its own density - and at a char a token it is still under a quarter of the window.
+    if (!windowTokens || !last || !(last.promptTokens > 0) || !(last.viewChars > 0) || last.viewChars * 5 < budgetChars) return budgetChars;
+    const fromUsage = Math.floor(windowTokens * this.settings.usageTrigger * (last.viewChars / last.promptTokens));
+    return Math.min(budgetChars, Math.max(Math.floor(budgetChars / 4), fromUsage));
+  }
+
+  private remember(id: number, content: string, label: string): void {
+    this.store.set(id, { content, label });
+    this.storeChars += content.length;
+    while (this.storeChars > this.settings.storeMaxChars && this.store.size > 1) {
+      const oldest = this.store.keys().next().value;
+      if (oldest === undefined) break;
+      this.storeChars -= this.store.get(oldest)!.content.length;
+      this.store.delete(oldest);
+      this.dropped++;
+    }
+  }
+
+  /** What `recall_context` says. Read-only: it reads the store and nothing else. */
+  answer(args: Record<string, unknown>): string {
+    const { id, query, offset } = args;
+    if (typeof id === 'number' && Number.isInteger(id)) {
+      const held = this.store.get(id);
+      if (!held) return this.dropped
+        ? `no removed output #${id} is held: it was never removed, or it was let go to keep the store small (${this.dropped} removed output(s) were). The session transcript on disk still has it.`
+        : `no removed output #${id} is held: it was never removed. The session transcript on disk has every output of the run.`;
+      const total = held.content.length;
+      const from = typeof offset === 'number' && Number.isInteger(offset) && offset > 0 ? Math.min(offset, total) : 0;
+      const cut = held.content.slice(from, from + RECALL_MAX_CHARS);
+      if (total <= RECALL_MAX_CHARS) return cut;
+      const end = from + cut.length;
+      return end < total
+        ? `${cut}\n…[chars ${from}-${end} of ${total}: ask again with offset ${end} for the rest]`
+        : `${cut}\n[chars ${from}-${end} of ${total}: the end of it]`;
+    }
+    if (typeof query === 'string' && query.trim()) {
+      const needle = query.trim().toLowerCase();
+      if (needle.length < 2) return 'give at least two characters to search for.';
+      const hits: string[] = [];
+      for (const [heldId, held] of this.store) {
+        const at = held.content.toLowerCase().indexOf(needle);
+        if (at < 0) continue;
+        const from = Math.max(0, at - 160), to = Math.min(held.content.length, at + needle.length + 240);
+        hits.push(`#${heldId} (char ${at}): …${held.content.slice(from, to)}…`);
+        if (hits.length >= SEARCH_HITS) break;
+      }
+      return hits.length
+        ? `${hits.length} removed output(s) contain "${query.trim()}"${hits.length === SEARCH_HITS ? ' (the first ten)' : ''}:\n${hits.join('\n')}\nRead one in full with its number.`
+        : `none of the ${this.store.size} removed output(s) held contains "${query.trim()}".`;
+    }
+    return 'give `id` - the number on a placeholder - to read one removed output in full, or `query` to search them.';
+  }
+
+  /** The recall tool, as the loop registers it. */
+  recallTool(): Tool {
+    return {
+      name: RECALL_TOOL,
+      description: 'Fetch back tool output that was removed from the conversation to fit the context window. Each removed output keeps a placeholder that names it (#N). Use `id` to read one - an output over 20,000 chars comes in parts, and a cut-off answer names the `offset` that asks for the rest - or `query` to search all of them. Reading costs nothing but the text returned.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'number', description: 'the number on the placeholder' },
+          offset: { type: 'number', description: 'where to start reading, in chars: 0 when left out; a cut-off answer names the offset for the rest' },
+          query: { type: 'string', description: 'words to search for, as they appeared in the output' },
+        },
+        required: [],
+      },
+      readOnly: true,
+      // fetching the same output back again must return all of it, never a cached head
+      noDedup: true,
+      execute: async (args) => ({ output: this.answer(args) }),
+    };
+  }
+
+  /** The registry as the loop sees it with the recall tool added; nothing else of it changes. */
+  withRecall(registry: RegistryLike): RegistryLike {
+    const tool = this.recallTool();
+    return {
+      get: (name) => (name === RECALL_TOOL ? tool : registry.get(name)),
+      toOpenAITools: () => [...registry.toOpenAITools(), { type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } }],
+    };
+  }
+
+  /** One turn's compaction. `messages` is the working transcript, whole; what comes back is what the model is asked on - and, when a fresh window opened, what the working transcript is from then on. */
+  step(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number }): Promise<StepResult> {
+    return this.compact(input, true);
+  }
+
+  /** `mayOpenFresh` is false on the pass that follows a fresh window: a tail that is large by itself must not open window after window without end. */
+  private async compact(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number }, mayOpenFresh: boolean): Promise<StepResult> {
+    const turn = input.turn ?? 0;
+    // The handoff rides on top of the transcript's budget, as the rolling digest does: room is made for the one that stands, and the hook of this pass may add to it.
+    const reserve = this.noteChars();
+    const before = transcriptChars(input.messages) + reserve;
+    const budget = this.budgetFor(input.budgetChars, input.windowTokens, input.last ?? null);
+    if (before <= budget) return { messages: input.messages, event: null };
+    const reason: CompactionEvent['reason'] = budget < input.budgetChars ? 'usage' : 'budget';
+    const rebuildsBefore = this.rebuilds;
+
+    const { messages } = input;
+    const keep = protectedRange(messages);
+    const out = messages.map((m) => ({ ...m }));
+    const evicted: number[] = [];
+    for (let i = 0; i < out.length && transcriptChars(out) + reserve > budget; i++) {
+      const m = messages[i];
+      if (keep.has(i) || m.role !== 'tool') continue;
+      let id = this.ids.get(m);
+      if (id === undefined) {
+        id = this.nextId++;
+        this.ids.set(m, id);
+        const content = String(m.content ?? '');
+        this.remember(id, content, callLabel(messages, i));
+        this.waiting.push({ id, content });
+        evicted.push(id);
+      }
+      out[i] = { ...m, content: placeholder(id, String(m.content ?? '')) };
+    }
+
+    const handoffChars = await this.writeHandoff();
+    this.placeHandoff(out);
+
+    // a fresh window: only on a handoff, only at the top of a pass, and never twice in one turn.
+    // It opens by count, or when pruning could not bring the transcript under its budget - what is left is the kept tail and the placeholders, and only a fresh window takes the placeholders away. The handoff itself is not counted: it rides on top.
+    const couldNotFit = transcriptChars(out) - this.noteChars() > budget;
+    // A window is opened by a pass that changed something: over a transcript that cannot come down, a pass that took nothing new would open the same window again, every turn.
+    const changed = evicted.length > 0 || this.rebuilds !== rebuildsBefore;
+    if (mayOpenFresh && this.handoff !== null && changed && (this.rebuildsSinceFresh >= this.settings.rebuildsBeforeFresh || couldNotFit)) {
+      // the head: every leading system message and the first user message
+      let headEnd = messages.findIndex((m) => m.role === 'user');
+      if (headEnd < 0) for (headEnd = -1; headEnd + 1 < messages.length && messages[headEnd + 1]!.role === 'system'; headEnd++) { /* the leading system messages */ }
+      const tailStart = tailBoundary(messages, messages.length - this.settings.keepRecentMessages);
+      const steering = messages.slice(headEnd + 1, tailStart).filter((m) => m.role === 'user');
+      // the handoff, the instruction that goes with a fresh window (said once: the loop takes it out after the first call), and the list of what can be fetched back - the placeholders went with the window, and with them the numbers
+      const kept: ChatMessage[] = [
+        ...messages.slice(0, headEnd + 1),
+        { role: 'system', content: `${HANDOFF_MARK}\n${this.handoff}` },
+        { role: 'system', content: FRESH_NOTE },
+      ];
+      const index = this.indexNote();
+      if (index) kept.push(index);
+      const working = [...kept, ...steering, ...messages.slice(tailStart)];
+      this.rebuildsSinceFresh = 0;
+      this.freshWindows++;
+      // the new transcript is compacted on at once, so the model is never asked on more than the budget
+      const inner = await this.compact({ messages: working, budgetChars: budget, turn }, false);
+      return {
+        messages: inner.messages,
+        working,
+        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true },
+      };
+    }
+
+    // A pass that took nothing and wrote no handoff is no compaction: nothing to report - in a transcript that cannot come down, that would be a line in the log every turn.
+    if (!changed) return { messages: this.handoff === null ? input.messages : out, event: null };
+    this.compactions++;
+    return {
+      messages: out,
+      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false },
+    };
+  }
+
+  /** What the hook is shown of one output: its head, and its tail - the error at the end of a long command output is the part a handoff must not miss. */
+  private forHook(content: string): string {
+    const max = this.settings.summarizeChunkChars;
+    if (content.length <= max) return content;
+    const tail = Math.floor(max / 4);
+    return `${content.slice(0, max - tail)}\n…[${content.length - max} chars left out]…\n${content.slice(content.length - tail)}`;
+  }
+
+  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. */
+  private async writeHandoff(): Promise<number | null> {
+    if (!this.hook || !this.waiting.length) return this.handoff?.length ?? null;
+    const batch: EvictedOutput[] = [];
+    let shown = 0;
+    while (this.waiting.length && (batch.length === 0 || shown + this.waiting[0]!.content.length <= this.settings.summarizeMaxChars)) {
+      const next = this.waiting.shift()!;
+      batch.push(next);
+      shown += next.content.length;
+    }
+    try {
+      const body = (await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) })).trim().slice(0, this.settings.maxHandoffChars);
+      if (body) {
+        this.handoff = body;
+        this.rebuildsSinceFresh++;
+        this.rebuilds++;
+      }
+    } catch {
+      this.waiting.unshift(...batch);
+    }
+    return this.handoff?.length ?? null;
+  }
+
+  /** What the store still holds, newest last, as far as fits: number, what asked for it, and its first line. */
+  private indexNote(): ChatMessage | null {
+    const held = [...this.store];
+    const lines: string[] = [];
+    let shown = 0;
+    for (let i = held.length - 1; i >= 0; i--) {
+      const line = `#${held[i]![0]} ${held[i]![1].label}: ${firstLine(held[i]![1].content)}`;
+      if (shown + line.length > INDEX_MAX_CHARS) break;
+      lines.unshift(line);
+      shown += line.length;
+    }
+    if (!lines.length) return null;
+    const earlier = held.length - lines.length;
+    return { role: 'system', content: `${INDEX_MARK}\n${lines.join('\n')}${earlier ? `\n… and ${earlier} earlier one(s): search them with a query.` : ''}` };
+  }
+
+  /** The chars the handoff takes in the transcript: its mark, a newline and the handoff. Zero without one. */
+  private noteChars(): number {
+    return this.handoff === null ? 0 : HANDOFF_MARK.length + 1 + this.handoff.length;
+  }
+
+  /** Puts the handoff into the compacted transcript: in the place of the one already there, or right after the first user message. */
+  private placeHandoff(out: ChatMessage[]): void {
+    if (this.handoff === null) return;
+    const note: ChatMessage = { role: 'system', content: `${HANDOFF_MARK}\n${this.handoff}` };
+    const at = out.findIndex(isHandoff);
+    if (at >= 0) { out[at] = note; return; }
+    const firstUser = out.findIndex((m) => m.role === 'user');
+    out.splice(firstUser >= 0 ? firstUser + 1 : out.length, 0, note);
+  }
+}

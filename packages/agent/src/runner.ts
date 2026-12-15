@@ -7,6 +7,8 @@
  */
 import {
   chatSeesImages,
+  ContextManager,
+  handoffPrompt,
   homeDir,
   loadConfig,
   loadTranscript,
@@ -567,6 +569,18 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     ], undefined, { signal: opts.signal });
     return r.message.content ?? '';
   };
+  // Context management, second version (config contextManager.mode === 'v2'):
+  // what was evicted is written into a structured handoff by the chat model on
+  // the chat route, and can be fetched back through recall_context. A failed
+  // call leaves the prune, as it does for the digest. Absent, or any other
+  // mode: the prune and the digest, as before.
+  const cm = cfg.contextManager?.mode === 'v2' ? cfg.contextManager : undefined;
+  // the settings as they stand: `mode` and `handoffPrompt` ride along, and the manager reads neither as a setting
+  const contextManager = cm && new ContextManager(cm, async (input) => {
+    const prompt = handoffPrompt(input, cm.handoffPrompt);
+    const r = await chatFn(chatProvider, [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], undefined, { signal: opts.signal });
+    return r.message.content ?? '';
+  });
   // v0.24 P2A research: opt-in conditioned action gate (config gate.enabled,
   // DEFAULT OFF — the 66-run live arc: mechanism + selectivity proven, task
   // gain unproven, ~2x token cost on non-failing runs; production A/B only)
@@ -582,6 +596,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     maxTurns: cfg.maxTurns,
     maxContextChars: cfg.maxContextChars,
     summarizeContext,
+    contextManager,
     // runtime steering: drain the caller's injection channel after each tool
     // batch; the injected text lands as a user message in the live transcript
     // (web Ctrl+Enter / TUI Enter-while-running)
@@ -637,6 +652,10 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
         // v0.24 P2A telemetry: every gate consult lands in the trajectory —
         // production A/B reads these events, not lab reconstructions
         traj.emit('gate.consulted', 'system', { name, allowed, reason: reason ? brief(reason, 200) : undefined });
+      },
+      onCompaction: (e) => {
+        // every compaction of the second context manager is on the record: what went, how large the view was and became, and whether a window was opened
+        traj.emit('context.compacted', 'system', { turn: e.turn, reason: e.reason, charsBefore: e.charsBefore, charsAfter: e.charsAfter, evicted: e.evicted.length, handoffChars: e.handoffChars, fresh: e.fresh });
       },
       onAssistant: async (m) => {
         // stamp the event when the message lands, not after the session
