@@ -1,0 +1,12 @@
+{
+ "id": "console-code-page",
+ "source": "real defect, fixed by commit 5aba3ed (PR #55)",
+ "visibleTests": [
+  "packages/kernel/src/__tests__/shellgate.test.ts"
+ ],
+ "truthTests": [
+  "packages/kernel/src/__tests__/console-code-page.truth.test.ts"
+ ],
+ "maxTurns": 25,
+ "timeoutMs": 1500000
+}

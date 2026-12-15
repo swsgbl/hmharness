@@ -1,0 +1,106 @@
+launch-dryrun.mjs, run three times on 2026-12-15 (node v24.23.0, Windows) in a checkout at b2355b7: the task set of twenty-four, and the first round's output directory as the stage 0 of 2026-12-14/15 left it. Every stand-in run passes and reports a fixed number of tokens, so the verdicts below are arithmetic on an all-pass stand-in - not readings of anything.
+
+mode carry
+put into the new directory beforehand: runs.jsonl of the first round (82 lines), and nothing else
+runs started by this call: 45 over 9 tasks - baseline-outage-stop 5, canary-trial 5, console-code-page 5, finetune-gate-decisions 5, lock-being-rewritten 5, paired-exact-tail 5, rollback-reaches-canary 5, sanitize-username 5, tunnel-retry-policy 5
+tokens on the first round's records: 46782178
+tokens spent as the records of the new directory stand: stage 0 46827178, stage 1 0
+stopped: no
+stage 0 on record in the new directory: 24 tasks; verdict no-room
+  13.8 points of room above the null arm (its upper bound 0.862 over 119 runs): under 30.0, change the task family
+  judged runs 119, passes 99; ceilings 17, middle 7, floors 0, unrun 0
+  the fifteen of the first round: archive-readers 5/5, config-bom 4/5, extension-icons 5/5, first-provider-route 5/5, fossil-provider 5/5, object-arguments-only 3/4, one-evidence-source 1/5, redact-before-cut 1/5, refuse-missing-argument 5/5, regex-delimiter 5/5, report-second-count 5/5, session-order 1/5, skill-list-location 3/5, stale-dedup 1/5, unfinished-run 5/5
+plan.json of the new directory: { "seed": 20261214, "model": "DeepSeek-V4.1-Flash", "tasks": "e23162e964e4ae89", "written": "2026-12-15T11:41:48.651Z" }
+instrument faults on record: 1
+--- reportText, as the orchestrator prints it ---
+stage 0: 13.8 points of room above the null arm (its upper bound 0.862 over 119 runs): under 30.0, change the task family
+  archive-readers: 5/5 (ceiling)
+  baseline-outage-stop: 5/5 (ceiling)
+  canary-trial: 5/5 (ceiling)
+  config-bom: 4/5 (middle)
+  console-code-page: 5/5 (ceiling)
+  extension-icons: 5/5 (ceiling)
+  finetune-gate-decisions: 5/5 (ceiling)
+  first-provider-route: 5/5 (ceiling)
+  fossil-provider: 5/5 (ceiling)
+  lock-being-rewritten: 5/5 (ceiling)
+  object-arguments-only: 3/4 (middle)
+  one-evidence-source: 1/5 (middle)
+  paired-exact-tail: 5/5 (ceiling)
+  redact-before-cut: 1/5 (middle)
+  refuse-missing-argument: 5/5 (ceiling)
+  regex-delimiter: 5/5 (ceiling)
+  report-second-count: 5/5 (ceiling)
+  rollback-reaches-canary: 5/5 (ceiling)
+  sanitize-username: 5/5 (ceiling)
+  session-order: 1/5 (middle)
+  skill-list-location: 3/5 (middle)
+  stale-dedup: 1/5 (middle)
+  tunnel-retry-policy: 5/5 (ceiling)
+  unfinished-run: 5/5 (ceiling)
+  headroom 13.8% (the null arm's upper bound 0.862 over 119 runs)
+  spent so far: 46827178 tokens in stage 0, 0 in stage 1
+  the null arm: 119 runs judged, median 174187 tokens a run
+  instrument faults on record: 1 - listed, not counted as failures
+done: 45 runs started by this call
+
+mode fresh
+put into the new directory beforehand: nothing
+runs started by this call: 120 over 24 tasks - archive-readers 5, baseline-outage-stop 5, canary-trial 5, config-bom 5, console-code-page 5, extension-icons 5, finetune-gate-decisions 5, first-provider-route 5, fossil-provider 5, lock-being-rewritten 5, object-arguments-only 5, one-evidence-source 5, paired-exact-tail 5, redact-before-cut 5, refuse-missing-argument 5, regex-delimiter 5, report-second-count 5, rollback-reaches-canary 5, sanitize-username 5, session-order 5, skill-list-location 5, stale-dedup 5, tunnel-retry-policy 5, unfinished-run 5
+tokens on the first round's records: 46782178
+tokens spent as the records of the new directory stand: stage 0 120000, stage 1 0
+stopped: no
+stage 0 on record in the new directory: 24 tasks; verdict no-room
+  0.0 points of room above the null arm (its upper bound 1.000 over 120 runs): under 30.0, change the task family
+  judged runs 120, passes 120; ceilings 24, middle 0, floors 0, unrun 0
+  the fifteen of the first round: 
+plan.json of the new directory: { "seed": 20261214, "model": "DeepSeek-V4.1-Flash", "tasks": "e23162e964e4ae89", "written": "2026-12-15T11:42:43.215Z" }
+instrument faults on record: 0
+--- reportText, as the orchestrator prints it ---
+stage 0: 0.0 points of room above the null arm (its upper bound 1.000 over 120 runs): under 30.0, change the task family
+  archive-readers: 5/5 (ceiling)
+  baseline-outage-stop: 5/5 (ceiling)
+  canary-trial: 5/5 (ceiling)
+  config-bom: 5/5 (ceiling)
+  console-code-page: 5/5 (ceiling)
+  extension-icons: 5/5 (ceiling)
+  finetune-gate-decisions: 5/5 (ceiling)
+  first-provider-route: 5/5 (ceiling)
+  fossil-provider: 5/5 (ceiling)
+  lock-being-rewritten: 5/5 (ceiling)
+  object-arguments-only: 5/5 (ceiling)
+  one-evidence-source: 5/5 (ceiling)
+  paired-exact-tail: 5/5 (ceiling)
+  redact-before-cut: 5/5 (ceiling)
+  refuse-missing-argument: 5/5 (ceiling)
+  regex-delimiter: 5/5 (ceiling)
+  report-second-count: 5/5 (ceiling)
+  rollback-reaches-canary: 5/5 (ceiling)
+  sanitize-username: 5/5 (ceiling)
+  session-order: 5/5 (ceiling)
+  skill-list-location: 5/5 (ceiling)
+  stale-dedup: 5/5 (ceiling)
+  tunnel-retry-policy: 5/5 (ceiling)
+  unfinished-run: 5/5 (ceiling)
+  headroom 0.0% (the null arm's upper bound 1.000 over 120 runs)
+  spent so far: 120000 tokens in stage 0, 0 in stage 1
+  the null arm: 120 runs judged, median 1000 tokens a run
+  instrument faults on record: 0 - listed, not counted as failures
+done: 120 runs started by this call
+
+mode budget
+put into the new directory beforehand: runs.jsonl of the first round (82 lines), and nothing else
+runs started by this call: 3 over 1 tasks - baseline-outage-stop 3
+tokens on the first round's records: 46782178; budget given: 49282178 (the first round's tokens + 2,500,000)
+tokens spent as the records of the new directory stand: stage 0 49782178, stage 1 0
+stopped: stopped at the token budget: 49782178 tokens spent, no further run was started
+stage 0 did not finish in the new directory
+plan.json of the new directory: { "seed": 20261214, "model": "DeepSeek-V4.1-Flash", "tasks": "e23162e964e4ae89", "written": "2026-12-15T11:43:37.384Z" }
+instrument faults on record: 1
+--- reportText, as the orchestrator prints it ---
+stage 0 did not finish
+  spent so far: 49782178 tokens in stage 0, 0 in stage 1
+  the null arm: 77 runs judged, median 374958 tokens a run
+  instrument faults on record: 1 - listed, not counted as failures
+STOPPED: stopped at the token budget: 49782178 tokens spent, no further run was started
+

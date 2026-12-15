@@ -1,0 +1,12 @@
+{
+ "id": "rollback-reaches-canary",
+ "source": "real defect, fixed by commit 6056204 (PR #55)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/skills-prompt.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/rollback-slot.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1800000
+}

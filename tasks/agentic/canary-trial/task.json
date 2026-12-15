@@ -1,0 +1,12 @@
+{
+ "id": "canary-trial",
+ "source": "real defect, fixed by commit d0d055f (PR #64)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/skills-prompt.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/trial.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1800000
+}

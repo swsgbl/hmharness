@@ -1,17 +1,26 @@
 # tasks/agentic — the task set of the pre-registered evaluation
 
-Fifteen tasks for the evaluation protocol in
+Twenty-four tasks for the evaluation protocol in
 [`docs/research/prereg-eval-protocol-2026-12-14.md`](../docs/research/prereg-eval-protocol-2026-12-14.md),
 section 3: each one is a real defect of this repository, with the workspace as it
 was before the fix. An agent is given the workspace, the visible tests and
-`task.md`; tests it never sees decide whether it fixed the defect.
+`task.md`; tests it never sees decide whether it fixed the defect. Fifteen were
+frozen on 2026-12-14. Nine were added on 2026-12-15 under the protocol's second
+version
+([`prereg-eval-protocol-v2-2026-12-15.md`](../docs/research/prereg-eval-protocol-v2-2026-12-15.md)),
+after the first stage 0 failed both gates of protocol section 4: 22.3 points of
+room above the null arm, where thirty are needed, and fewer than ten tasks
+(seven) that the null arm neither always passes nor always fails.
 
-The set fingerprints as `d84943c8f1348249` (every file's path and bytes under
+The set fingerprints as `e23162e964e4ae89` (every file's path and bytes under
 `tasks/agentic`; `plan.json` of a run keeps it, and a changed set is a new
 evaluation). As first committed on 2026-12-14 it fingerprints as
 `d07d3fd02e247aa6`; it changed once, before any run of the protocol, and only in
-`stale-dedup` - "Adding a task" below says why. This file sits one level up on
-purpose: it is not part of the fingerprint.
+`stale-dedup` - "Adding a task" below says why - to `d84943c8f1348249`, the fifteen
+the stage 0 of 2026-12-15 ran on. It changed a second time on 2026-12-15, when the
+nine tasks were added: no byte of the fifteen changed, and the guard still reads
+every one of them against the history. This file sits one level up on purpose: it
+is not part of the fingerprint.
 
 ## The tasks
 
@@ -36,6 +45,23 @@ purpose: it is not part of the fingerprint.
 Three of the fixes were committed to the main line directly; no pull request
 brought them in, and their `source` says so rather than naming the next pull
 request that happened to be merged.
+
+The nine added on 2026-12-15:
+
+| id | the defect | fixed by |
+|---|---|---|
+| `baseline-outage-stop` | a bench run is no measurement when the provider fails mid-run: a baseline that lost cases to a thrown runner, or collapsed more than 25 points below the median of its earlier baselines, was still judged against | `6056204`, PR #55 |
+| `canary-trial` | a canary had no verdict rule and sat in its slot for good; the old rule looked after every record, with no error rate | `d0d055f`, PR #64 |
+| `console-code-page` | a child process's output was always read as UTF-8: on a Chinese Windows console (code page 936) what the native tools printed in GBK came back as replacement characters | `5aba3ed`, PR #55 |
+| `finetune-gate-decisions` | the fine-tune step went on as before after the provider had switched its service off: a 150 MB read and three requests every cycle, a failure at the upload, exit code 0, nothing recorded | `63189e3`, PR #49 |
+| `lock-being-rewritten` | a home lock read while it was being rewritten came back as "nobody owns this home" | `e6ffc87`, PR #55 |
+| `paired-exact-tail` | a candidate was rejected the moment one case that passed under the baseline failed under it - 111 of 111 real candidates since 2026-11-25 | `48a2c99`, PR #62 |
+| `rollback-reaches-canary` | a promotion the gate rejected stayed in the canary slot: the rollback looked in `skills/active` only and could restore a rejected snapshot | `6056204`, PR #55 |
+| `sanitize-username` | experiment exports carried the local username inside absolute paths and bare mentions, and the pre-push hook stopped the push every time | `daaf102`, PR #27 |
+| `tunnel-retry-policy` | a tunnel that could not come up was retried every three seconds without end, and a session that dropped at once counted as a success | `c054f4d`, PR #37 |
+
+They were chosen after the first stage 0 had been read, towards tasks with several
+edge cases - the protocol's second version says so in its own words (section 2).
 
 ## What a task holds
 
@@ -74,7 +100,7 @@ The first reads three things and names every problem it finds (`SHAPE`,
 does not hold a commit the set names — it needs the whole history, never a
 shallow clone. The second runs, for each task: the starting workspace must fail
 the truth tests and the truth tests must really run; the reference must pass; the
-alternate must pass. `15 of 15 tasks valid` is the line to look for.
+alternate must pass. `24 of 24 tasks valid` is the line to look for.
 
 Where the copies of the workspaces go matters. Node resolves a bare package name
 upward, so under a directory that holds a `node_modules` a test can load what was
@@ -118,6 +144,31 @@ controls.
 - The same commit's `qrcode.test.ts` is not in the workspace either, and stays
   out for the same reason: measured on this workspace, 3 of 3 pass inside a
   checkout and 0 of 3 outside one.
+- Every truth test is titled `truth: …`. The judge tells a held-out test from a
+  visible one by that prefix alone, and a truth test without it is not counted at
+  all: the controls then say `truth 0/0`, which reads as if no truth test had run.
+  `truth:repro` is the case that reproduces the report, `truth:general` any other,
+  and `truth:guard` a behaviour that was right before the fix and must stay right.
+- The visible tests must be green before the fix and after it, so a test that the
+  fix commit changed itself cannot be the visible one. The skills module's
+  lifecycle test (`skills.test.ts`) goes on from "after the rollback v1 sits in
+  `skills/active`", which is what `6056204` changed; `rollback-reaches-canary`
+  takes the module's other test, of the prompt line, for its visible tests.
+- A module the fix created has no earlier version in the workspace. Each truth
+  test then loads it by itself (`await import`), so that every case runs on the
+  starting workspace and fails there; a static import would crash the whole file
+  while the module is missing, and no truth test would have run on the start.
+- Everything the truth tests lean on is said in the task text. The protocol lets
+  a held-out test assert only behaviour the text names, so a mechanism a test
+  needs is part of the text: which timer a wait goes through (the tests turn the
+  clock with `mock.timers`, which reaches the global `setTimeout` and not the
+  promise timer of `node:timers/promises` - measured on node 24: after
+  `tick(1000)` the promise timer was still waiting and settled by real time,
+  at 1007 ms), whether a variable set to an empty string counts as set, whether
+  a file that is not there is an error and not an empty read, whether a
+  destination that is not there yet is made. Before they were committed, the
+  nine were read again against their truth tests, and four were each missing one
+  such sentence: a correct solution could have failed each of them.
 - The protocol asks for at least fifteen tasks. Whether a task leaves the null
   arm room to fail is not known until stage 0 measures it; a task every run passes
   or every run fails is left out of the main analysis (protocol section 4).

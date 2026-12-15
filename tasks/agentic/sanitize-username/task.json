@@ -1,0 +1,12 @@
+{
+ "id": "sanitize-username",
+ "source": "real defect, fixed by commit daaf102 (PR #27)",
+ "visibleTests": [
+  "packages/evolution/src/__tests__/sequential.test.ts"
+ ],
+ "truthTests": [
+  "packages/evolution/src/__tests__/sanitize.truth.test.ts"
+ ],
+ "maxTurns": 30,
+ "timeoutMs": 1800000
+}
