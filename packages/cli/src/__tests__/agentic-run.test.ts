@@ -8,7 +8,7 @@
  * the stop and the resume can be read without a process. The real driver is
  * used where it matters: once on its own, once through stage 0.
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -766,16 +766,25 @@ test('a run directory left without an ending is put beside the run, and the run 
   assert.deepEqual([existsSync(join(refuses, 'home', 'config.json')), existsSync(join(hangs, 'home', 'config.json'))], [false, false], 'the key is gone however the driver ended');
 }));
 
+/** This run's own names: nothing left behind by an earlier run carries them.
+ *  On 2026-12-15 a probe left behind by a run that hung was counted by the
+ *  next run, and the next run's known answer did not come out. The probes
+ *  end by themselves after five minutes, should they ever be left behind. */
+const RUN = `${process.pid.toString(36)}${Date.now().toString(36)}`;
+const TREE_TEST = `hmh-tree-test-${RUN}.mjs`;
+const TREE_PROBE = `hmh-driver-probe-${RUN}`;
+const HANG_FILE = `hang-driver-e2e-${RUN}.test.mjs`;
+const HANG_PROBE = `hmh-driver-hang-${RUN}`;
+// and once more when the file ends: a test that was timed out never gets to its own finally
+after(() => stopThem(TREE_TEST, TREE_PROBE, HANG_FILE, HANG_PROBE));
+
 // a minute: a driver that is never stopped would be waited for for good, and the test must say so instead
 test('a driver that does not end is stopped whole: what it started goes with it', { timeout: 60_000 }, () => withRoot(async (root) => {
   // the stand-in starts a process that never ends - detached, as a test that means to leave something
   // behind does; started any other way it would die with its parent, and nothing whole would be left to stop
-  const marker = 'hmh-driver-probe';
-  // the stand-in's file is named here alone: a cleanup that stops what carries it never hits another test's
-  const standIn = 'hmh-tree-test.mjs';
-  const needles = [marker, standIn];
-  const driver = join(root, standIn);
-  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { detached: true, stdio: 'ignore' }).unref();`, 'setInterval(() => {}, 1000);', ''].join('\n'));
+  const needles = [TREE_PROBE, TREE_TEST];
+  const driver = join(root, TREE_TEST);
+  writeFileSync(driver, ["import { spawn } from 'node:child_process';", `spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${TREE_PROBE}'], { detached: true, stdio: 'ignore' }).unref();`, 'setInterval(() => {}, 1000);', ''].join('\n'));
   const setup = { driver, loader: null, provider: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: KEY, model: 'm' }, skills: null, controlSkills: null, expect: () => null };
   const task = await loadAgenticTask(validTask(join(root, 'tasks'), 'real'));
   let clean = false;
@@ -796,11 +805,11 @@ test('a driver that does not end is stopped whole: what it started goes with it'
 
 /** A test file that never finishes, and that starts a process which never
  *  ends either - detached, so that stopping the runner alone would leave it. */
-const hangTest = (marker: string): string => [
+const hangTest = (): string => [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
-  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', '${marker}'], { detached: true, stdio: 'ignore' }).unref();`,
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${HANG_PROBE}'], { detached: true, stdio: 'ignore' }).unref();`,
   "  return new Promise(() => {});",
   "});",
   '',
@@ -810,13 +819,10 @@ test("through the real driver: the task's time limit ends a run_tests that hangs
   const dir = validTask(join(root, 'tasks'), 'real');
   // a task of four seconds
   writeFileSync(join(dir, 'task.json'), JSON.stringify({ id: 'real', visibleTests: ['greet.test.mjs'], truthTests: ['truth.test.mjs'], timeoutMs: 4_000 }));
-  const marker = 'hmh-driver-hang';
-  // the hanging test's file is named here alone: a cleanup that stops what carries it never hits another test's
-  const hangFile = 'hang-driver-e2e.test.mjs';
-  const needles = [marker, hangFile];
+  const needles = [HANG_PROBE, HANG_FILE];
   // the agent writes a test that hangs, and calls run_tests on it (the night of 2026-12-15, 04:59)
   const model = await scriptedWorker([
-    { call: { name: 'write_file', arguments: { path: hangFile, content: hangTest(marker) } } },
+    { call: { name: 'write_file', arguments: { path: HANG_FILE, content: hangTest() } } },
     { call: { name: 'run_tests', arguments: {} } },
   ]);
   let clean = false;

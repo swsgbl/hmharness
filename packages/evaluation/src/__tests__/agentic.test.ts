@@ -5,7 +5,7 @@
  * once on a tiny task, three times on a test that hangs and once on one that
  * talks, in directories outside the repository.
  */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -348,21 +348,24 @@ test('the controls on a real task with the real runner, outside the repository',
 
 /* ---- a test run that does not end ---- */
 
-/** The file the hanging test is written to - a name that is this file's
- *  own, so that a cleanup which stops what carries it never hits another
- *  test's. */
-const HANG_FILE = 'hang-eval.test.mjs';
-const MARKER = 'hmh-hang-probe';
+/** This run's own names. No process left behind by an earlier run - by one
+ *  that hung, say - carries them: on 2026-12-15 a probe left by a hung run
+ *  was counted by the next run, and its known answer did not come out. */
+const RUN = `${process.pid.toString(36)}${Date.now().toString(36)}`;
+/** The file the hanging test is written to. */
+const HANG_FILE = `hang-eval-${RUN}.test.mjs`;
+const MARKER = `hmh-hang-probe-${RUN}`;
 /** A test file that never finishes, and that starts a process which never
  *  ends either - started detached, as a test that means to leave something
  *  behind does. That process is the one a tree has to be stopped whole for:
  *  started any other way it dies with the process that started it (measured
- *  on Windows, 2026-12-15). */
+ *  on Windows, 2026-12-15). The probe ends by itself after five minutes,
+ *  should it ever be left behind. */
 const HANG_TEST = [
   "import test from 'node:test';",
   "import { spawn } from 'node:child_process';",
   "test('hangs', () => {",
-  "  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1e9)', 'hmh-hang-probe'], { detached: true, stdio: 'ignore' }).unref();",
+  `  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)', '${MARKER}'], { detached: true, stdio: 'ignore' }).unref();`,
   "  return new Promise(() => {});",
   "});",
   '',
@@ -404,6 +407,9 @@ function stopThem(): void {
 async function leavingNothing(fn: () => Promise<void>): Promise<void> {
   try { await fn(); } finally { if (processes() !== 0) stopThem(); }
 }
+
+// and once more when the file ends: a test that was timed out never gets to its own finally
+after(() => { if (processes() !== 0) stopThem(); });
 
 // each of the three is given a minute: one that is never cut would wait for good, and must say so instead
 test('a test run that hangs is stopped whole at its limit: the runner, and what the tests started', { timeout: 60_000 }, async () => withTemp(async (root) => {
