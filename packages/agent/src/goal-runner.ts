@@ -24,12 +24,12 @@
  * next session starts from.
  */
 import { exec } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   GOAL_DIR_IN_WORKSPACE, GOAL_FEATURES_FILE, GOAL_HANDOFF_FILE, GOAL_HANDOFF_MAX, GOAL_PROGRESS_FILE, GOAL_TEXT_MAX,
   clearBeat, drainInbox, exhaustedBudget, logGoal, readBeat, readGoal, transitionGoal, updateGoal, writeBeat,
-  type HmhConfig, type PersistentGoal,
+  type GoalRole, type HmhConfig, type PersistentGoal,
 } from '@hmharness/kernel';
 import { nativeRegistry, runAgentTask } from './runner.ts';
 
@@ -42,12 +42,13 @@ const ERROR_SESSIONS_MAX = 3;
 const COMMAND_TIMEOUT_MS = 300_000;
 const OUTPUT_MAX = 4_000;
 
-export type GoalRole = 'initializer' | 'developer';
+export type { GoalRole };
 
 export interface GoalSessionInput {
   goal: PersistentGoal;
-  /** 1 for the first session: it sets the work up. */
+  /** 1 for the first session. */
   index: number;
+  /** What the session is asked to do. The first session sets the work up - and so does the first one to find no feature list, whatever its number. */
   role: GoalRole;
   /** The task of the session. */
   task: string;
@@ -107,7 +108,7 @@ const clip = (text: string, max: number): string => (text.length > max ? `${text
 const stoppedNote = (what: string): string => `[the session before was stopped at ${what}: it needed approval, and nobody could give it just then]`;
 
 /** What a session is told first, ahead of its task. */
-export function goalHeader(goal: PersistentGoal, index: number, said: readonly string[] = []): string {
+export function goalHeader(goal: PersistentGoal, index: number, said: readonly string[] = [], setsUp = index === 1): string {
   const b = goal.budget;
   const budget = [
     b.tokens ? `${b.tokens} tokens` : 'tokens unlimited',
@@ -118,12 +119,16 @@ export function goalHeader(goal: PersistentGoal, index: number, said: readonly s
     ? 'By the user - no command can check this outcome. Never say the goal is done: do the work, leave it in a state the user can check, and stop.'
     : `\`${goal.verify.command}\`, run in the workspace, must exit 0${goal.verify.expect ? ` and print \`${goal.verify.expect}\`` : ''}. It runs after every session.`;
   return [
-    `[persistent goal ${goal.id} - session ${index}${index === 1 ? ', which sets the work up' : ''}]`,
+    `[persistent goal ${goal.id} - session ${index}${setsUp ? ', which sets the work up' : ''}]`,
     '',
     'OUTCOME - what done means:',
     goal.outcome,
     '',
     ...(goal.constraints.length ? ['CONSTRAINTS:', ...goal.constraints.map((c) => `- ${c}`), ''] : []),
+    // the session may have a grant for every command it asks for: what leaves the machine is still not its call
+    'WHAT STAYS WITH THE USER:',
+    'Commit in the workspace as the work goes, where the project uses git. Never push, publish, or send anything off the machine unless the outcome or a constraint says so - that is for the user to ask for.',
+    '',
     'HOW COMPLETION IS CHECKED:',
     check,
     '',
@@ -228,6 +233,16 @@ async function writeHandoffFile(goal: PersistentGoal): Promise<void> {
 }
 
 /**
+ * Is the feature list in the workspace? The sessions after the first work down
+ * it, so the first session to find none sets the work up, whatever its number.
+ * An initializer that is cut short leaves none: on 2026-12-16 the session after
+ * it was a developer with nothing to pick, and did everything at once.
+ */
+async function featureListThere(goal: PersistentGoal): Promise<boolean> {
+  try { await access(join(goal.workspace, GOAL_DIR_IN_WORKSPACE, GOAL_FEATURES_FILE)); return true; } catch { return false; }
+}
+
+/**
  * Run towards the goal until it is done, fails, waits for the user, is paused, or the runner is stopped.
  * Returns the goal as it stands, or null when there is no such goal. Throws when another runner is working on it.
  */
@@ -322,7 +337,8 @@ export async function runGoal(opts: GoalRunOptions): Promise<PersistentGoal | nu
       // one session
       said.push(...await drainInbox(home, id));
       const index = ready.sessions.length + 1;
-      const role: GoalRole = index === 1 ? 'initializer' : 'developer';
+      // the first session sets the work up, and so does the first one to find no feature list
+      const role: GoalRole = index === 1 || !(await featureListThere(ready)) ? 'initializer' : 'developer';
       let blocked: string | null = null;
       live = new AbortController();
       const t0 = now();
@@ -330,7 +346,7 @@ export async function runGoal(opts: GoalRunOptions): Promise<PersistentGoal | nu
       let result: GoalSessionResult;
       try {
         result = await runSession(
-          { goal: ready, index, role, task: goalTask(role), header: goalHeader(ready, index, said), signal: live.signal },
+          { goal: ready, index, role, task: goalTask(role), header: goalHeader(ready, index, said, role === 'initializer'), signal: live.signal },
           said,
           (what) => { blocked ??= what; live?.abort(); },
         );
@@ -344,7 +360,7 @@ export async function runGoal(opts: GoalRunOptions): Promise<PersistentGoal | nu
       const left = [result.handoff, ...(blocked ? [stoppedNote(blocked)] : []), result.text].filter(Boolean).join('\n\n') || null;
       const cut = result.reason === 'interrupted' || result.reason === 'error';
       const recorded = await updateGoal(home, id, (g) => {
-        g.sessions.push({ index, session: result.sessionId, started: iso(t0), ended: iso(now()), reason: result.reason, turns: result.turns, tokens: result.tokens, text: clip(result.text, GOAL_TEXT_MAX) });
+        g.sessions.push({ index, role, session: result.sessionId, started: iso(t0), ended: iso(now()), reason: result.reason, turns: result.turns, tokens: result.tokens, text: clip(result.text, GOAL_TEXT_MAX) });
         g.spent.tokens += result.tokens;
         g.spent.sessions += 1;
         g.spent.minutes += minutes;

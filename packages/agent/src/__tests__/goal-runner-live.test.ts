@@ -93,6 +93,8 @@ test('one goal session through the real runner: the header ahead of the task, re
     assert.match(content(first.messages[0]!), /^You are hmh/);
     assert.equal(first.messages[1]!.role, 'system');
     assert.match(content(first.messages[1]!), /^\[persistent goal g-[0-9a-f-]+ - session 1, which sets the work up\]\n\nOUTCOME - what done means:\nthe list view paginates\n\nCONSTRAINTS:\n- no new dependencies\n/);
+    // this session has a grant for its commands: what leaves the machine is still said to be the user's to ask for
+    assert.match(content(first.messages[1]!), /WHAT STAYS WITH THE USER:\n[^\n]*Never push, publish, or send anything off the machine unless the outcome or a constraint says so/);
     assert.equal(first.messages[2]!.role, 'user');
     assert.match(content(first.messages[2]!), /^Start the work towards this goal\./);
     assert.equal(first.messages.length, 3);

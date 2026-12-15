@@ -372,6 +372,25 @@ test('clear takes a goal that no runner is on, and --ended takes every ended one
   });
 });
 
+test('a session is shown with the role it was given; a record from before the role was kept goes by its number', async () => {
+  await withRig(async ({ home, cwd, out, err, run }) => {
+    const record = (index: number, role?: 'initializer' | 'developer') => ({ index, ...(role ? { role } : {}), session: `s${index}`, started: '2026-12-15T14:22:00.000Z', ended: '2026-12-15T14:24:00.000Z', reason: 'final', turns: 3, tokens: 10, text: '' });
+    const roles = async (id: string): Promise<string[]> => {
+      out.length = 0;
+      assert.equal(await run(['status', id]), 0, err.join('\n'));
+      return out.flatMap((l) => l.split('\n')).map((l) => l.trim()).filter((l) => /^第 \d+ 次（/.test(l)).map((l) => l.slice(0, l.indexOf('：')));
+    };
+    // the first session was cut before it wrote the feature list: the second set the work up too
+    const g = await createGoal(home, { outcome: 'a', workspace: cwd });
+    await updateGoal(home, g.id, (x) => { x.sessions.push(record(1, 'initializer'), record(2, 'initializer'), record(3, 'developer')); });
+    assert.deepEqual(await roles(g.id), ['第 1 次（搭底子）', '第 2 次（搭底子）', '第 3 次（做一个功能）'], out.join('\n'));
+    // a goal from before the role was kept: the first session set the work up, the others did features
+    const old = await createGoal(home, { outcome: 'an older one', workspace: cwd });
+    await updateGoal(home, old.id, (x) => { x.sessions.push(record(1), record(2)); });
+    assert.deepEqual(await roles(old.id), ['第 1 次（搭底子）', '第 2 次（做一个功能）'], out.join('\n'));
+  });
+});
+
 test('status says where one goal stands; the list and the log say it of every one', async () => {
   await withRig(async ({ home, cwd, out, err, run }) => {
     assert.equal(await run(['status']), 0);

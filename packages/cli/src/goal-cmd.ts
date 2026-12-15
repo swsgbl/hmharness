@@ -443,7 +443,7 @@ export function goalStatusLines(goal: PersistentGoal, live: { pid: number } | nu
   return [
     `${goal.id} | ${t.statusName(goal.status)} | ${live ? t.runnerLive(live.pid) : t.runnerNone}`,
     ...goalLines(goal, t).map((l) => `  ${l}`),
-    ...(goal.sessions.length ? [`  ${t.sessionsLabel}:`, ...goal.sessions.map((s) => indent(t.sessionLine(s, s.index, t.roleName(s.index === 1 ? 'initializer' : 'developer'), t.reasonName(s.reason), moment(s.started), moment(s.ended)), '    '))] : []),
+    ...(goal.sessions.length ? [`  ${t.sessionsLabel}:`, ...goal.sessions.map((s) => indent(t.sessionLine(s, s.index, t.roleName(s.role ?? (s.index === 1 ? 'initializer' : 'developer')), t.reasonName(s.reason), moment(s.started), moment(s.ended)), '    '))] : []),
     ...(goal.handoff ? [`  ${t.handoffLabel}:`, indent(clip(goal.handoff, 800), '    ')] : []),
   ];
 }
