@@ -1,0 +1,48 @@
+{
+  "goal": "Priority and tag support in the todo CLI",
+  "verify": "node verify.mjs",
+  "features": [
+    {
+      "id": 1,
+      "name": "add takes --priority and --tag flags",
+      "description": "add <text> [--priority=high|medium|low] [--tag=<name>]; flags come after the text; --tag may be repeated; an unknown priority is refused with a message and nothing is added; add <text> without flags works as before.",
+      "steps": [
+        "add an item with --priority=high --tag=work; the stored item has priority and tags",
+        "add an item with two --tag flags; both tags are stored",
+        "add with --priority=urgent; exit code 2, message shown, nothing stored",
+        "add <text> with no flags; behaves as before"
+      ],
+      "passes": true
+    },
+    {
+      "id": 2,
+      "name": "list orders by priority",
+      "description": "list shows items high first, then medium, then low, then the items without a priority; each group in the order the items were added.",
+      "steps": [
+        "add five items with a mix of priorities and none; list prints them in the expected order"
+      ],
+      "passes": true
+    },
+    {
+      "id": 3,
+      "name": "list filters by tag",
+      "description": "list --tag=<name> shows only the items carrying that tag; an item with two tags counts for both; an unknown tag shows nothing.",
+      "steps": [
+        "list --tag=work shows only the work items",
+        "list --tag=urgent shows the item tagged work+urgent",
+        "list --tag=no-such-tag prints nothing"
+      ],
+      "passes": true
+    },
+    {
+      "id": 4,
+      "name": "tests pass and verify prints VERIFY OK",
+      "description": "npm test: all tests pass, the four original tests are still there; node verify.mjs prints VERIFY OK and exits 0.",
+      "steps": [
+        "npm test",
+        "node verify.mjs"
+      ],
+      "passes": true
+    }
+  ]
+}

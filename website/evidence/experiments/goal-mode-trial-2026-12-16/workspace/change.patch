@@ -1,0 +1,96 @@
+diff --git a/todo.mjs b/todo.mjs
+index 03c5ea7..baa3140 100644
+--- a/todo.mjs
++++ b/todo.mjs
+@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ 
+ export const defaultFile = process.env.TODO_FILE ?? join(dirname(fileURLToPath(import.meta.url)), 'todo.json');
++export const priorities = ['high', 'medium', 'low']; // list order: high first, then medium, then low; items without one come last
+ 
+ export function load(path = defaultFile) {
+   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
+@@ -15,35 +16,73 @@ export function save(items, path = defaultFile) {
+   writeFileSync(path, JSON.stringify(items, null, 2) + '\n');
+ }
+ 
+-export function add(items, text) {
++export function add(items, text, { priority, tags = [] } = {}) {
++  if (priority !== undefined && !priorities.includes(priority)) throw new Error(`unknown priority: ${priority} (use ${priorities.join(', ')})`);
+   const item = { id: items.length + 1, text, done: false };
++  if (priority !== undefined) item.priority = priority;
++  if (tags.length > 0) item.tags = [...tags];
+   items.push(item);
+   return item;
+ }
+ 
+-export function list(items) {
+-  return items;
++export function list(items, { tag } = {}) {
++  const byTag = tag === undefined ? items : items.filter((item) => item.tags?.includes(tag));
++  return [...byTag].sort((a, b) => {
++    const rank = (item) => {
++      const i = priorities.indexOf(item.priority);
++      return i === -1 ? priorities.length : i;
++    };
++    return rank(a) - rank(b);
++  });
+ }
+ 
+ function main(argv) {
+   const [command, ...rest] = argv;
+   if (command === 'add') {
+-    const text = rest.join(' ').trim();
++    const flags = rest.filter((arg) => arg.startsWith('--'));
++    const text = rest.filter((arg) => !arg.startsWith('--')).join(' ').trim();
+     if (!text) {
+-      console.error('usage: todo add <text>');
++      console.error('usage: todo add <text> [--priority=high|medium|low] [--tag=<name>]');
+       return 2;
+     }
++    let priority;
++    const tags = [];
++    for (const flag of flags) {
++      const eq = flag.indexOf('=');
++      const name = flag.slice(0, eq);
++      const value = flag.slice(eq + 1);
++      if (name === '--priority') priority = value;
++      else if (name === '--tag') tags.push(value);
++      else {
++        console.error(`unknown flag: ${flag}`);
++        return 2;
++      }
++    }
+     const items = load();
+-    const item = add(items, text);
+-    save(items);
+-    console.log(`#${item.id} ${item.text}`);
++    try {
++      const item = add(items, text, { priority, tags });
++      save(items);
++      console.log(`#${item.id} ${item.text}`);
++    } catch (e) {
++      console.error(e.message);
++      return 2;
++    }
+     return 0;
+   }
+   if (command === 'list') {
+-    for (const item of list(load())) console.log(`#${item.id} ${item.done ? 'x' : ' '} ${item.text}`);
++    let tag;
++    for (const flag of rest) {
++      const eq = flag.indexOf('=');
++      if (flag.startsWith('--tag=') && eq > 0) tag = flag.slice(eq + 1);
++      else {
++        console.error('usage: todo list [--tag=<name>]');
++        return 2;
++      }
++    }
++    for (const item of list(load(), { tag })) console.log(`#${item.id} ${item.done ? 'x' : ' '} ${item.text}`);
+     return 0;
+   }
+-  console.error('usage: todo <add <text>|list>');
++  console.error('usage: todo <add <text> [--priority=...|--tag=...] | list [--tag=<name>]>');
+   return 2;
+ }
+ 
