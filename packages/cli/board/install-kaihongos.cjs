@@ -78,11 +78,11 @@ let PACKAGES = ['cli', 'web', 'agent', 'kernel', 'sandbox', 'evolution',
 // the offline path tried <name>-undefined.tgz → 404 → INSTALL FAILED (directly
 // contradicting the promise above; evidence: cli 0.23.42 declares 14 deps).
 const FALLBACK_PINS = {
-  cli: '0.23.62', web: '0.23.62', agent: '0.23.62', kernel: '0.23.62',
-  sandbox: '0.23.62', evolution: '0.23.62', 'domain-ops': '0.23.62',
-  evaluation: '0.23.62', observability: '0.23.62', 'domain-harmony': '0.23.62',
-  cognitive: '0.23.62', environments: '0.23.62', lsp: '0.23.62',
-  browser: '0.23.62', extension: '0.23.62',
+  cli: '0.24.0', web: '0.24.0', agent: '0.24.0', kernel: '0.24.0',
+  sandbox: '0.24.0', evolution: '0.24.0', 'domain-ops': '0.24.0',
+  evaluation: '0.24.0', observability: '0.24.0', 'domain-harmony': '0.24.0',
+  cognitive: '0.24.0', environments: '0.24.0', lsp: '0.24.0',
+  browser: '0.24.0', extension: '0.24.0',
 };
 
 // ---------- helpers ---------------------------------------------------------

@@ -1,6 +1,6 @@
 {
   "name": "@hmharness/agent",
-  "version": "0.23.62",
+  "version": "0.24.0",
   "description": "hmharness agent execution layer: base tools, system prompt, sub-agent spawn, and the shared task runner that frontends (cli, web) drive.",
   "type": "module",
   "main": "dist/index.js",
@@ -15,16 +15,16 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@hmharness/cognitive": "0.23.62",
-    "@hmharness/domain-harmony": "0.23.62",
-    "@hmharness/domain-ops": "0.23.62",
-    "@hmharness/evolution": "0.23.62",
-    "@hmharness/kernel": "0.23.62",
-    "@hmharness/observability": "0.23.62",
-    "@hmharness/sandbox": "0.23.62",
-    "@hmharness/lsp": "0.23.62",
-    "@hmharness/browser": "0.23.62",
-    "@hmharness/extension": "0.23.62"
+    "@hmharness/cognitive": "0.24.0",
+    "@hmharness/domain-harmony": "0.24.0",
+    "@hmharness/domain-ops": "0.24.0",
+    "@hmharness/evolution": "0.24.0",
+    "@hmharness/kernel": "0.24.0",
+    "@hmharness/observability": "0.24.0",
+    "@hmharness/sandbox": "0.24.0",
+    "@hmharness/lsp": "0.24.0",
+    "@hmharness/browser": "0.24.0",
+    "@hmharness/extension": "0.24.0"
   },
   "files": [
     "dist"
