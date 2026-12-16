@@ -62,3 +62,8 @@
 - `probe-summary.json`、`narrow-summary.json`——两步的记录(门禁的话、逐次运行的一行、落地与撤回),原样。
 - `traj-analyze.mjs`、`narrow-time.jsonl`——时间去了哪里。
 - `handoff-write-probe.mts`、`handoff-write-probe.log`——五问探针与其读数(只有数字)。
+
+## 之后(补,2026-12-17)
+
+- 门禁的两处已改(#115):没用到件的任务单列为「与设置无关」,不计入落后也不计入更好;用到的任务配对合计不足登记的 60 对时读成 `too few pairs`、不落地(配置里写 `applyOnFewPairs: true` 才落地)。按新的读法,这一回的读数会是:one-evidence-source 用到了件,`regex-delimiter` 与设置无关;在用到的任务上 2 对,`too few pairs`——不落地。
+- 第二次真实读数(在新主干上读 `handoffSectionChars 8000 -> 4000` 对缺省)另起一个文件夹。

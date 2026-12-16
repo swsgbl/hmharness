@@ -320,8 +320,8 @@ export async function recordPartOutcome(home: string, current: ContextManager | 
     workshop: { inForce: brief(outcome.incumbent?.workshop), candidate: brief(outcome.workshop) },
     heldOut: outcome.heldOut ? { reading: outcome.heldOut.reading, inForce: brief(outcome.incumbent?.heldOut), candidate: brief(outcome.heldOut.candidate) } : undefined,
     proposal: outcome.proposal ? { version: outcome.proposal.version, change: outcome.proposal.change, settings: contextSettingsOf(outcome.proposal.settings) } : undefined,
-    // how the gate of the part read a kept proposal, and whether it reached the configuration
-    gate: outcome.gate ? ('reading' in outcome.gate ? { tasks: outcome.gate.tasks, reading: outcome.gate.reading, reason: outcome.gate.reason, tokens: outcome.gate.tokens, costRatio: Number(outcome.gate.costRatio.toFixed(3)), compactions: outcome.gate.compactions, each: outcome.gate.each.map((v) => ({ task: v.task, reading: v.reading, tokens: v.tokens })) } : outcome.gate) : undefined,
+    // how the gate of the part read a kept proposal - which tasks were in play and how many pairs it was read on - and whether it reached the configuration
+    gate: outcome.gate ? ('reading' in outcome.gate ? { tasks: outcome.gate.tasks, reading: outcome.gate.reading, reason: outcome.gate.reason, tokens: outcome.gate.tokens, costRatio: Number(outcome.gate.costRatio.toFixed(3)), compactions: outcome.gate.compactions, inPlay: outcome.gate.inPlay, notInPlay: outcome.gate.notInPlay, pairs: outcome.gate.pairs, each: outcome.gate.each.map((v) => ({ task: v.task, reading: v.reading, tokens: v.tokens })) } : outcome.gate) : undefined,
     applied: outcome.applied ? { at: outcome.applied.at, before: outcome.applied.before.version, after: outcome.applied.after.version } : undefined,
     notApplied: outcome.notApplied,
   };

@@ -200,29 +200,55 @@ function cli(args: string[], home: string, killAfterMs = 280_000): Promise<{ cod
   });
 }
 
-test('hmh evolve with the gate of a part: a kept proposal reaches the configuration - the one number, on record - and hmh evolve --undo-part takes it back', { timeout: 300_000 }, async () => {
-  const root = mkdtempSync(join(tmpdir(), 'hmh-part-gate-cli-'));
+/** A home for a cycle with the gate of a part: the scripted model, the second manager, one task of two pairs - and the gate as `onFew` says. By default a proposal read on two pairs is not applied: the gate is registered for sixty. */
+async function gateHome(root: string, model: { url: string }, onFew?: boolean): Promise<{ home: string; gate: Record<string, unknown> }> {
   const home = join(root, 'home');
+  mkdirSync(join(home, 'insights'), { recursive: true });
+  writeFileSync(join(home, 'insights', 'insights.jsonl'), '', 'utf8');
+  const set = await taskSet(root, TRUTH);
+  const gate: Record<string, unknown> = { tasks: set, maxTokens: 5_000_000, repeats: 2, ...(onFew !== undefined ? { applyOnFewPairs: onFew } : {}) };
+  writeFileSync(join(home, 'config.json'), JSON.stringify({
+    provider: { baseUrl: model.url, apiKey: KEY, model: 'scripted', contextWindow: SMALL_WINDOW },
+    contextManager: { mode: 'v2' },
+    evolution: { parts: { gate } },
+  }, null, 2), 'utf8');
+  return { home, gate };
+}
+
+test('hmh evolve with the gate of a part: a proposal read on two pairs is not applied - too few pairs, the gate being registered for sixty - and the configuration is as it was', { timeout: 300_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hmh-part-gate-few-cli-'));
   const model = await oneCycleModel();
   try {
-    mkdirSync(join(home, 'insights'), { recursive: true });
-    writeFileSync(join(home, 'insights', 'insights.jsonl'), '', 'utf8');
-    const set = await taskSet(root, TRUTH);
-    writeFileSync(join(home, 'config.json'), JSON.stringify({
-      provider: { baseUrl: model.url, apiKey: KEY, model: 'scripted', contextWindow: SMALL_WINDOW },
-      contextManager: { mode: 'v2' },
-      evolution: { parts: { gate: { tasks: set, maxTokens: 5_000_000, repeats: 2 } } },
-    }, null, 2), 'utf8');
+    const { home } = await gateHome(root, model);
+    const asItWas = readFileSync(join(home, 'config.json'), 'utf8');
+    const read = await cli(['evolve'], home);
+    assert.equal(read.code, 0, plain(read.out + read.err).slice(-2500));
+    const out = plain(read.out);
+    assert.match(out, /the gate of the part: too few pairs - not worse on 1 task\(s\) in play, but only 2 pairs over them: only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always \(simulated\); nothing is applied \(the candidate \d+ tokens against \d+, \d+ compactions against \d+\)/);
+    assert.match(out, /part-evolution proposed: .* - not applied: the gate of the part did not keep it: too few pairs/);
+    assert.equal(readFileSync(join(home, 'config.json'), 'utf8'), asItWas, 'the file is byte for byte as it was');
+    assert.ok(!existsSync(join(home, 'evolution', 'parts-applied.jsonl')), 'nothing applied, so nothing recorded as applied');
+    // the cycle's own record: what was in play, and how many pairs it was read on
+    const line = JSON.parse(readFileSync(join(home, 'evolution', 'parts.jsonl'), 'utf8').trim()) as { gate: { reading: string; inPlay: string[]; notInPlay: string[]; pairs: number; each: Array<{ task: string }> } };
+    assert.deepEqual([line.gate.reading, line.gate.inPlay, line.gate.notInPlay, line.gate.pairs], ['too few pairs', [line.gate.each[0]!.task], [], 2]);
+  } finally { await model.close(); rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('hmh evolve with the gate of a part, asked to apply on few pairs: a kept proposal reaches the configuration - the one number, on record - and hmh evolve --undo-part takes it back', { timeout: 300_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hmh-part-gate-cli-'));
+  const model = await oneCycleModel();
+  try {
+    const { home, gate } = await gateHome(root, model, true);
     const applied = await cli(['evolve'], home);
     assert.equal(applied.code, 0, plain(applied.out + applied.err).slice(-2500));
     const out = plain(applied.out);
-    assert.match(out, /the gate of the part: kept - not worse on 1 task\(s\); the candidate \d+ tokens against \d+, \d+ compactions against \d+/);
+    assert.match(out, /the gate of the part: kept - not worse on 1 task\(s\) in play; 2 pairs; the candidate \d+ tokens against \d+, \d+ compactions against \d+; [0-9.]+ times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked/);
     assert.match(out, /part-evolution applied: summarizeChunkChars 6000 -> 12000 \(settings the defaults -> settings [0-9a-f]{8}\); hmh evolve --undo-part takes it back/);
     assert.match(out, /part-evolution proposed: .* - applied/);
     // the configuration: the one number, and the rest as it was
     const after = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8')) as Record<string, any>;
     assert.deepEqual(after.contextManager, { mode: 'v2', summarizeChunkChars: 12_000 });
-    assert.deepEqual([after.provider.baseUrl, after.provider.contextWindow, after.evolution], [model.url, SMALL_WINDOW, { parts: { gate: { tasks: set, maxTokens: 5_000_000, repeats: 2 } } }]);
+    assert.deepEqual([after.provider.baseUrl, after.provider.contextWindow, after.evolution], [model.url, SMALL_WINDOW, { parts: { gate } }]);
     const lines = readFileSync(join(home, 'evolution', 'parts-applied.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, any>);
     assert.deepEqual([lines.length, lines[0]!.change, lines[0]!.before, lines[0]!.after.version, lines[0]!.gate.reading], [1, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 }, { settings: {}, version: null }, contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 }), 'kept']);
     // the gate's runs: two pairs, each arm under its setting, each compacted
