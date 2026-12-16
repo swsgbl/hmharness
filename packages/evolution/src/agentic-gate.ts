@@ -317,6 +317,11 @@ const byPlay = (each: readonly AgenticGateVerdict[]): { inPlay: string[]; notInP
 
 const pairWord = (n: number): string => `${n} pair${n === 1 ? '' : 's'}`;
 
+/** Said when the tasks in play are too few for the pairs the gate is registered for, however many repeats a reading takes (at most MAX_REPEATS pairs a task): such a directory is read on few pairs every time, and only tasks under which the part is in play change that. Nothing, when the tasks in play can make the pairs. */
+const shortDirectory = (inPlay: number): string => inPlay * MAX_REPEATS >= MIN_PAIRED_TRIALS
+  ? ''
+  : `; with ${inPlay} task(s) in play the directory can make at most ${inPlay * MAX_REPEATS} pairs (${MAX_REPEATS} a task at the most): never the ${MIN_PAIRED_TRIALS} the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are`;
+
 /** A part's proposal read on real tasks: every task of the directory under both settings, paired, as a carried task is; then the whole of it - not worse on any task under which the part was in play, the part in play in at least one run, the cost within what was allowed, and enough pairs over the tasks in play for the reading to be one. The set is checked without a model first, and one bad task means nothing is spent on any. */
 export async function judgePartSetting(gate: PartGate, say: (line: string) => void = () => undefined): Promise<PartGateVerdict | { refused: string }> {
   const set = await gate.executor.tasks(gate.opts.tasks);
@@ -369,11 +374,11 @@ function readPartGate(tasks: string, each: AgenticGateVerdict[], opts: PartGateO
     // not worse is not "for": the gate is registered for MIN_PAIRED_TRIALS pairs, and on fewer it says
     // how weak it is - a person's configuration is not changed on that
     out.reading = 'too few pairs';
-    out.reason = `not worse on ${out.inPlay.length} task(s) in play, but only ${pairWord(out.pairs)} over them: ${weakNote(out.pairs)}; nothing is applied (${tally()})${apart()}`;
+    out.reason = `not worse on ${out.inPlay.length} task(s) in play, but only ${pairWord(out.pairs)} over them: ${weakNote(out.pairs)}; nothing is applied (${tally()})${apart()}${shortDirectory(out.inPlay.length)}`;
   } else {
     out.reading = 'kept';
     const better = each.filter((v) => play.counted(v) && v.reading === 'better').length;
-    const few = out.pairs < MIN_PAIRED_TRIALS ? `; kept on ${pairWord(out.pairs)}, under the ${MIN_PAIRED_TRIALS} the gate is registered for, as the home asked` : '';
+    const few = out.pairs < MIN_PAIRED_TRIALS ? `; kept on ${pairWord(out.pairs)}, under the ${MIN_PAIRED_TRIALS} the gate is registered for, as the home asked${shortDirectory(out.inPlay.length)}` : '';
     out.reason = `not worse on ${out.inPlay.length} task(s) in play${better ? `, better on ${better}` : ''}; ${pairWord(out.pairs)}${apart()}; ${tally()}; ${costRatio.toFixed(2)} times the tokens${few}`;
   }
   say(`  the gate of the part: ${out.reading} - ${out.reason}`);

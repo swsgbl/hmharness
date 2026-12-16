@@ -397,9 +397,10 @@ test('in a cycle with the gate of the part given, and asked to apply on few pair
     assert.deepEqual([lines.length, lines[0]!.change, lines[0]!.before, lines[0]!.after, lines[0]!.gate.reading], [1, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 }, { settings: {}, version: null }, { settings: { summarizeChunkChars: 12_000 }, version: WIDE }, 'kept']);
     const line = JSON.parse(parts!.trim()) as Record<string, any>;
     assert.deepEqual([line.status, line.gate.reading, line.gate.compactions, line.applied.before, line.applied.after, line.notApplied], ['proposed', 'kept', { evolved: 4, control: 4 }, null, WIDE, undefined]);
-    // the record says how few the pairs were, and that the home asked
+    // the record says how few the pairs were, that the home asked - and that two tasks in play can never make the 60
     assert.deepEqual([line.gate.inPlay, line.gate.notInPlay, line.gate.pairs], [['t1', 't2'], [], 4]);
-    assert.match(String(lines[0]!.gate.reason), /; kept on 4 pairs, under the 60 the gate is registered for, as the home asked$/);
+    assert.match(String(lines[0]!.gate.reason), /; kept on 4 pairs, under the 60 the gate is registered for, as the home asked/);
+    assert.ok(String(lines[0]!.gate.reason).endsWith('; with 2 task(s) in play the directory can make at most 12 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are'));
     // said: the gate's reading, the application, and the end of the step
     assert.ok(said.some((l) => l.startsWith('  the gate of the part: kept - ')), saidOf(said));
     assert.ok(said.some((l) => l.startsWith('  part-evolution applied: summarizeChunkChars 6000 -> 12000 (settings the defaults -> settings ') && l.endsWith('); hmh evolve --undo-part takes it back')), saidOf(said));
