@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   GOAL_CONSTRAINT_MAX, GOAL_OUTCOME_MAX, canTransitionGoal, clearBeat, createGoal, deleteGoal, drainInbox,
-  exhaustedBudget, listGoals, logGoal, makeGoal, newGoalId, readBeat, readGoal, sayToGoal, transitionGoal, updateGoal, writeBeat,
+  exhaustedBudget, listGoals, logGoal, makeGoal, newGoalId, readBeat, readGoal, sayToGoal, setGoalWritePatienceForTests, transitionGoal, updateGoal, writeBeat,
   type GoalStatus,
 } from '../goals.ts';
 
@@ -196,12 +196,12 @@ function holdFor(file: string, ms: number): { held: Promise<void>; gone: Promise
   return { held: new Promise((r) => child.stdout!.once('data', () => r())), gone: new Promise((r) => child.once('exit', () => r())) };
 }
 
-test('a file held by another program for a moment is waited for, and two changes made at once both land - one on top of the other, never over it', { skip: process.platform === 'win32' ? false : 'the hold is a Windows thing' }, async () => {
+test('a file held by another program for two seconds is waited for, and two changes made at once both land - one on top of the other, never over it', { skip: process.platform === 'win32' ? false : 'the hold is a Windows thing' }, async () => {
   await withHome(async (home) => {
     const goal = await createGoal(home, { outcome: 'a', workspace: 'G:/w' });
     const file = join(home, 'goals', `${goal.id}.json`);
-    // for more than half a second nothing can replace the file: both writes wait for that to pass
-    const hold = holdFor(file, 700);
+    // for two seconds nothing can replace the file - longer than the 1.4 seconds of patience this once had - and both writes wait for that to pass
+    const hold = holdFor(file, 2_000);
     await hold.held;
     const t0 = Date.now();
     const first = updateGoal(home, goal.id, (g) => logGoal(g, 'first'));
@@ -209,13 +209,37 @@ test('a file held by another program for a moment is waited for, and two changes
     const second = updateGoal(home, goal.id, (g) => logGoal(g, 'second'));
     const [a, b] = await Promise.all([first, second]);
     await hold.gone;
-    assert.ok(Date.now() - t0 >= 300, 'the writes waited for the hold to pass');
+    assert.ok(Date.now() - t0 >= 1_500, 'the writes waited for the hold to pass');
     const stood = (await readGoal(home, goal.id))!.log.map((l) => l.event);
     assert.deepEqual(stood.slice(-2).sort(), ['first', 'second'], stood.join(','));
     // each caller is given the goal as its own change left it
     assert.ok(a!.log.some((l) => l.event === 'first') && b!.log.some((l) => l.event === 'second'));
     assert.deepEqual((await readdir(join(home, 'goals'))).filter((n) => n.endsWith('.tmp')), [], 'nothing temporary is left');
   });
+});
+
+test('a hold that does not end is thrown as it was, nothing temporary is left behind, and the goal is as it was', { skip: process.platform === 'win32' ? false : 'the hold is a Windows thing' }, async () => {
+  // a patience far shorter than the hold: the standard one is five seconds, and no test waits that long
+  const stood = setGoalWritePatienceForTests(200);
+  try {
+    await withHome(async (home) => {
+      const goal = await createGoal(home, { outcome: 'a', workspace: 'G:/w' });
+      const file = join(home, 'goals', `${goal.id}.json`);
+      const hold = holdFor(file, 1_200);
+      await hold.held;
+      await assert.rejects(updateGoal(home, goal.id, (g) => logGoal(g, 'never')), (err: NodeJS.ErrnoException) => err.code === 'EPERM' || err.code === 'EBUSY');
+      assert.deepEqual((await readdir(join(home, 'goals'))).filter((n) => n.endsWith('.tmp')), [], 'nothing temporary is left');
+      await hold.gone;
+      assert.deepEqual(await readGoal(home, goal.id), goal, 'the goal is as it was');
+    });
+  } finally { setGoalWritePatienceForTests(stood); }
+});
+
+test('the patience set for a test is the standard one again on null, and what stood before is returned', () => {
+  const stood = setGoalWritePatienceForTests(200);
+  try {
+    assert.deepEqual([setGoalWritePatienceForTests(null), setGoalWritePatienceForTests(300), setGoalWritePatienceForTests(null)], [200, 5_000, 300]);
+  } finally { setGoalWritePatienceForTests(stood); }
 });
 
 test('what the user says is queued for the next look, in order, and each look takes only what came before it', async () => {
