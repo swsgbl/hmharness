@@ -41,6 +41,16 @@ const edits = [
 ];
 // ---- validate everything in memory first ----
 const done = [];
+// the website guard's mutation script anchors its test-count mutants on the figure the FAQ quotes (three
+// places): the anchor moves with the release, and the script says so by throwing when it is gone
+{
+  const file = 'scripts/check-website.mutants.cjs';
+  const t = readFileSync(file, 'utf8');
+  const from = '1364 个单元测试门禁';
+  const n = t.split(from).length - 1;
+  if (n !== 3) throw new Error(`${file}: the test-count anchor is not there 3 times (found ${n})`);
+  done.push([file, t.split(from).join(`${CI.tests} 个单元测试门禁`)]);
+}
 for (const [file, pairs] of edits) {
   let t = readFileSync(file, 'utf8');
   for (const [from, to] of pairs) {
