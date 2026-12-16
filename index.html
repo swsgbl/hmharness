@@ -19,7 +19,7 @@
 {"@context":"https://schema.org","@type":"WebSite","name":"hmharness","url":"https://swsgbl.github.io/hmharness/","description":"自进化的鸿蒙开发智能体框架(开源 MIT)","inLanguage":"zh-CN"}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"hmharness","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.23.62","description":"开源鸿蒙开发智能体框架,跨环境 Cognitive Runtime:零 IDE 终端跑通建工程、构建、签名、装机、日志全流程,带双门禁可审计自进化与 MCP 双向生态;认知层(世界模型/校准/探索/迁移)从经验中学习,有学习曲线为证。","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","programmingLanguage":"TypeScript, Node.js","installUrl":"https://www.npmjs.com/package/@hmharness/cli","author":{"@type":"Organization","name":"hmharness contributors","url":"https://github.com/swsgbl/hmharness"},"sameAs":["https://github.com/swsgbl/hmharness","https://www.npmjs.com/package/@hmharness/cli","https://ndtool.cn/hmharness/"]}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"hmharness","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"0.24.0","description":"开源鸿蒙开发智能体框架,跨环境 Cognitive Runtime:零 IDE 终端跑通建工程、构建、签名、装机、日志全流程,带双门禁可审计自进化与 MCP 双向生态;认知层(世界模型/校准/探索/迁移)从经验中学习,有学习曲线为证。","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","programmingLanguage":"TypeScript, Node.js","installUrl":"https://www.npmjs.com/package/@hmharness/cli","author":{"@type":"Organization","name":"hmharness contributors","url":"https://github.com/swsgbl/hmharness"},"sameAs":["https://github.com/swsgbl/hmharness","https://www.npmjs.com/package/@hmharness/cli","https://ndtool.cn/hmharness/"]}
 </script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230B1E3A'/><circle cx='32' cy='18' r='9' fill='%234FD8EB'/><text x='32' y='52' font-size='26' font-weight='bold' text-anchor='middle' fill='white' font-family='monospace'>hm</text></svg>">
 <script>(function(){try{var s=localStorage.getItem('hmh-theme');document.documentElement.dataset.theme=s==='light'||s==='dark'?s:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}catch(e){}})();</script>
@@ -390,7 +390,7 @@ section{position:relative}
     <div class="card"><div class="ic"><i data-icon="layers" aria-hidden="true"></i></div><h3 data-i18n="c1_h">参数化工程脚手架</h3><p data-i18n="c1_p"><code>harmony_project_create</code> 一次调用生成多页面 + feature HAP + har 库的任意结构;hvigor 真实构建验证。</p></div>
     <div class="card"><div class="ic"><i data-icon="monitor" aria-hidden="true"></i></div><h3 data-i18n="c2_h">模拟器全生命周期(零 IDE)</h3><p data-i18n="c2_p"><code>harmony_emulator_*</code> 直接驱动官方无头 CLI:发现/目录/创建/启动/停止/删除,全系机型与变体即刻部署,无需打开 DevEco Studio。</p></div>
     <div class="card"><div class="ic"><i data-icon="box" aria-hidden="true"></i></div><h3 data-i18n="c3_h">构建 · 装机 · 运行</h3><p data-i18n="c3_p">hvigor 构建、hdc 安装/启动/日志/卸载、仓颉 <code>cjpm</code> 构建、官方 <code>codelinter</code> 门禁 —— 设备写操作全部走审批。</p></div>
-    <div class="card"><div class="ic"><i data-icon="refresh" aria-hidden="true"></i></div><h3 data-i18n="c4_h">自进化双门禁</h3><p data-i18n="c4_p">洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ impact 判定(≥8 会话且 ≥10% 差才转正,有害即退役)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。</p></div>
+    <div class="card"><div class="ic"><i data-icon="refresh" aria-hidden="true"></i></div><h3 data-i18n="c4_h">自进化双门禁</h3><p data-i18n="c4_p">洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ 金丝雀试验(点名失败模式的金丝雀在实验组攒到 30/60/90/120/150 条记录时各看一次,整场试验误晋升、误退休各至多 2.5%,每次试验都会结束;没点名的旧金丝雀仍按原规则)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。</p></div>
     <div class="card"><div class="ic"><i data-icon="plug" aria-hidden="true"></i></div><h3 data-i18n="c5_h">MCP 双向生态</h3><p data-i18n="c5_p">客户端:手写零依赖(stdio + Streamable HTTP),5800+ 社区服务器即插即用;服务器:<code>hmh mcp-serve</code> 把鸿蒙工具链以原生工具供给 Claude Code / Codex / 任意 MCP 宿主,按工具名粒度豁免审批。</p></div>
     <div class="card"><div class="ic"><i data-icon="radar" aria-hidden="true"></i></div><h3 data-i18n="c6_h">运维看家(生态雷达)</h3><p data-i18n="c6_p">8 源开源鸿蒙雷达每日 diff 脚手架与门禁假设,模型写简报、模板降级;issue 流 AI 只起草、人批准才发布,draft PR + 身份署名。</p></div>
     <div class="card"><div class="ic"><i data-icon="terminal" aria-hidden="true"></i></div><h3 data-i18n="c7_h">双前端</h3><p data-i18n="c7_p">全屏 TUI(斜杠面板 ↑↓ 选择、滚轮翻页、<code>/resume</code> 会话恢复选择器、右对齐输入气泡、内置更新提醒)+ Web(浏览器审批、会话回放、<b>工作区</b>切换);<code>hmh tui</code> 一条命令自动带起网页端。</p></div>
@@ -417,7 +417,7 @@ section{position:relative}
   <div class="stats" data-anim="stats">
     <div class="stat"><b>16</b><span data-i18n="s1">单仓 16 包</span></div>
     <div class="stat"><b>0</b><span data-i18n="s2">运行时依赖(内核)</span></div>
-    <div class="stat"><b>1364</b><span data-i18n="s3">单元测试(1363 通过/1 跳过)</span></div>
+    <div class="stat"><b>1846</b><span data-i18n="s3">单元测试(1845 通过/1 跳过)</span></div>
     <div class="stat"><b>5</b><span data-i18n="s4">环境适配器</span></div>
   </div>
 </div></section>
@@ -644,7 +644,7 @@ const I18N = {
     c1_h: '参数化工程脚手架', c1_p: '<code>harmony_project_create</code> 一次调用生成多页面 + feature HAP + har 库的任意结构;hvigor 真实构建验证。',
     c2_h: '模拟器全生命周期(零 IDE)', c2_p: '<code>harmony_emulator_*</code> 直接驱动官方无头 CLI:发现/目录/创建/启动/停止/删除,全系机型与变体即刻部署,无需打开 DevEco Studio。',
     c3_h: '构建 · 装机 · 运行', c3_p: 'hvigor 构建、hdc 安装/启动/日志/卸载、仓颉 <code>cjpm</code> 构建、官方 <code>codelinter</code> 门禁 —— 设备写操作全部走审批。',
-    c4_h: '自进化双门禁', c4_p: '洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ impact 判定(≥8 会话且 ≥10% 差才转正,有害即退役)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。',
+    c4_h: '自进化双门禁', c4_p: '洞察挖掘 → 技能提案 → 训练门 A/B 基准(双样本,运气过不了门)→ 晋升进<b>金丝雀</b>(20% 会话采样)→ 金丝雀试验(点名失败模式的金丝雀在实验组攒到 30/60/90/120/150 条记录时各看一次,整场试验误晋升、误退休各至多 2.5%,每次试验都会结束;没点名的旧金丝雀仍按原规则)→ 回归即回滚;判定记录原样发布在<a href="evidence/">证据页</a>。',
     c5_h: 'MCP 双向生态', c5_p: '客户端:手写零依赖(stdio + Streamable HTTP),5800+ 社区服务器即插即用;服务器:<code>hmh mcp-serve</code> 把鸿蒙工具链以原生工具供给 Claude Code / Codex / 任意 MCP 宿主,按工具名粒度豁免审批。',
     c6_h: '运维看家(生态雷达)', c6_p: '8 源开源鸿蒙雷达每日 diff 脚手架与门禁假设,模型写简报、模板降级;issue 流 AI 只起草、人批准才发布,draft PR + 身份署名。',
     c7_h: '双前端', c7_p: '全屏 TUI(斜杠面板 ↑↓ 选择、滚轮翻页、<code>/resume</code> 会话恢复选择器、右对齐输入气泡、内置更新提醒)+ Web(浏览器审批、会话回放、<b>工作区</b>切换);<code>hmh tui</code> 一条命令自动带起网页端。',
@@ -659,7 +659,7 @@ const I18N = {
     cg4_h: '五层记忆 + 数据治理', cg4_p: 'working/episodic/semantic/procedural/world 五层,只增不删+完整溯源(来源/会话/环境/时间);矛盾检测打标待审;<code>cognitive export</code> 单文件全量导出、<code>purge</code> 显式确认删除。',
     cg5_h: '多智能体治理', cg5_p: 'spawn_agent 全部走角色契约拓扑 + 共享预算 + 跨进程不可变审计(<code>multi-agent.jsonl</code>);supervisor 可看心跳/超时/取消级联。',
     cg6_h: '手机远程控制', cg6_p: 'WiFi 扫码直连(免密)+ cloudflared 免费隧道互联网模式(6 位配对密码);配对会话持久化,服务器重启不重扫;断线自动重连。',
-    s1: '单仓 16 包', s2: '运行时依赖(内核)', s3: '单元测试(1363 通过/1 跳过)', s4: '环境适配器',
+    s1: '单仓 16 包', s2: '运行时依赖(内核)', s3: '单元测试(1845 通过/1 跳过)', s4: '环境适配器',
     ins_title: '四步上手',
     ins_desc: 'Node ≥ 22 + 鸿蒙工具链(hvigorw / hdc / DevEco 或命令行等价物)。任意 OpenAI 兼容厂商均可。',
     os_label: '操作系统', route_label: '安装路线',
@@ -756,7 +756,7 @@ const I18N = {
     c1_h: 'Parameterized Scaffolding', c1_p: '<code>harmony_project_create</code> generates any structure of multi-page + feature HAP + HAR libraries in one call; verified against real hvigor builds.',
     c2_h: 'Full Emulator Lifecycle, No IDE', c2_p: '<code>harmony_emulator_*</code> drives the official headless CLI directly: discover / catalog / create / start / stop / delete — every device model and variant on demand, without opening DevEco Studio.',
     c3_h: 'Build · Install · Run', c3_p: 'hvigor builds, hdc install/launch/logs/uninstall, Cangjie <code>cjpm</code> builds, and the official <code>codelinter</code> gate — every device write goes through approval.',
-    c4_h: 'Self-Evolution, Double-Gated', c4_p: 'Insight mining → skill proposals → training gate A/B bench (double-sampled — luck cannot pass) → promoted to a <b>canary</b> (20% of sessions) → impact verdict (full activation only on ≥8 sessions and ≥10% delta; harmful ones are retired) → instant rollback on regression. Every verdict is published verbatim on the <a href="evidence/">evidence page</a>.',
+    c4_h: 'Self-Evolution, Double-Gated', c4_p: 'Insight mining → skill proposals → training gate A/B bench (double-sampled — luck cannot pass) → promoted to a <b>canary</b> (20% of sessions) → canary trial (a canary that names its failure mode is looked at when its exposed group reaches 30/60/90/120/150 records; at most 2.5% wrong promotions and 2.5% wrong retirements over a whole trial; every trial ends; older canaries that name no failure mode keep their rule) → instant rollback on regression. Every verdict is published verbatim on the <a href="evidence/">evidence page</a>.',
     c5_h: 'MCP, Both Ways', c5_p: 'Client: hand-written zero-dependency (stdio + Streamable HTTP), 5,800+ community servers plug and play. Server: <code>hmh mcp-serve</code> exposes the HarmonyOS toolchain as native tools for Claude Code / Codex / any MCP host, with per-tool-name approval exemptions.',
     c6_h: 'Ops Keeper (Ecosystem Radar)', c6_p: 'An 8-source OpenHarmony radar diffs our scaffold & gate assumptions daily; model-written briefs with template fallback. The issue flow drafts replies and ships only human-approved draft PRs with AI attribution.',
     c7_h: 'Two Frontends', c7_p: 'A fullscreen TUI (slash palette with arrow keys, mouse-wheel transcript, <code>/resume</code> session picker, right-aligned user bubbles, built-in update reminder) and a web UI (browser approvals, session replay, <b>workspaces</b>). <code>hmh tui</code> brings the web UI up automatically.',

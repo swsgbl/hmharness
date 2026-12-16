@@ -26,7 +26,7 @@
   "name": "hmharness",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.23.62",
+  "softwareVersion": "0.24.0",
   "description": "开源鸿蒙开发智能体框架：零 IDE 终端跑通建工程、构建、签名、装机、日志全流程，带双门禁可审计自进化、认知层（世界模型/五层记忆/校准维，四环境学习曲线 improving）与 MCP 双向生态。",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "license": "https://opensource.org/licenses/MIT",
@@ -78,7 +78,7 @@
     {
       "@type": "Question",
       "name": "hmharness 的「自进化」是真的吗？",
-      "acceptedAnswer": { "@type": "Answer", "text": "机制真实、效果诚实。技能晋升要过双门禁（A/B 双样本基准 + 保留门）再进金丝雀（20% 会话），≥8 会话且 ≥10% 差才转正，回归即回滚。连续 3 个月的公开数据集显示：月 1 零统计可靠晋升（门在正确拒绝噪声）但自暴露修复 7 个生产缺陷；月 2 修复 8 个；月 3 零生产缺陷、首次 REJECT 判定、首个跨尺度稳定正效应（真实但小：恰好 1 个中文精确输出案例，×3 复现）。「越用越聪明」尚未证实，被证实的是门与审计在正确工作——全部判定记录与原始日志原样公开在证据页。补充（2026-09）：认知维度拆到可测的校准维后，自进化首次有了持续为正的读数——预测可靠度学习曲线 terminal +8.3%~+39.8%、harmonyos +11.7% 均 improving。" }
+      "acceptedAnswer": { "@type": "Answer", "text": "机制真实、效果诚实。技能晋升要过双门禁（A/B 双样本基准 + 保留门）再进金丝雀（20% 会话），点名失败模式的金丝雀按一场事先写定的序贯试验判（实验组攒到 30/60/90/120/150 条记录时各看一次，整场试验误晋升、误退休各至多 2.5%，每次试验都会结束；没点名的旧金丝雀仍按原规则），回归即回滚。连续 3 个月的公开数据集显示：月 1 零统计可靠晋升（门在正确拒绝噪声）但自暴露修复 7 个生产缺陷；月 2 修复 8 个；月 3 零生产缺陷、首次 REJECT 判定、首个跨尺度稳定正效应（真实但小：恰好 1 个中文精确输出案例，×3 复现）。「越用越聪明」尚未证实，被证实的是门与审计在正确工作——全部判定记录与原始日志原样公开在证据页。补充（2026-09）：认知维度拆到可测的校准维后，自进化首次有了持续为正的读数——预测可靠度学习曲线 terminal +8.3%~+39.8%、harmonyos +11.7% 均 improving。" }
     },
     {
       "@type": "Question",
@@ -200,7 +200,7 @@
     <div class="qa-head"><h2><a class="qn" href="#what-is-hmharness">Q1</a>hmharness 是什么？</h2>
     <div class="qa-tools"><button class="copy" type="button" data-link="what-is-hmharness"><i data-icon="link" aria-hidden="true"></i><span class="label">复制链接</span></button></div></div>
   <div class="tldr"><span class="tldr-label">一句话答案</span>hmharness 是一个开源（MIT 协议）的鸿蒙 HarmonyOS/OpenHarmony 开发智能体框架：终端一句话跑通「建工程 → 构建 → 签名 → 装机 → 日志」全流程，不打开 DevEco Studio、不登录华为账号、模型任意换，且自带可审计的自进化机制。</div>
-  <p>安装即用：<code>npm install -g @hmharness/cli</code>（Node >= 22）→ <code>hmh init</code> → 配置任意 OpenAI 兼容厂商 → <code>hmh "创建一个双页面工程，构建签名装到模拟器跑起来"</code>。单仓 16 包（含 cognitive 认知层与 environments 环境适配）、内核 0 运行时依赖、1364 个单元测试门禁（最新 CI：1363 通过 / 1 跳过）；CLI / TUI / Web 三前端，zh/en 双语。</p>
+  <p>安装即用：<code>npm install -g @hmharness/cli</code>（Node >= 22）→ <code>hmh init</code> → 配置任意 OpenAI 兼容厂商 → <code>hmh "创建一个双页面工程，构建签名装到模拟器跑起来"</code>。单仓 16 包（含 cognitive 认知层与 environments 环境适配）、内核 0 运行时依赖、1846 个单元测试门禁（最新 CI：1845 通过 / 1 跳过）；CLI / TUI / Web 三前端，zh/en 双语。</p>
   <p class="src"><b>出处：</b><a href="https://github.com/swsgbl/hmharness/blob/main/README.md">README</a> · <a href="./">官网首页</a></p>
 </section>
 
@@ -247,7 +247,7 @@
 <section class="qa" id="self-evolution">
     <div class="qa-head"><h2><a class="qn" href="#self-evolution">Q7</a>hmharness 的「自进化」是真的吗？</h2>
     <div class="qa-tools"><button class="copy" type="button" data-link="self-evolution"><i data-icon="link" aria-hidden="true"></i><span class="label">复制链接</span></button></div></div>
-  <div class="tldr"><span class="tldr-label">一句话答案</span>机制真实、效果诚实：技能晋升要过双门禁（A/B 双样本基准 + 防背题保留门）再进金丝雀（20% 会话对照），≥8 会话且 ≥10% 差才转正，回归即回滚。连续 3 个月公开数据集的结论是——零统计可靠晋升（门在正确拒绝噪声），但自暴露并修复了 7+8+0 个生产缺陷，月 3 首次出现跨尺度稳定正效应（真实但小）。</div>
+  <div class="tldr"><span class="tldr-label">一句话答案</span>机制真实、效果诚实：技能晋升要过双门禁（A/B 双样本基准 + 防背题保留门）再进金丝雀（20% 会话对照），点名失败模式的金丝雀按一场事先写定的序贯试验判（整场试验误晋升、误退休各至多 2.5%），回归即回滚。连续 3 个月公开数据集的结论是——零统计可靠晋升（门在正确拒绝噪声），但自暴露并修复了 7+8+0 个生产缺陷，月 3 首次出现跨尺度稳定正效应（真实但小）。</div>
   <p>逐月事实：月 1 修复 7 个生产缺陷、零晋升；月 2 修复 8 个、门持续拒绝；月 3（2026-09-15 复盘）零生产缺陷、程序史首个 REJECT 行动判定、首个跨 4 报告 ×3 复现的正效应——恰好 1 个中文精确输出案例，不足以过 10% 门。「越用越聪明」尚未被证实，被证实的是门与审计面在正确工作；全部判定记录、被拒候选与原始日志<a href="evidence/">原样公开</a>。代码级自进化默认关闭，只允许改 <code>packages/*/src/*.ts</code>、永禁内核循环。</p>
   <p>认知维度补充（2026-09/10 更新）：0.23.x 系列把「学习」拆到可测的校准维后，自进化首次有了持续为正的读数——预测可靠度学习曲线 terminal +5.9%、harmonyos +14.4%、browser +37.6%（无头 Chrome CDP 探索）、arc3 +76.2%（LLM 实玩轨迹，样本薄）均 improving，desktop 1.00 flat 是确定性工具的完美校准（<code>hmh cognitive calibration --trend</code> 可复现），迁移实验中校准差 +0.4166 为纯 harness 净贡献（LLM 未参与）。详见 <a href="#cognitive-what">Q11</a>。</p>
   <p class="src"><b>出处：</b><a href="https://github.com/swsgbl/hmharness/blob/main/docs/SELFFEED-month3-final-review.md">SELFFEED 月 3 终局复盘</a> · <a href="evidence/ds-2026-09/">首月数据集</a></p>
