@@ -9,15 +9,17 @@
  * they were published, by inequalities where a longer system prompt could move
  * the moment of a pruning. The held-out session is held out from tuning, not
  * from these tests: they say that it leaves room above and below the defaults,
- * that it tells a setting that sees more from one that keeps less, and that an
- * instruction file above the reading's home changes nothing.
+ * that it tells a setting that sees more from one that keeps less. The workshop
+ * is where a part's setting is tuned: room above the defaults. And the reading
+ * inherits nothing: no row is given what another left, and an instruction file
+ * above the reading's home changes nothing.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readContextManagement, readingText, readingVerdict, sideCallKind, READING_ROWS, READING_SESSIONS, type ReadingReport, type ReadingRow, type ReadingRowSpec } from '../context-reading.ts';
+import { readContextManagement, readPartControl, readPartSetting, readingText, readingVerdict, sideCallKind, READING_ROWS, READING_SESSIONS, type ReadingReport, type ReadingRow, type ReadingRowSpec } from '../context-reading.ts';
 import { DIGEST_ASK } from '../runner.ts';
 import { handoffPrompt } from '@hmharness/kernel';
 import { shortHash } from '../parts.ts';
@@ -31,12 +33,15 @@ const row = (report: ReadingReport, session: string, name: string): ReadingRow =
 };
 
 const wide: ReadingRowSpec = { name: 'wide', contextManager: { mode: 'v2', summarizeChunkChars: 20_000 } };
+const wider: ReadingRowSpec = { name: 'wider', contextManager: { mode: 'v2', summarizeChunkChars: 12_000 } };
 const narrow: ReadingRowSpec = { name: 'narrow', contextManager: { mode: 'v2', maxHandoffChars: 500 } };
 const ownDigest: ReadingRowSpec = { name: 'own-digest-prompt', contextManager: { digestPrompt: 'MY OWN DIGEST RULES' } };
 const ownHandoff: ReadingRowSpec = { name: 'own-handoff-prompt', contextManager: { mode: 'v2', handoffPrompt: 'MY OWN HANDOFF RULES' } };
 
 /** The held-out session, read once for the tests that read it: the four rows of the catalogue and four more. */
 const heldOut = await readContextManagement({ sessions: ['held-out'], rows: [...READING_ROWS, wide, narrow, ownDigest, ownHandoff] });
+/** The workshop, read once: the four rows of the catalogue and the wider hook. */
+const workshop = await readContextManagement({ sessions: ['workshop'], rows: [...READING_ROWS, wider] });
 
 test('the tuning session is the published reading: the control and v2 right on all fifty, the prune lowest, the digest between', async () => {
   const report = await readContextManagement({ sessions: ['tuning'] });
@@ -81,18 +86,26 @@ test('the held-out session: another embedding, length and budget, held out; its 
   assert.equal(s.heldOut, true);
   assert.deepEqual([s.turns, s.facts, s.budgetChars], [320, 30, 90_000]);
   assert.deepEqual([...s.probes], [71, 149, 233, 320]);
-  assert.deepEqual(READING_SESSIONS.map((x) => [x.name, x.heldOut, x.turns, x.facts]), [['tuning', false, 200, 20], ['held-out', true, 320, 30]]);
+  assert.deepEqual(READING_SESSIONS.map((x) => [x.name, x.heldOut, x.turns, x.facts]), [['tuning', false, 200, 20], ['workshop', false, 240, 24], ['held-out', true, 320, 30]]);
   const control = row(heldOut, 'held-out', 'control'), prune = row(heldOut, 'held-out', 'prune'), digest = row(heldOut, 'held-out', 'default'), v2 = row(heldOut, 'held-out', 'v2');
   // the control's requests are the largest of any session: the kernel's token valve would stop it before its last probe
   assert.equal(control.complete, true, 'no valve in reach');
   assert.deepEqual(control.probes.map((p) => [p.asked, p.right]), [[6, 6], [13, 13], [22, 22], [30, 30]]);
-  // room below and above the defaults
-  assert.ok(last(prune).right < last(digest).right && last(digest).right < last(v2).right && last(v2).right < 30,
-    `at the last probe: prune ${last(prune).right}, digest ${last(digest).right}, v2 ${last(v2).right} of ${last(v2).asked}`);
-  // the handoff's hook is shown the head and the tail of a long output: the buried facts are the ones it never sees
-  assert.deepEqual(last(v2).missing, [1, 5, 9, 13, 17, 21, 25, 29]);
+  // a fact's place in its output is by its number: 1, 5, 9, ... are buried deep in a row; 3, 7, 11, ... at its tail
+  const buried = (k: number): boolean => k % 4 === 1;
+  const tail = (k: number): boolean => k % 4 === 3;
+  // room below and above the defaults. v2 reads 52 or 53 of 71: its newest buried fact sits at an edge, and a
+  // prompt a few chars longer or shorter moves it (seen while the reading was made machine-independent) - so the
+  // reading is read here by its pattern, and not by that one fact
+  assert.deepEqual([prune.right, digest.right], [18, 35]);
+  assert.ok(v2.right >= 52 && v2.right <= 53, `v2 reads ${v2.right} of 71`);
+  assert.ok(prune.probes.every((p, i) => p.right <= digest.probes[i]!.right && digest.probes[i]!.right <= v2.probes[i]!.right), `at every probe prune <= digest <= v2: ${[prune, digest, v2].map((r) => r.probes.map((p) => p.right).join('/')).join(' against ')}`);
+  assert.ok(last(v2).right < 30, 'and room above: v2 loses some at the last probe');
+  // the handoff's hook is shown the head and the tail of a long output: the buried facts are the ones it never
+  // sees - all but the newest, which the last probe may still find recent enough to be kept whole
+  assert.ok(last(v2).missing.length >= 7 && last(v2).missing.every(buried), `what v2 misses at the last probe: ${last(v2).missing}`);
   // the digest is shown the first 4,000 chars of an evicted output: neither the buried nor the tail
-  assert.deepEqual(last(digest).missing, [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29]);
+  assert.ok(last(digest).missing.length >= 14 && last(digest).missing.every((k) => buried(k) || tail(k)), `what the digest misses: ${last(digest).missing}`);
   // the prune keeps what a headstone keeps: the seven facts in the first rows of a small output, and nothing
   // else - no fact arrived in the last turns, and everything older is a headstone
   assert.equal(last(prune).right, 7, `the prune at the last probe: ${last(prune).right}`);
@@ -104,6 +117,80 @@ test('the held-out session: another embedding, length and budget, held out; its 
   }
   assert.equal(s.controlPerfect, true);
   assert.equal(heldOut.valid, true);
+});
+
+test('the workshop: a second session to tune on, not held out, with room above the defaults - the second context manager loses some of its facts where it loses none on the tuning session, and a wider hook keeps them all', () => {
+  const s = workshop.sessions[0]!;
+  assert.deepEqual([s.heldOut, s.turns, s.facts, s.budgetChars], [false, 240, 24, 75_000]);
+  assert.deepEqual([...s.probes], [61, 127, 191, 240]);
+  const control = row(workshop, 'workshop', 'control'), prune = row(workshop, 'workshop', 'prune'), digest = row(workshop, 'workshop', 'default'), v2 = row(workshop, 'workshop', 'v2'), wider = row(workshop, 'workshop', 'wider');
+  // the instrument on itself
+  assert.equal(control.complete, true);
+  assert.deepEqual(control.probes.map((p) => [p.asked, p.right]), [[5, 5], [12, 12], [18, 18], [24, 24]]);
+  assert.equal(s.controlPerfect, true);
+  // the three ways read apart, as on the other sessions
+  assert.ok(last(prune).right < last(digest).right && last(digest).right < last(v2).right,
+    `at the last probe: prune ${last(prune).right}, digest ${last(digest).right}, v2 ${last(v2).right} of ${last(v2).asked}`);
+  // the room above the default that the tuning session has none of: v2 loses some - a buried fact and never
+  // another - and a neighbour keeps all (44 of 59, probes 4/5 9/12 13/18 18/24, on 2026-12-16)
+  assert.deepEqual([prune.right, digest.right], [15, 30]);
+  assert.ok(v2.right >= 40 && v2.right < 59, `v2 reads ${v2.right} of 59`);
+  assert.ok(last(v2).missing.length >= 4 && last(v2).missing.every((k) => k % 4 === 1), `what v2 misses at the last probe: ${last(v2).missing}`);
+  assert.deepEqual([wider.right, wider.asked, last(wider).missing], [59, 59, []]);
+  assert.ok(wider.sideRequestChars > v2.sideRequestChars, `and the wider hook is asked on more: ${wider.sideRequestChars} against ${v2.sideRequestChars}`);
+  for (const r of s.rows) {
+    assert.deepEqual([r.reason, r.sideCalls.other, r.complete], ['final', 0, true], r.name);
+  }
+  assert.equal(workshop.valid, true);
+});
+
+test('a part is read one setting at a time: the reading of a setting on a session is the row the catalogue read, to a char, and a control reads in full', async () => {
+  const v2 = row(workshop, 'workshop', 'v2');
+  const setting = await readPartSetting({ mode: 'v2' }, 'workshop');
+  assert.equal(setting.name, 'setting');
+  const { name: _name, ...read } = setting;
+  const { name: _catalogueName, ...catalogue } = v2;
+  assert.deepEqual(read, catalogue, 'the same session, the same setting: the same reading, char counts and all');
+  // a setting with a number of its own reads as the catalogue read it under that number
+  const moved = await readPartSetting({ mode: 'v2', summarizeChunkChars: 12_000 }, 'workshop');
+  assert.deepEqual([moved.right, moved.asked, moved.complete, moved.largestRequestChars], [59, 59, true, row(workshop, 'workshop', 'wider').largestRequestChars]);
+  // on a session not held out or on one held out, the control is the instrument on itself
+  const control = await readPartControl('workshop');
+  assert.deepEqual([control.name, control.control, control.right, control.asked, control.complete], ['control', true, 59, 59, true]);
+  const held = await readPartControl('held-out');
+  assert.deepEqual([held.right, held.asked, held.complete], [71, 71, true]);
+});
+
+test('no row is given what another left: a row read after four others is the row read alone in a home, to a char', async () => {
+  // a run leaves an insight in its home, and a run there afterwards is given it; the reading's rows have a home each
+  const alone = await readContextManagement({ sessions: ['workshop'], rows: [READING_ROWS[3]!] });
+  assert.equal(alone.valid, false, 'no control beside it: not a reading that stands - but the row is the row');
+  assert.deepEqual(row(alone, 'workshop', 'v2'), row(workshop, 'workshop', 'v2'));
+});
+
+test('the same on every machine: the prompt names two paths - the run\'s home and the machine\'s - and a reading has both at a length of its own; the machine is told its own again, as is the process', async () => {
+  // the home-directory variable the platform's os.homedir() reads first
+  const name = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+  const machineHome = process.platform === 'win32' ? 'C:\\Users\\somebody-with-a-much-longer-name' : '/home/somebody-with-a-much-longer-name';
+  const prev = process.env[name];
+  const prevHome = process.env.HMH_HOME;
+  const root = await mkdtemp(join(tmpdir(), 'hmh-reading-paths-'));
+  try {
+    process.env[name] = machineHome;
+    const under = async (dir: string): Promise<ReadingRow> => row(await readContextManagement({ sessions: ['workshop'], rows: [READING_ROWS[3]!], scratchDir: dir }), 'workshop', 'v2');
+    // on a machine whose home directory has another length than the one the catalogue was read on: the same reading
+    assert.deepEqual(await under(tmpdir()), row(workshop, 'workshop', 'v2'), 'to a char');
+    // and under two parents of one depth and other lengths: the home made under the longer is shorter by as many chars
+    await mkdir(join(root, 'x'), { recursive: true });
+    await mkdir(join(root, 'a-much-longer-name-for-a-directory'), { recursive: true });
+    const short = await under(join(root, 'x'));
+    assert.deepEqual(await under(join(root, 'a-much-longer-name-for-a-directory')), short, 'to a char');
+    assert.equal(process.env[name], machineHome, 'and the machine is told its own home again');
+    assert.equal(process.env.HMH_HOME, prevHome, 'as the process is told its home again');
+  } finally {
+    if (prev === undefined) delete process.env[name]; else process.env[name] = prev;
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 });
 
 test('the reading tells a setting that sees more from one that keeps less, and a prompt of the configuration\'s own does not blind it', () => {
@@ -174,8 +261,8 @@ test('the text says what the instrument says of itself: a reading that stands, a
   assert.match(good, /会话 tuning:200 轮、20 条要记住的事实、预算 60,000 字 —— 调参可以用它/);
   assert.match(good, /读数成立/);
   assert.doesNotMatch(good, /读数不成立/);
-  const held = readingText(fakeReport([{ ...READING_SESSIONS[1]!, rows: [], controlPerfect: true }]));
-  assert.match(held, /会话 held-out:320 轮、30 条要记住的事实、预算 90,000 字 —— 留出:只用来验收,调参只用 tuning/);
+  const held = readingText(fakeReport([{ ...READING_SESSIONS.find((x) => x.heldOut)!, rows: [], controlPerfect: true }]));
+  assert.match(held, /会话 held-out:320 轮、30 条要记住的事实、预算 90,000 字 —— 留出:只用来验收,调参只用 tuning 和 workshop/);
   const broken = readingText(fakeReport([fakeSession([fakeRow('control', { control: true, complete: false, probes: [] })], false)], { valid: false }));
   assert.match(broken, /对照没有读满 —— 仪器自己坏了,这一段不算读数/);
   assert.match(broken, /读数不成立/);

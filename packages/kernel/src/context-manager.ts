@@ -26,9 +26,10 @@
  * hook, or a hook that fails, leaves the deterministic prune - and what was
  * waiting for the hook waits still.
  */
+import { createHash } from 'node:crypto';
 import { HEADSTONE_CHARS, protectedRange, transcriptChars } from './context.ts';
 import type { RegistryLike } from './loop-types.ts';
-import type { ChatMessage, Tool } from './types.ts';
+import type { ChatMessage, HmhConfig, Tool } from './types.ts';
 
 /** What the last model call measured: the prompt tokens the provider counted, and the chars of the transcript view it was asked on. */
 export interface LastUsage { promptTokens: number; viewChars: number }
@@ -100,6 +101,24 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
     summarizeChunkChars: inRange('summarizeChunkChars', 500, 20_000),
     summarizeMaxChars: inRange('summarizeMaxChars', 1_000, 200_000),
   };
+}
+
+/** The second manager's numeric settings as a configuration has them beyond their defaults, by name and in a fixed order: the setting of the part `context.management`, as content. Nothing on the prune - its only setting is a prompt, and a prompt names itself. A value the manager would read as a default - absent, out of range, or the default itself - is not a setting. */
+export function contextSettingsOf(cm: HmhConfig['contextManager'] | undefined): Partial<ManagerSettings> {
+  if (cm?.mode !== 'v2') return {};
+  const resolved = managerSettings(cm);
+  const out: Partial<ManagerSettings> = {};
+  for (const key of Object.keys(DEFAULT_MANAGER_SETTINGS) as Array<keyof ManagerSettings>) {
+    if (resolved[key] !== DEFAULT_MANAGER_SETTINGS[key]) out[key] = resolved[key];
+  }
+  return out;
+}
+
+/** Eight hex signs of those settings: the part's version. The same setting is always the same name, and a changed setting is a new one. Null at the defaults, and on the prune. */
+export function contextVersionOf(cm: HmhConfig['contextManager'] | undefined): string | null {
+  const settings = contextSettingsOf(cm);
+  const lines = Object.keys(settings).map((key) => `${key}=${JSON.stringify(settings[key as keyof ManagerSettings])}`);
+  return lines.length ? createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 8) : null;
 }
 
 export interface EvictedOutput { id: number; content: string }

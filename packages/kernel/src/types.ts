@@ -190,6 +190,16 @@ export interface HmhConfig {
   evolution?: {
     /** Enable the code-patch (self-modification) step. Default false. */
     autoPatch?: boolean;
+    /** The step that proposes a setting for one part of the harness - today
+     *  the second context manager's. Default false. On, a cycle reads the
+     *  setting in force and each of its neighbours on a scripted session - no
+     *  model is called and no token is spent - and keeps as a proposal the
+     *  neighbour that keeps more facts on the session held out for judging.
+     *  Nothing is written to this configuration by it: the proposal is on the
+     *  cycle's report and in evolution/parts.jsonl. It needs a process that
+     *  can read a part (the cli's), and a run on the second context manager:
+     *  the prune has no setting a scripted session can read. */
+    parts?: boolean;
     /** The gate of a proposal's own task (stage 3.4, fifth part). Off unless
      *  this is set. On, a proposal of the evolution loop may carry a task
      *  that reproduces the failure mode it names, and the candidate is run on

@@ -15,7 +15,7 @@
  */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chat, loadConfig, readConfigObjectSafe, type ProviderConfig } from '@hmharness/kernel';
+import { chat, loadConfig, readConfigObjectSafe, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
 import { listCases, matchCase, seedCases, type BenchCase } from './bench.ts';
 import { baselineOutage, readBaselineHistory, runInterrupted } from './gate-outage.ts';
 import { deleteDraft, listCanary, listDrafts, listSkills, promoteSkill, slotHolder, skillsToPrompt, withdrawPromotion, writeDraft, writeSkillTarget } from './skills.ts';
@@ -26,6 +26,7 @@ import { GATE_NOT_SET, judgeCarriedTask, type AgenticGateVerdict, type CarriedGa
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
 import { FRAMEWORK_OWNED_MODES, DECIDABLE_MODES, decidableNote, undecidableBecause, trajectorySignals, type FailureModeId, type Undecidable } from './session-audit.ts';
+import { evolvePart, PART_NO_READER, partGateOf, recordPartOutcome, type ContextManager, type PartOutcome } from './part-settings.ts';
 
 export interface SkillProposal {
   name: string;
@@ -102,6 +103,9 @@ export interface EvolveReport {
   codePatches?: Array<{ name: string; file: string; reason: string }>;
   /** code-level outcomes: merged/reverted/error per patch */
   patchOutcomes?: Array<{ name: string; action: string; reason: string; branch?: string }>;
+  /** a proposal that names a part (part-settings.ts): how this cycle's search for the part
+   *  `context.management` went. Absent when the step is off or nothing in this process can read a part. */
+  partOutcome?: PartOutcome;
   /** P0 impact attribution: canary A/B comparison applied this cycle */
   impact?: { rows: Array<{ skill: string; exposed: string; control: string; verdict: string }>; applied: string[] };
   /** P1 lifecycle: skills moved to dormant this cycle */
@@ -748,6 +752,37 @@ export async function runEvolution(opts: {
   } catch (err) {
     say(`  code-evolution skipped: ${String(err).slice(0, 120)}`);
   }
+  }
+
+  // 6b. A PROPOSAL THAT NAMES A PART (part-settings.ts): the second context
+  // manager's setting in force and each of its neighbours on a scripted
+  // session, and the best of them on the session held out. No model is called
+  // and no token is spent, and nothing is written to this home's configuration:
+  // the proposal is on this report and in evolution/parts.jsonl, and waits for
+  // the gate that reads real tasks. Off unless the home asks for it
+  // (evolution.parts), and it needs a process that can read a part - the
+  // reading is the cli's. Read off the home's own configuration, as the
+  // cycle's other settings are; it does not depend on the bench's baseline.
+  const partCfg = (await readConfigObjectSafe(join(home, 'config.json'))) as Pick<HmhConfig, 'evolution' | 'contextManager'>;
+  const partReader = partGateOf({ evolution: partCfg.evolution });
+  if ('off' in partReader) {
+    if (partReader.off === PART_NO_READER) say(`  part-evolution: ${partReader.off}`);
+  } else {
+    const current = partCfg.contextManager as ContextManager | undefined;
+    let outcome: PartOutcome;
+    try {
+      outcome = await evolvePart(partReader, current, say);
+    } catch (err) {
+      // measurement never fails the cycle, and a reading that failed is recorded as one
+      outcome = { status: 'instrument', reason: `the reading failed: ${String(err).slice(0, 200)}` };
+    }
+    report.partOutcome = outcome;
+    try {
+      await recordPartOutcome(home, current, outcome);
+    } catch (err) {
+      say(`  part-evolution: its record could not be written: ${String(err).slice(0, 120)}`);
+    }
+    say(`  part-evolution ${outcome.status}: ${outcome.reason}`);
   }
 
   // 7. Append-only memory distillation. The distilled note may go exactly

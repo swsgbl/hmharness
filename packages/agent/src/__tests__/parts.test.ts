@@ -18,6 +18,21 @@ test("the second context manager brings its own summary, and both are the config
   assert.deepEqual(partsRecord(partsOf({ cfg: cfg({ contextManager: { mode: 'v2' } }) })), { context: 'v2 (config)', summary: 'handoff (config)', verification: 'ask', limits: 'no-turn-cap' });
 });
 
+test('the second context manager with a number of its own is named by the version of its settings: the same numbers the same version, a default number no version, a number out of range the default again', () => {
+  const context = (cm: HmhConfig['contextManager']): string => partsRecord(partsOf({ cfg: cfg({ contextManager: cm }) })).context!;
+  const wide = context({ mode: 'v2', summarizeChunkChars: 12_000 });
+  assert.match(wide, /^v2 \(config: settings [0-9a-f]{8}\)$/);
+  // a number written at its default is no number of its own: the version is the same
+  assert.equal(context({ mode: 'v2', summarizeChunkChars: 12_000, maxHandoffChars: 8_000 }), wide);
+  // another number moved is another version
+  assert.notEqual(context({ mode: 'v2', summarizeChunkChars: 6_000, maxHandoffChars: 500 }), wide);
+  // the defaults under another name, and a number the manager clamps to its range: no version
+  assert.equal(context({ mode: 'v2', summarizeChunkChars: 6_000 }), 'v2 (config)');
+  assert.equal(context({ mode: 'v2', summarizeChunkChars: 1 }), 'v2 (config)');
+  // two ways of writing one setting: the same version
+  assert.equal(context({ mode: 'v2', maxHandoffChars: 500, summarizeChunkChars: 6_000 }), context({ mode: 'v2', maxHandoffChars: 500 }));
+});
+
 test("a mode named as legacy is still the prune, and is named as the configuration's", () => {
   assert.deepEqual(partsRecord(partsOf({ cfg: cfg({ contextManager: { mode: 'legacy' } }) })), { context: 'prune (config)', summary: 'rolling-digest', verification: 'ask', limits: 'no-turn-cap' });
 });

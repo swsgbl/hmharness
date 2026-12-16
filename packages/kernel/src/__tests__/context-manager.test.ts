@@ -4,7 +4,7 @@ import { transcriptChars } from '../context.ts';
 import { runLoop } from '../loop.ts';
 import {
   ContextManager, DEFAULT_MANAGER_SETTINGS, FRESH_NOTE, FRESH_NOTE_MARK, HANDOFF_MARK, INDEX_MARK, RECALL_TOOL,
-  handoffPrompt, isFreshNote, managerSettings,
+  contextSettingsOf, contextVersionOf, handoffPrompt, isFreshNote, managerSettings,
   type HandoffHook,
 } from '../context-manager.ts';
 import type { ChatMessage } from '../types.ts';
@@ -466,6 +466,26 @@ test('settings out of their range are the defaults; the handoff prompt carries t
   assert.match(prompt.user, /^PREVIOUS HANDOFF:\nEARLIER\n\nREMOVED FROM THE CONVERSATION/);
   assert.ok(prompt.user.endsWith('--- #1\nabc'));
   assert.equal(handoffPrompt({ previous: null, evicted: [] }, '  MY OWN RULES  ').system, 'MY OWN RULES');
+});
+
+test('the version of a context manager\'s settings: only the numbers beyond their defaults count, a number out of range is no number, a prompt is no number, and there is none on the prune', () => {
+  assert.deepEqual(contextSettingsOf(undefined), {});
+  assert.deepEqual(contextSettingsOf({ mode: 'v2' }), {}, 'the defaults under another name');
+  assert.deepEqual(contextSettingsOf({ mode: 'v2', summarizeChunkChars: 12_000 }), { summarizeChunkChars: 12_000 });
+  // a default written out, and a number the manager clamps to its range: nothing
+  assert.deepEqual(contextSettingsOf({ mode: 'v2', maxHandoffChars: 8_000, usageTrigger: 5, rebuildsBeforeFresh: 4.4 }), {});
+  // a prompt is not a number: the version of a setting is the version of its numbers
+  assert.equal(contextVersionOf({ mode: 'v2', handoffPrompt: 'MY OWN RULES', digestPrompt: 'OTHER RULES' }), null);
+  // the prune has no number of its own, whatever is written beside it
+  assert.deepEqual(contextSettingsOf({ mode: 'legacy', summarizeChunkChars: 12_000 }), {});
+  assert.equal(contextVersionOf({ mode: 'legacy', summarizeChunkChars: 12_000 }), null);
+  const wide = contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 });
+  assert.match(wide!, /^[0-9a-f]{8}$/);
+  assert.equal(contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000, keepRecentMessages: 8, maxHandoffChars: 8_000 }), wide, 'a default written beside it');
+  assert.notEqual(contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000, keepRecentMessages: 9 }), wide, 'another number moved is another version');
+  assert.equal(contextVersionOf({ mode: 'v2', summarizeChunkChars: 20_001 }), null, 'out of range: the default again');
+  // two numbers moved, written in either order: one version
+  assert.equal(contextVersionOf({ mode: 'v2', maxHandoffChars: 500, summarizeChunkChars: 12_000 }), contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000, maxHandoffChars: 500 }));
 });
 
 test('two hundred turns through the manager: the head is never touched, every placeholder has its text in the store, and every result keeps its call', async () => {
