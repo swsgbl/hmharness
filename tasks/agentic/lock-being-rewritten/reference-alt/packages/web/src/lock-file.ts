@@ -1,9 +1,18 @@
 /**
  * The alternate solution of the task lock-being-rewritten: the same contract as
- * the task text states it, written another way - the reads counted down from
- * the number allowed, the claim told apart by its type.
+ * the task text states it, written another way - the file read asynchronously,
+ * the reads counted down from the number allowed, the claim told apart by its
+ * type.
+ *
+ * The read is asynchronous on purpose. The task text says nothing about how the
+ * file is read, and in an asynchronous function `await readFile` is the natural
+ * way - every one of five runs of the null arm wrote it (stage 0, 2026-12-15).
+ * Until 2026-12-16 this solution read synchronously, as the reference does, and
+ * the held-out tests wound a fake clock without letting a real read finish: both
+ * controls passed and the null arm was failed on the same tests. An alternate
+ * that is written like the reference checks nothing the reference has not.
  */
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
 /** What a lock file holds: the process that owns the home and the port it listens on. */
 export interface LockClaim {
@@ -34,7 +43,7 @@ export async function readLockFile(path: string, attempts = 5, gapMs = 20): Prom
   for (let left = attempts; ; left--) {
     let text: string;
     try {
-      text = readFileSync(path, 'utf8');
+      text = await readFile(path, 'utf8');
     } catch {
       return null; // there is no file to read: nothing is claimed
     }
