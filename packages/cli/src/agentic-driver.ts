@@ -266,7 +266,7 @@ async function main(): Promise<void> {
   let clean = (s: string): string => s;
   const t0 = Date.now();
   try {
-    const [{ loadConfig, Registry }, agent, evaluation, evolution] = await Promise.all([
+    const [{ loadConfig, Registry, ContextManager }, agent, evaluation, evolution] = await Promise.all([
       import('@hmharness/kernel'), import('@hmharness/agent'), import('@hmharness/evaluation'), import('@hmharness/evolution'),
     ]);
     const secrets = await evolution.loadConfiguredSecrets(home);
@@ -300,7 +300,10 @@ async function main(): Promise<void> {
       .register(confine(agent.writeFileTool, fence, true));
     if (task.meta.visibleTests.length > 0) registry.register(runTestsTool(evaluation));
     checkSchemas(registry.list());
-    writeFileSync(join(runDir, 'tools.json'), JSON.stringify(registry.toOpenAITools(), null, 1));
+    // What the loop offers: the driver's tools and - under the second context manager - recall_context beside them, which the runner adds through ContextManager.withRecall. The note the model is told and the record of the run name exactly that. Until 2026-12-16 both left recall_context out, and a model told "the tools in this session are exactly" a list without it was offered it all the same.
+    const offeredTools = (cfg.contextManager?.mode === 'v2' ? new ContextManager(cfg.contextManager).withRecall(registry) : registry).toOpenAITools();
+    const offeredNames = offeredTools.map((t) => t.function.name);
+    writeFileSync(join(runDir, 'tools.json'), JSON.stringify(offeredTools, null, 1));
     if (task.meta.visibleTests.length > 0) writeFileSync(join(runDir, 'visible-baseline.log'), (await evaluation.runTestFiles(ws, task.meta.visibleTests)).log);
 
     const controller = new AbortController();
@@ -321,7 +324,7 @@ async function main(): Promise<void> {
         // the task's own cap, in force: a run that reaches it ends with reason "turn-valve"
         maxTurns: task.meta.maxTurns,
         signal: controller.signal,
-        resumeMessages: [{ role: 'system', content: toolsNote(registry.names()) }],
+        resumeMessages: [{ role: 'system', content: toolsNote(offeredNames) }],
         events: {
           onToolCall: (name: string, args: Record<string, unknown>) => trace({ kind: 'tool_call', name, args: deepClean(args, clean) }),
           onToolResult: (name: string, output: string, isError: boolean) => trace({ kind: 'tool_result', name, isError, output: clean(output).slice(0, 2000) }),
@@ -357,7 +360,7 @@ async function main(): Promise<void> {
       model: cfg.provider.model,
       // what was in force, and nothing else: a task that declares no cap has none
       maxTurns: task.meta.maxTurns ?? null,
-      tools: registry.names(),
+      tools: offeredNames,
       envCleared,
       compactions,
       handoffWriteMs,
