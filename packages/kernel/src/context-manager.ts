@@ -16,6 +16,9 @@
  *   one before instead of rewritten - or, when a section fits beside the one
  *   that stands (`handoffSectionChars`), one section more about what was
  *   evicted since, and the handoff before kept as it is
+ * - a handoff written over what was evicted once enough of it waits
+ *   (`handoffMinEvictedChars`; 0, on every pass) - and always over everything
+ *   that waits when a window is about to open
  * - a trigger on the usage the provider reports: the transcript's chars say
  *   nothing about the system prompt, the tool schemas and what was injected
  * - a fresh window after several rebuilds, or when pruning could not bring
@@ -66,6 +69,8 @@ export interface ManagerSettings {
   maxHandoffChars: number;
   /** The most one appended section of a handoff is, in chars. While a section of this length fits beside the handoff that stands (`maxHandoffChars`), a write adds one about what was evicted since and keeps the handoff before as it is; when none fits, the handoff is written again whole. The default is the handoff's own cap: then no second section ever fits, and every write after the first is a merge - as it was until 2026-12-16, when a real run under a small window spent most of its time rewriting a full handoff on every pass. */
   handoffSectionChars: number;
+  /** A handoff is written over what was evicted only once at least this many chars of evicted output wait; 0, a write on every pass, as it was until 2026-12-17. On a real run under a small window a pass came on almost every turn - 18 in 25 - and writing the handoffs took 21.5 of its 26.5 minutes. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
+  handoffMinEvictedChars: number;
   /** A fresh window opens after the handoff has been rebuilt this many times */
   rebuildsBeforeFresh: number;
   /** The share of the model's window at which the usage the provider reports starts a compaction */
@@ -83,6 +88,7 @@ export interface ManagerSettings {
 export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
   maxHandoffChars: 8_000,
   handoffSectionChars: 8_000,
+  handoffMinEvictedChars: 0,
   rebuildsBeforeFresh: 4,
   usageTrigger: 0.75,
   keepRecentMessages: 8,
@@ -109,6 +115,7 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
     maxHandoffChars,
     // a section longer than the whole handoff may be is no section: it is the handoff's own cap
     handoffSectionChars: Math.min(inRange('handoffSectionChars', 250, 60_000), maxHandoffChars),
+    handoffMinEvictedChars: Math.round(inRange('handoffMinEvictedChars', 0, 500_000)),
     rebuildsBeforeFresh: Math.round(inRange('rebuildsBeforeFresh', 1, 50)),
     usageTrigger: inRange('usageTrigger', 0.3, 0.95),
     keepRecentMessages: Math.round(inRange('keepRecentMessages', 2, 40)),
@@ -395,7 +402,8 @@ export class ContextManager {
       evict(i);
     }
 
-    const handoffChars = await this.writeHandoff(cost, input.onSpend);
+    // still over after every eviction: a window may have to open, and it opens only on a handoff - so this write is over everything that waits
+    const handoffChars = await this.writeHandoff(cost, input.onSpend, over());
     this.placeHandoff(out);
 
     // a fresh window: only on a handoff, only at the top of a pass, and never twice in one turn.
@@ -422,7 +430,7 @@ export class ContextManager {
       // and the handoff is written over everything that waits: the placeholders go with the window, so what is not written now would reach the handoff turns later, or never
       while (this.waiting.length) {
         const before = this.waiting.length;
-        await this.writeHandoff(cost, input.onSpend);
+        await this.writeHandoff(cost, input.onSpend, true);
         if (this.waiting.length === before) break; // the hook failed: it waits still
       }
       const steering = messages.slice(headEnd + 1, tailStart).filter((m) => m.role === 'user');
@@ -463,9 +471,11 @@ export class ContextManager {
     return `${content.slice(0, max - tail)}\n…[${content.length - max} chars left out]…\n${content.slice(content.length - tail)}`;
   }
 
-  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. What the hook says its call spent is told to `onSpend`, when the loop gave one, and to `cost` with the call's time. */
-  private async writeHandoff(cost: WriteCost, onSpend?: (spent: TokenUsage) => void): Promise<number | null> {
+  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once - unless less than `handoffMinEvictedChars` waits, when it waits still; `all` writes over everything that waits whatever the setting says, as a window about to open does. A hook that fails puts it back. What the hook says its call spent is told to `onSpend`, when the loop gave one, and to `cost` with the call's time. */
+  private async writeHandoff(cost: WriteCost, onSpend: ((spent: TokenUsage) => void) | undefined, all: boolean): Promise<number | null> {
     if (!this.hook || !this.waiting.length) return this.handoff?.length ?? null;
+    // not enough waits for a write yet: it waits still, in the store, and can be fetched back
+    if (!all && this.waiting.reduce((n, e) => n + e.content.length, 0) < this.settings.handoffMinEvictedChars) return this.handoff?.length ?? null;
     const batch: EvictedOutput[] = [];
     let shown = 0;
     while (this.waiting.length && (batch.length === 0 || shown + this.waiting[0]!.content.length <= this.settings.summarizeMaxChars)) {
