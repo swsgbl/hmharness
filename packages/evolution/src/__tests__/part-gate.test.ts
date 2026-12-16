@@ -36,6 +36,8 @@ const gateOf = (executor: AgenticExecutor, opts: Partial<PartGate['opts']> = {})
 /** The gate as a home asks it to apply on few pairs: every `kept` below is a kept on 12 pairs or fewer unless said. */
 const asAsked = (executor: AgenticExecutor, opts: Partial<PartGate['opts']> = {}): PartGate => gateOf(executor, { applyOnFewPairs: true, ...opts });
 const keptOr = (v: PartGateVerdict | { refused: string }): PartGateVerdict => { if ('refused' in v) assert.fail(`refused: ${v.refused}`); return v as PartGateVerdict; };
+/** What a reading adds when the tasks in play are too few for the 60 pairs whatever the repeats (at most 6 pairs a task). */
+const shortDirectory = (n: number): string => `; with ${n} task(s) in play the directory can make at most ${n * 6} pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are`;
 
 test('a proposal that is not worse on any task, with the part in play and a cost alike: kept - and every task is read under both arms, pair by pair', async () => {
   const s = partStandIn(() => pass());
@@ -44,7 +46,8 @@ test('a proposal that is not worse on any task, with the part in play and a cost
   assert.equal(v.reading, 'kept');
   assert.deepEqual(v.each.map((x) => [x.task, x.reading, x.repeats]), [['t1', 'no verdict', 6], ['t2', 'no verdict', 6]], 'both arms pass every pair: no verdict on a task, which is not worse');
   assert.deepEqual([v.tasks, v.tokens, v.costRatio, v.compactions, v.inPlay, v.notInPlay, v.pairs], ['/nowhere/set', 2_400, 1, { evolved: 12, control: 12 }, ['t1', 't2'], [], 12]);
-  assert.match(v.reason, /^not worse on 2 task\(s\) in play; 12 pairs; the candidate 1200 tokens against 1200, 12 compactions against 12; 1\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked$/, 'few pairs are applied only because the home asked, and the reading says so');
+  assert.match(v.reason, /^not worse on 2 task\(s\) in play; 12 pairs; the candidate 1200 tokens against 1200, 12 compactions against 12; 1\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked/, 'few pairs are applied only because the home asked, and the reading says so');
+  assert.ok(v.reason.endsWith(`as the home asked${shortDirectory(2)}`), 'and it says that two tasks in play can never make the 60');
   // every task, every pair, the control side first
   assert.deepEqual(s.calls.slice(0, 4), [['t1', 'control', 0], ['t1', 'evolved', 0], ['t1', 'control', 0], ['t1', 'evolved', 0]]);
   assert.equal(s.calls.length, 24, 'two tasks, six pairs, two sides');
@@ -88,7 +91,8 @@ test('a task under which no run compacted says nothing about the setting: it is 
   const lost = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' ? (arm === 'evolved' ? fail(100, 0) : pass(100, 0)) : pass())).executor)));
   assert.deepEqual([lost.reading, lost.inPlay, lost.notInPlay, lost.pairs], ['kept', ['t1'], ['t2'], 6]);
   assert.deepEqual(lost.each.map((x) => [x.task, x.reading]), [['t1', 'no verdict'], ['t2', 'worse']], 'the task itself is read as it was: its own line says it was lost');
-  assert.match(lost.reason, /^not worse on 1 task\(s\) in play; 6 pairs; 1 task\(s\) under which no run compacted, not counted: "t2" 6 worse against 0 better; the candidate 1200 tokens against 1200, 6 compactions against 6; 1\.00 times the tokens; kept on 6 pairs, under the 60 the gate is registered for, as the home asked$/);
+  assert.match(lost.reason, /^not worse on 1 task\(s\) in play; 6 pairs; 1 task\(s\) under which no run compacted, not counted: "t2" 6 worse against 0 better; the candidate 1200 tokens against 1200, 6 compactions against 6; 1\.00 times the tokens; kept on 6 pairs, under the 60 the gate is registered for, as the home asked/);
+  assert.ok(lost.reason.endsWith(`as the home asked${shortDirectory(1)}`), 'one task in play: at most 6 pairs');
   // ahead on the task that said nothing is not "better on 1"
   const ahead = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' ? (arm === 'control' ? fail(100, 0) : pass(100, 0)) : pass())).executor)));
   assert.deepEqual([ahead.reading, ahead.pairs], ['kept', 6]);
@@ -110,7 +114,8 @@ test('a candidate that costs more than the home allows is a cost regression; all
   assert.equal(keptOr(await judgePartSetting(dear())).reading, 'cost regression');
   const allowed = keptOr(await judgePartSetting(asAsked(dear().executor, { maxCostRatio: 2.5 })));
   assert.equal(allowed.reading, 'kept');
-  assert.match(allowed.reason, /2\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked$/);
+  assert.match(allowed.reason, /2\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked/);
+  assert.ok(allowed.reason.endsWith(`as the home asked${shortDirectory(2)}`));
   // a fifth dearer is within the allowance nobody named: the default is what stands
   const near = keptOr(await judgePartSetting(asAsked(partStandIn((_task, arm) => (arm === 'evolved' ? pass(120) : pass(100))).executor)));
   assert.deepEqual([near.reading, near.costRatio], ['kept', 1.2]);
@@ -140,6 +145,28 @@ test('the gate is registered for 60 pairs: with them, over the tasks in play, no
   // and asking does not get past what was read against it: a task in play that lost is worse on any count of pairs
   const lost = keptOr(await judgePartSetting(gateOf(partStandIn((task, arm) => (task === 't1' && arm === 'evolved' ? fail() : pass(100, task === 't12' ? 0 : 1)), { ready: DOZEN }).executor, { repeats: 5, applyOnFewPairs: true })));
   assert.equal(lost.reading, 'worse');
+});
+
+test('a directory with too few tasks in play can never make the 60 pairs, whatever the repeats: the reading says so, and what changes it', async () => {
+  // nine tasks in play: six pairs each at the most is 54, with every repeat a reading takes
+  const NINE = Array.from({ length: 9 }, (_, i) => ({ id: `t${i + 1}`, dir: `/nowhere/t${i + 1}`, expect: { truth: 1, visible: 1 } }));
+  const few = keptOr(await judgePartSetting(gateOf(partStandIn(() => pass(), { ready: NINE }).executor)));
+  assert.deepEqual([few.reading, few.inPlay.length, few.pairs], ['too few pairs', 9, 54]);
+  assert.match(few.reason, /; nothing is applied \(.*\); with 9 task\(s\) in play the directory can make at most 54 pairs \(6 a task at the most\): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution\.parts\.gate\.applyOnFewPairs applies a proposal on the pairs there are$/);
+  // as the home asks it is kept on the few - and the same is said of the directory, for it will be so every time
+  const asked = keptOr(await judgePartSetting(asAsked(partStandIn(() => pass(), { ready: NINE }).executor)));
+  assert.deepEqual([asked.reading, asked.pairs], ['kept', 54]);
+  assert.match(asked.reason, /; kept on 54 pairs, under the 60 the gate is registered for, as the home asked; with 9 task\(s\) in play the directory can make at most 54 pairs .*change that; evolution\.parts\.gate\.applyOnFewPairs applies a proposal on the pairs there are$/);
+  // ten tasks in play can make the 60: a reading on two repeats each is short, and only that is said
+  const TEN = [...NINE, { id: 't10', dir: '/nowhere/t10', expect: { truth: 1, visible: 1 } }];
+  const short = keptOr(await judgePartSetting(gateOf(partStandIn(() => pass(), { ready: TEN }).executor, { repeats: 2 })));
+  assert.deepEqual([short.reading, short.inPlay.length, short.pairs], ['too few pairs', 10, 20]);
+  assert.match(short.reason, /only 20 pairs over them: only 20 paired trials/);
+  assert.doesNotMatch(short.reason, /directory can make at most/);
+  // nine of ten in play is nine: the one under which no run compacted does not count towards the 60
+  const nineOfTen = keptOr(await judgePartSetting(gateOf(partStandIn((task) => (task === 't10' ? pass(100, 0) : pass()), { ready: TEN }).executor)));
+  assert.deepEqual([nineOfTen.reading, nineOfTen.inPlay.length, nineOfTen.notInPlay, nineOfTen.pairs], ['too few pairs', 9, ['t10'], 54]);
+  assert.match(nineOfTen.reason, /with 9 task\(s\) in play the directory can make at most 54 pairs/);
 });
 
 test('a set the controls refuse is not run, and neither is a set with nothing that cleared them', async () => {
