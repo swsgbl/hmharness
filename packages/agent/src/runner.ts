@@ -37,6 +37,7 @@ import { join, dirname } from 'node:path';
 import { extractFeatures, routeDecision, recordRoutingOutcome } from '@hmharness/kernel';
 import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, scopeAllows, scopeOf, type EmbeddingProvider, type SkillEntry } from '@hmharness/evolution';
 import { sessionFailureModes, transcriptSize } from './session-modes.ts';
+import { partsOf, partsRecord } from './parts.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { opsTools } from '@hmharness/domain-ops';
 import { discoverServers, lspTools } from '@hmharness/lsp';
@@ -465,7 +466,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   // under <home>/runs/<run-id>/. Best-effort by contract - storage failures
   // are swallowed inside the recorder and can never fail the task itself.
   const traj = createTrajectoryRecorder(ctx.home, { task: opts.task, model: cfg.provider.model, cwd: ctx.cwd });
-  traj.emit('run.started', 'user', { task: brief(opts.task, 400) });
+  // the harness this run actually has, as names: which context manager, how approval is asked for, what limits
+  traj.emit('run.started', 'user', { task: brief(opts.task, 400), parts: partsRecord(partsOf({ cfg, maxTurns: opts.maxTurns, yes: opts.yes })) });
   // Cognitive OS (blueprint 2026-09 CL-001): the same tool-call stream also
   // feeds the COGNITIVE trajectory store + episodic memory index, so goal/
   // exploration/learning layers have real data from day one. Best-effort.

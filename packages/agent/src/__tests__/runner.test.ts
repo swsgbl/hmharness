@@ -336,3 +336,30 @@ test('approved-rules: structured matching blocks path traversal (review security
   assert.equal(matchesRule(rules, 'run_command', { command: 'node scripts/a\\b\\..\\..\\evil.js' }), false, 'windows-separator traversal blocked');
   assert.equal(matchesRule(rules, 'write_file', { command: 'node scripts/x' }), false, 'different tool blocked');
 });
+
+test("the catalogue of the harness's parts rides on run.started: names of what the run was started with", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-parts-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  const model = await standInModel();
+  try {
+    await runAgentTask({
+      task: 'probe task',
+      registry: registryWith(),
+      cfg: { ...defaultConfig(), provider: providerFor(model.url), approval: 'auto', contextManager: { mode: 'v2' } },
+      maxTurns: 20,
+      events: {},
+    } as never).catch(() => null);
+    const runsDir = join(home, 'runs');
+    const ids = await readdir(runsDir);
+    const raw = await readFile(join(runsDir, ids[0]!, 'trajectory.jsonl'), 'utf8');
+    const started = raw.trim().split('\n').map((l) => JSON.parse(l) as { type: string; payload: { task?: string; parts?: Record<string, string> } }).find((e) => e.type === 'run.started');
+    assert.equal(started?.payload.task, 'probe task');
+    // names only: nothing of the provider, of the home or of the tools is in the record
+    assert.deepEqual(started?.payload.parts, { context: 'v2 (config)', summary: 'handoff (config)', verification: 'auto (config)', limits: 'max-turns (caller: 20)' });
+  } finally {
+    process.env.HMH_HOME = prevHome;
+    await model.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
