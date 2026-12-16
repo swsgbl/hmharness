@@ -16,10 +16,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contextVersionOf, type ChatMessage, type ProviderConfig } from '@hmharness/kernel';
+import { RECALL_TOOL, contextVersionOf, type ChatMessage, type ProviderConfig } from '@hmharness/kernel';
 import { proposalTaskFrom, writeProposalTask } from '@hmharness/evaluation';
 import { GATE_ROOM, PROPOSAL_RUN_LIMITS, carriedTaskExecutor, type GateRunLine } from '../agentic-gate.ts';
-import { scriptedWorker, type Step } from './scripted-worker.ts';
+import { mainRequests, scriptedWorker, text, type Step } from './scripted-worker.ts';
 
 const MAIN = fileURLToPath(new URL('../main.ts', import.meta.url));
 const KEY = 'SENTINEL-NOT-A-REAL-KEY-7f3a9c';
@@ -121,7 +121,19 @@ test('each arm through the real driver: it runs under the setting the gate named
     // with no arms named, a run is on the legacy prune as it always was - and a digest is no compaction
     const bare = carriedTaskExecutor(home, provider);
     const prune = await bare.run({ task: ready[0]!, arm: 'control', attempt: 0 });
-    assert.deepEqual([prune.compactions, resultOf(join(runs, readdirSync(runs).find((d) => d.includes('--control--') && !d.includes(controlDir))!)).context], [0, 'prune']);
+    const pruneDir = readdirSync(runs).find((d) => d.includes('--control--') && !d.includes(controlDir))!;
+    assert.deepEqual([prune.compactions, resultOf(join(runs, pruneDir)).context], [0, 'prune']);
+    // what the model was told it has is what it was offered, on every request of the three runs - and under the second manager recall_context is in both (until 2026-12-16 the note and the record left it out, and the model was offered it all the same)
+    const NOTE = 'The tools in this session are exactly: ';
+    const namesOf = (ms: ChatMessage[]): string[] => { const note = ms.find((m) => text(m).startsWith(NOTE))!; return text(note).slice(NOTE.length).split('.')[0]!.split(', '); };
+    const requests = mainRequests(model);
+    assert.ok(requests.length >= 10, `${requests.length} requests with tools on offer`);
+    for (const s of requests) assert.equal(namesOf(s.messages).length, s.tools, 'the note names as many tools as the request offers');
+    assert.ok(namesOf(requests[0]!.messages).includes(RECALL_TOOL), 'the first request of all is the evolved arm\'s: its note names recall_context');
+    assert.ok(!namesOf(requests.at(-1)!.messages).includes(RECALL_TOOL), 'the last is the prune run\'s: its note does not');
+    const recorded = (d: string): string[] => (JSON.parse(readFileSync(join(runs, d, 'tools.json'), 'utf8')) as Array<{ function: { name: string } }>).map((t) => t.function.name);
+    for (const d of [evolvedDir, controlDir]) assert.deepEqual([recorded(d).includes(RECALL_TOOL), resultOf(join(runs, d)).tools], [true, recorded(d)], 'the record of a run under the second manager names recall_context, and its result names what the record does');
+    assert.ok(!recorded(pruneDir).includes(RECALL_TOOL), 'the prune run is offered what the driver registered, and no more');
   } finally { await model.close(); }
 }));
 
