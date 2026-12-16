@@ -36,7 +36,7 @@ function fixture(meta: object = {}, files: { visibleTest?: boolean; taskJson?: b
   for (const d of [parent, outside, join(task, 'truth', 'deep')]) mkdirSync(d, { recursive: true });
   if (files.ws !== false) mkdirSync(join(task, 'ws'), { recursive: true });
   writeFileSync(join(parent, 'CLAUDE.md'), INHERITED + '\n');
-  if (files.taskJson !== false) writeFileSync(join(task, 'task.json'), JSON.stringify({ id: 'probe', visibleTests: files.visibleTest === false ? [] : ['greet.test.mjs'], truthTests: ['deep/truth.test.mjs'], maxTurns: 8, timeoutMs: 120_000, ...meta }));
+  if (files.taskJson !== false) writeFileSync(join(task, 'task.json'), JSON.stringify({ id: 'probe', visibleTests: files.visibleTest === false ? [] : ['greet.test.mjs'], truthTests: ['deep/truth.test.mjs'], maxTurns: 20, timeoutMs: 120_000, ...meta }));
   writeFileSync(join(task, 'task.md'), 'Make greet shout.\n');
   if (files.ws !== false) writeFileSync(join(task, 'ws', 'greet.mjs'), "export const greet = (n) => 'Hello, ' + n;\n");
   if (files.visibleTest !== false) writeFileSync(join(task, 'ws', 'greet.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { greet } from './greet.mjs';\ntest('visible: greets', () => assert.equal(greet('a'), 'Hello, a'));\n");
@@ -91,7 +91,7 @@ test('one run: the fence holds (a skill is read-only, the home is closed), a tes
     assert.equal(read(f, 'driver-error.json'), null, 'no error record');
     assert.deepEqual([result.task, result.reason, result.timedOut], ['probe', 'final', false]);
     assert.equal(result.model, 'scripted', 'the model comes from the home\'s config, not from the environment');
-    assert.equal(result.maxTurns, 8, 'the task\'s turn limit');
+    assert.equal(result.maxTurns, 20, 'the task\'s turn limit, in force above a nine-turn run (until 2026-12-16 the task said 8, the run took 9, and the loop read no cap at all)');
     assert.deepEqual(result.tools, ['read_file', 'list_dir', 'edit_file', 'write_file', 'run_tests'], 'what was offered - no shell, no network, no browser');
     assert.deepEqual(result.envCleared, ['HMH_API_KEY', 'HMH_BASE_URL', 'HMH_MODEL'], 'named as removed - names only');
     assert.equal(mainRequests(model).length, 9, 'every step went to the scripted model: nine requests with tools on offer');
@@ -124,6 +124,35 @@ test('one run: the fence holds (a skill is read-only, the home is closed), a tes
     assert.deepEqual(readdirSync(callerHome), ['before.txt'], 'the caller\'s home was not touched');
     assert.deepEqual([existsSync(join(f.runDir, 'home', 'evolution', 'log.jsonl')), existsSync(join(f.runDir, 'home', 'bench'))], [false, false], 'no background self-evolution inside the run (measured with it left on: a cycle ran, asked the model twelve more times and seeded a bench into the home)');
     assert.deepEqual(mainRequests(model).map((s) => s.tools), [5, 5, 5, 5, 5, 5, 5, 5, 5], 'every request offered the same five tools');
+  } finally { await model.close(); clean(f); }
+});
+
+test('the task\'s turn limit is in force: a model that keeps calling tools is stopped there, with reason turn-valve and the limit on its record', async () => {
+  const f = fixture({ maxTurns: 2 });
+  const look = { call: { name: 'read_file', arguments: { path: 'greet.mjs' } } };
+  const model = await scriptedWorker([look, look, look, look, look, look]);
+  try {
+    provider(f, model.url);
+    const r = await drive(f);
+    const result = json(f, 'result.json') as Record<string, unknown> | null;
+    assert.ok(result, `result.json was written (stderr: ${r.stderr.slice(0, 300)})`);
+    assert.equal(read(f, 'driver-error.json'), null, 'no error record: reaching the limit is how a run ends, not a fault');
+    assert.deepEqual([result.reason, result.turns, result.maxTurns], ['turn-valve', 2, 2], 'two turns, then the valve');
+    assert.deepEqual([result.toolUses, mainRequests(model).length], [2, 2], 'two tool calls, and the model was not asked a third time');
+    assert.match(String(result.text), /Turn limit reached \(2 turns\)/);
+  } finally { await model.close(); clean(f); }
+});
+
+test('a task that declares no turn limit has none, and its record says so: null, not a number nothing enforces', async () => {
+  const f = fixture({ maxTurns: undefined });
+  const look = { call: { name: 'read_file', arguments: { path: 'greet.mjs' } } };
+  const model = await scriptedWorker([look, look, look, { text: 'done' }]);
+  try {
+    provider(f, model.url);
+    const r = await drive(f);
+    const result = json(f, 'result.json') as Record<string, unknown> | null;
+    assert.ok(result, `result.json was written (stderr: ${r.stderr.slice(0, 300)})`);
+    assert.deepEqual([result.reason, result.turns, result.maxTurns, result.text], ['final', 4, null, 'done'], 'four turns under no cap - the config\'s own number (25 by default) is not one');
   } finally { await model.close(); clean(f); }
 });
 

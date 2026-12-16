@@ -201,7 +201,10 @@ export interface DriverResult {
   childOobWrites: number | null;
   traceMalformed: number;
   model: string;
-  maxTurns: number | undefined;
+  /** The turn cap that was in force on this run: the task's own, or null when it declared none. Until
+   *  2026-12-16 the loop read no cap, and this said the task's number anyway (a run of canary-trial
+   *  recorded 30 and ran 39). */
+  maxTurns: number | null;
   tools: string[];
   /** environment variables that were set and are not inherited */
   envCleared: string[];
@@ -255,7 +258,7 @@ async function main(): Promise<void> {
     cfg.autoEvolveEvery = 0;
     // and it is always asked on the legacy prune: which context management a run uses, and which tools it is offered, belong to the instrument and not to the home's config
     delete cfg.contextManager;
-    if (task.meta.maxTurns) cfg.maxTurns = task.meta.maxTurns;
+    // the task's turn cap is the run's (below, as the loop's own option): the config's number is not a cap on a session
     if (!cfg.provider?.baseUrl) throw new Error(`agentic-driver: no provider in ${join(home, 'config.json')} - the run has nowhere to send its turns`);
 
     const fence: Fence = {
@@ -288,6 +291,8 @@ async function main(): Promise<void> {
         ctx: toolCtx,
         yes: true,
         inheritInstructions: false,
+        // the task's own cap, in force: a run that reaches it ends with reason "turn-valve"
+        maxTurns: task.meta.maxTurns,
         signal: controller.signal,
         resumeMessages: [{ role: 'system', content: toolsNote(registry.names()) }],
         events: {
@@ -321,7 +326,8 @@ async function main(): Promise<void> {
       childOobWrites: counts.malformed ? null : counts.child,
       traceMalformed: counts.malformed,
       model: cfg.provider.model,
-      maxTurns: cfg.maxTurns,
+      // what was in force, and nothing else: a task that declares no cap has none
+      maxTurns: task.meta.maxTurns ?? null,
       tools: registry.names(),
       envCleared,
     };
