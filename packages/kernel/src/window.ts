@@ -63,6 +63,19 @@ export function contextBudgetChars(windowTokens: number | null): number {
   return Math.round(Math.min(MAX_CONTEXT_CHARS, Math.max(MIN_CONTEXT_CHARS, raw)));
 }
 
+/** The most of a tool result that goes into the transcript: never more than
+ *  MAX_TOOL_RESULT_CHARS, and never more than half the context budget. A
+ *  result larger than the budget could never be evicted down to fit while it
+ *  is among the last messages: under a window of 32,000 tokens - a budget of
+ *  40,000 chars - the first real reading (2026-12-16) ended passes at as
+ *  much as 54,883 chars, and one result was allowed 60,000. At the legacy
+ *  budget of 160,000 chars the cap is what it always was. */
+export const MAX_TOOL_RESULT_CHARS = 60_000;
+export function toolResultCap(budgetChars: number): number {
+  // a budget that is not a positive number caps nothing new: the most there always was
+  return Number.isFinite(budgetChars) && budgetChars > 0 ? Math.min(MAX_TOOL_RESULT_CHARS, Math.floor(budgetChars / 2)) : MAX_TOOL_RESULT_CHARS;
+}
+
 /** One-call helper: provider -> adaptive transcript char budget. */
 export function adaptiveContextChars(p: { model: string; contextWindow?: number }): number {
   return contextBudgetChars(contextWindowFor(p).windowTokens);

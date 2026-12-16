@@ -34,20 +34,18 @@ const PASSING = "import test from 'node:test';\nimport { sum } from './sum.mjs';
 const GOOD = { md: 'The sum keeps only the last number. Fix it.', files: { 'sum.mjs': BROKEN }, tests: { 'sum.test.mjs': VISIBLE }, truthTests: { 'sum.truth.test.mjs': TRUTH }, reference: { 'sum.mjs': FIXED } };
 const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '');
 
-/** A window small enough that the reads are over the budget at once: its budget is the smallest the kernel gives (window.ts, MIN_CONTEXT_CHARS). */
+/** A window small enough that the reads are over the budget at once: its budget is the smallest the kernel gives (window.ts, MIN_CONTEXT_CHARS) - and under it a tool result is at most half the budget, 20,000 chars (window.ts, toolResultCap, since 2026-12-17). */
 const SMALL_WINDOW = 8_000;
 const BIG = 'x'.repeat(70_000);
-/** A run that writes two large files, reads them again and again, and never touches the module. What a context manager measures is a message's content - a tool call is eighty chars to it, arguments or not (kernel/context.ts) - and what it may evict is a tool output outside the last eight messages. So the run goes on long enough for its earlier reads to fall out of that tail: with two reads it ended with everything still inside, and no manager had anything to pass over. */
-function longRun(reads: number): Step[] {
-  const steps: Step[] = [
-    { call: { name: 'write_file', arguments: { path: 'a.txt', content: BIG } } },
-    { call: { name: 'write_file', arguments: { path: 'b.txt', content: BIG } } },
-  ];
-  for (let i = 0; i < reads; i++) steps.push({ call: { name: 'read_file', arguments: { path: i % 2 ? 'b.txt' : 'a.txt' } } });
+/** A run that writes four large files, reads each of them once, and never touches the module. What a context manager measures is a message's content - a tool call is eighty chars to it, arguments or not (kernel/context.ts) - and what it may evict is a tool output outside the last eight messages, and since #109 the oldest of the tail too. Each read is half the budget here, so from the second read the transcript is over it and a pass follows every read after: three passes. Every read is of another file, for the dedup ring answers a repeated read with a note (until 2026-12-17 the run read two files back and forth, each read 60,000 chars: two passes, by another way). */
+function longRun(): Step[] {
+  const files = ['a.txt', 'b.txt', 'c.txt', 'd.txt'];
+  const steps: Step[] = files.map((path) => ({ call: { name: 'write_file', arguments: { path, content: BIG } } }));
+  for (const path of files) steps.push({ call: { name: 'read_file', arguments: { path } } });
   steps.push({ text: 'left the module as it was' });
   return steps;
 }
-const RUN = longRun(8);
+const RUN = longRun();
 const ARMS = { context: { evolved: { mode: 'v2', summarizeChunkChars: 12_000 } as const, control: { mode: 'v2' } as const } };
 const WIDE = `v2 (config: settings ${contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 })})`;
 
@@ -96,7 +94,7 @@ test('each arm through the real driver: it runs under the setting the gate named
     const control = await executor.run({ task: ready[0]!, arm: 'control', attempt: 0 });
     for (const r of [evolved, control]) {
       assert.deepEqual([r.passed, r.fault, r.reason], [false, null, 'final'], 'the module was left alone: the truth still fails, and the run was judged');
-      // three passes over the eight reads when this was written; the floor leaves a pass for a manager that opens its windows elsewhere
+      // three passes over the four reads when this was written; the floor leaves one for a manager that opens its windows elsewhere
       assert.ok((r.compactions ?? 0) >= 2, 'the earlier reads fell out of the tail every context manager keeps whole, and the manager passed over the transcript');
     }
     const runs = join(roomOf(home), 'runs');
