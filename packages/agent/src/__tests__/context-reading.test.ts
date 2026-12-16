@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readContextManagement, readPartControl, readPartSetting, readingText, readingVerdict, sideCallKind, READING_ROWS, READING_SESSIONS, type ReadingReport, type ReadingRow, type ReadingRowSpec } from '../context-reading.ts';
+import { askedOf, readContextManagement, readPartControl, readPartSetting, readingText, readingVerdict, sideCallKind, READING_ROWS, READING_SESSIONS, type ReadingReport, type ReadingRow, type ReadingRowSpec } from '../context-reading.ts';
 import { DIGEST_ASK } from '../runner.ts';
 import { handoffPrompt } from '@hmharness/kernel';
 import { shortHash } from '../parts.ts';
@@ -37,11 +37,13 @@ const wider: ReadingRowSpec = { name: 'wider', contextManager: { mode: 'v2', sum
 const narrow: ReadingRowSpec = { name: 'narrow', contextManager: { mode: 'v2', maxHandoffChars: 500 } };
 const ownDigest: ReadingRowSpec = { name: 'own-digest-prompt', contextManager: { digestPrompt: 'MY OWN DIGEST RULES' } };
 const ownHandoff: ReadingRowSpec = { name: 'own-handoff-prompt', contextManager: { mode: 'v2', handoffPrompt: 'MY OWN HANDOFF RULES' } };
+/** The handoff written in sections: a section of at most 2,000 chars is added while one fits beside the handoff that stands */
+const sections: ReadingRowSpec = { name: 'sections', contextManager: { mode: 'v2', handoffSectionChars: 2_000 } };
 
-/** The held-out session, read once for the tests that read it: the four rows of the catalogue and four more. */
-const heldOut = await readContextManagement({ sessions: ['held-out'], rows: [...READING_ROWS, wide, narrow, ownDigest, ownHandoff] });
-/** The workshop, read once: the four rows of the catalogue and the wider hook. */
-const workshop = await readContextManagement({ sessions: ['workshop'], rows: [...READING_ROWS, wider] });
+/** The held-out session, read once for the tests that read it: the four rows of the catalogue and five more. */
+const heldOut = await readContextManagement({ sessions: ['held-out'], rows: [...READING_ROWS, wide, narrow, ownDigest, ownHandoff, sections] });
+/** The workshop, read once: the four rows of the catalogue, the wider hook and the sections. */
+const workshop = await readContextManagement({ sessions: ['workshop'], rows: [...READING_ROWS, wider, sections] });
 
 test('the tuning session is the published reading: the control and v2 right on all fifty, the prune lowest, the digest between', async () => {
   const report = await readContextManagement({ sessions: ['tuning'] });
@@ -142,6 +144,22 @@ test('the workshop: a second session to tune on, not held out, with room above t
     assert.deepEqual([r.reason, r.sideCalls.other, r.complete], ['final', 0, true], r.name);
   }
   assert.equal(workshop.valid, true);
+});
+
+test('a handoff written in sections keeps what the merged one keeps on the scripted sessions, and one fact more on the session held out; and every ask is still a handoff to the instrument', async () => {
+  const v2 = row(heldOut, 'held-out', 'v2'), cut = row(heldOut, 'held-out', 'sections');
+  assert.deepEqual([cut.complete, cut.sideCalls.other, cut.sideCalls.handoff > 0, cut.right, cut.asked, cut.probes.map((p) => `${p.right}/${p.asked}`)], [true, 0, true, 53, 71, ['4/6', '10/13', '17/22', '22/30']]);
+  assert.equal(v2.right, 52, 'one fact more at the second probe than the handoff merged on every pass');
+  const shop = row(workshop, 'workshop', 'sections');
+  assert.deepEqual([shop.right, shop.asked, shop.probes.map((p) => `${p.right}/${p.asked}`), shop.sideCalls.other], [44, 59, ['4/5', '9/12', '13/18', '18/24'], 0], 'the same as the merged one, probe by probe');
+  const tuning = await readContextManagement({ sessions: ['tuning'], rows: [READING_ROWS[0]!, READING_ROWS[3]!, sections] });
+  assert.deepEqual([row(tuning, 'tuning', 'control').right, row(tuning, 'tuning', 'v2').right, row(tuning, 'tuning', 'sections').right, row(tuning, 'tuning', 'sections').sideCalls.other], [50, 50, 50, 0]);
+  // what a section is asked: about what was removed now only - the handoff as it stands above it is not asked again
+  const stands = handoffPrompt({ previous: 'EARLIER', evicted: [], mode: 'append', maxChars: 100 }).user.split('\n', 1)[0];
+  const ask = 'REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n--- #3\nNOTE 3';
+  assert.equal(askedOf(`${stands}\nNOTE 2\n\n${ask}`), ask, 'a section is asked about what was removed now, not about the handoff as it stands');
+  assert.equal(askedOf(`PREVIOUS HANDOFF:\nNOTE 2\n\n${ask}`), `PREVIOUS HANDOFF:\nNOTE 2\n\n${ask}`, 'a handoff written again whole is asked about all of it');
+  assert.equal(askedOf(`some other ask\nNOTE 9`), `some other ask\nNOTE 9`);
 });
 
 test('a part is read one setting at a time: the reading of a setting on a session is the row the catalogue read, to a char, and a control reads in full', async () => {

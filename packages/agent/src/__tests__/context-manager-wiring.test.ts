@@ -267,6 +267,25 @@ test("runner: the rolling digest is written by the prompt the configuration give
   });
 });
 
+test('runner: with room for a section the handoff grows one section at a time - each ask after the first carries the handoff as it stands, and the model is asked on every section', async () => {
+  await withTempHome(async () => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2', handoffSectionChars: 500 }), yes: true, events: {} });
+      const asked = handoffRequests(model.side);
+      const handoff = 'HANDOFF: the first read is done';
+      assert.ok(asked.length >= 3, `${asked.length} handoff requests`);
+      assert.match(content(asked[0]![1]!), /^REMOVED FROM THE CONVERSATION, oldest first/, 'the first is asked for the handoff itself');
+      // every ask after it: the handoff as it stands, then what was removed now
+      assert.ok(content(asked[1]![1]!).startsWith(`HANDOFF AS IT STANDS:\n${handoff}\n\nREMOVED FROM THE CONVERSATION, oldest first`), 'the second: one section standing');
+      assert.ok(content(asked[2]![1]!).startsWith(`HANDOFF AS IT STANDS:\n${handoff}\n\n${handoff}\n\nREMOVED FROM THE CONVERSATION, oldest first`), 'the third: two');
+      // and what the model is asked on is the handoff with its sections, under one note
+      const viewsWith = (sections: number): number => model.seen.filter((ms) => ms.some((m) => content(m) === `${HANDOFF_MARK}\n${Array(sections).fill(handoff).join('\n\n')}`)).length;
+      assert.ok(viewsWith(2) >= 1 && viewsWith(3) >= 1, `the model was asked on a handoff of two sections (${viewsWith(2)} views) and of three (${viewsWith(3)} views)`);
+    } finally { await model.close(); }
+  });
+});
+
 test("what the run spends on its context management is in its usage, and told apart - a handoff and a digest alike (until 2026-12-16 neither was in any run's usage)", async () => {
   await withTempHome(async (home) => {
     // the scripted model reports no usage, so every call is estimated from its wire text, over four - the loop's own calls and the writes alike

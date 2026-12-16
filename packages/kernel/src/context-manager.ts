@@ -13,7 +13,9 @@
  *   it, and the loop serves `recall_context` from a store - nothing evicted is
  *   lost while the run lasts
  * - a structured handoff: fixed sections, a cap of its own, merged with the
- *   one before instead of rewritten
+ *   one before instead of rewritten - or, when a section fits beside the one
+ *   that stands (`handoffSectionChars`), one section more about what was
+ *   evicted since, and the handoff before kept as it is
  * - a trigger on the usage the provider reports: the transcript's chars say
  *   nothing about the system prompt, the tool schemas and what was injected
  * - a fresh window after several rebuilds, or when pruning could not bring
@@ -62,6 +64,8 @@ export const HANDOFF_SECTIONS = [
 export interface ManagerSettings {
   /** The most a handoff may be, in chars */
   maxHandoffChars: number;
+  /** The most one appended section of a handoff is, in chars. While a section of this length fits beside the handoff that stands (`maxHandoffChars`), a write adds one about what was evicted since and keeps the handoff before as it is; when none fits, the handoff is written again whole. The default is the handoff's own cap: then no second section ever fits, and every write after the first is a merge - as it was until 2026-12-16, when a real run under a small window spent most of its time rewriting a full handoff on every pass. */
+  handoffSectionChars: number;
   /** A fresh window opens after the handoff has been rebuilt this many times */
   rebuildsBeforeFresh: number;
   /** The share of the model's window at which the usage the provider reports starts a compaction */
@@ -78,6 +82,7 @@ export interface ManagerSettings {
 
 export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
   maxHandoffChars: 8_000,
+  handoffSectionChars: 8_000,
   rebuildsBeforeFresh: 4,
   usageTrigger: 0.75,
   keepRecentMessages: 8,
@@ -88,6 +93,8 @@ export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
 
 /** One `recall_context` call returns at most this many chars of an output. */
 export const RECALL_MAX_CHARS = 20_000;
+/** What stands between two sections of a handoff. */
+const SECTION_GAP = '\n\n';
 const SEARCH_HITS = 10;
 
 /** The settings in force: a value is used only when it is a finite number in
@@ -97,8 +104,11 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
     const v = over[key];
     return typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high ? v : DEFAULT_MANAGER_SETTINGS[key];
   };
+  const maxHandoffChars = inRange('maxHandoffChars', 500, 60_000);
   return {
-    maxHandoffChars: inRange('maxHandoffChars', 500, 60_000),
+    maxHandoffChars,
+    // a section longer than the whole handoff may be is no section: it is the handoff's own cap
+    handoffSectionChars: Math.min(inRange('handoffSectionChars', 250, 60_000), maxHandoffChars),
     rebuildsBeforeFresh: Math.round(inRange('rebuildsBeforeFresh', 1, 50)),
     usageTrigger: inRange('usageTrigger', 0.3, 0.95),
     keepRecentMessages: Math.round(inRange('keepRecentMessages', 2, 40)),
@@ -128,8 +138,14 @@ export function contextVersionOf(cm: HmhConfig['contextManager'] | undefined): s
 
 export interface EvictedOutput { id: number; content: string }
 
+/** How one write of the handoff is made. `merge`: the handoff is written again whole, from the one before and what was evicted since. `append`: the one before is kept as it is, and one section is added about what was evicted since. */
+export type HandoffMode = 'append' | 'merge';
+
+/** What a write of the handoff is asked: the handoff before (null until one stands), what was evicted and not yet written up, how the write is made, and the most it may be - a longer text is cut there. */
+export interface HandoffInput { previous: string | null; evicted: EvictedOutput[]; mode: HandoffMode; maxChars: number }
+
 /** Writes the handoff from the one before and what was evicted since. A rejected promise leaves the prune as it is. A hook that says what its call spent has it counted in the run's usage (`ContextManager.step`, `onSpend`). */
-export type HandoffHook = (input: { previous: string | null; evicted: EvictedOutput[] }) => Promise<ContextWrite>;
+export type HandoffHook = (input: HandoffInput) => Promise<ContextWrite>;
 
 export interface CompactionEvent {
   turn: number;
@@ -169,10 +185,18 @@ export interface StepResult {
 }
 
 /** The prompt of the handoff hook. `system` may be replaced by the user's own (HmhConfig.contextManager.handoffPrompt). */
-export function handoffPrompt(input: { previous: string | null; evicted: EvictedOutput[] }, system?: string): { system: string; user: string } {
+export function handoffPrompt(input: { previous: string | null; evicted: EvictedOutput[]; mode?: HandoffMode; maxChars?: number }, system?: string): { system: string; user: string } {
+  const removed = `REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n${input.evicted.map((e) => `--- #${e.id}\n${e.content}`).join('\n')}`;
+  // one section more: about this batch only, and short - the handoff before is kept as it is, so nothing of it is written again
+  if (input.mode === 'append' && input.previous !== null) {
+    return {
+      system: system?.trim() || `You add to the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. A handoff already stands, below. Write one more section about only the outputs removed now - what they establish, what is still open - as short bullets, at most ${input.maxChars ?? DEFAULT_MANAGER_SETTINGS.handoffSectionChars} characters in all. Keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition, what the handoff already says, and anything the next instance can read again from a file that still exists. Write nothing else.`,
+      user: `HANDOFF AS IT STANDS:\n${input.previous}\n\n${removed}`,
+    };
+  }
   return {
     system: system?.trim() || `You write the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. Write these sections, in this order, each as short bullets:\n${HANDOFF_SECTIONS.map((s) => `- ${s}`).join('\n')}\nRules: keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition and anything the next instance can read again from a file that still exists. When a previous handoff is given, merge: keep what is still true, change what changed, leave out what is obsolete - do not shorten it into fewer words. Write nothing else.`,
-    user: (input.previous ? `PREVIOUS HANDOFF:\n${input.previous}\n\n` : '') + `REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n${input.evicted.map((e) => `--- #${e.id}\n${e.content}`).join('\n')}`,
+    user: (input.previous ? `PREVIOUS HANDOFF:\n${input.previous}\n\n` : '') + removed,
   };
 }
 
@@ -444,16 +468,21 @@ export class ContextManager {
       shown += next.content.length;
     }
     try {
+      // How this write is made: with no handoff standing, or when a section would not fit beside the one that stands, the handoff is written again whole; else one section is added about this batch, and the handoff before is kept as it is. Until 2026-12-16 every write was a merge, and a real run under a small window spent most of its time rewriting a full handoff on every pass.
+      const standing = this.handoff;
+      const section = this.settings.handoffSectionChars;
+      const append = standing !== null && standing.length + SECTION_GAP.length + section <= this.settings.maxHandoffChars;
+      const maxChars = append ? section : this.settings.maxHandoffChars;
       // every call counts, the failed ones too: their time was spent all the same
       const started = Date.now();
-      const written = await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) }).finally(() => { cost.writes++; cost.writeMs += Date.now() - started; });
+      const written = await this.hook({ previous: standing, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })), mode: append ? 'append' : 'merge', maxChars }).finally(() => { cost.writes++; cost.writeMs += Date.now() - started; });
       if (typeof written !== 'string' && written.usage) {
         addUsage(cost.writeUsage, written.usage);
         onSpend?.(written.usage);
       }
-      const body = textOf(written).trim().slice(0, this.settings.maxHandoffChars);
+      const body = textOf(written).trim().slice(0, maxChars);
       if (body) {
-        this.handoff = body;
+        this.handoff = standing !== null && append ? `${standing}${SECTION_GAP}${body}` : body;
         this.rebuildsSinceFresh++;
         this.rebuilds++;
       }

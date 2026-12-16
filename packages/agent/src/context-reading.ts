@@ -310,6 +310,8 @@ const CONTROL_BUDGET = 100_000_000;
 const CONTROL_TOKENS = Number.MAX_SAFE_INTEGER;
 /** The words a handoff is asked in - the first line of the kernel's request. */
 const HANDOFF_ASK = handoffPrompt({ previous: null, evicted: [] }).user.split('\n', 1)[0];
+/** The words a section is asked in: the handoff as it stands comes first, then what was removed now. */
+const HANDOFF_STANDS = handoffPrompt({ previous: 'x', evicted: [], mode: 'append', maxChars: 1_000 }).user.split('\n', 1)[0];
 /** The words the default digest prompt allows: the ideal summariser keeps to them */
 const DIGEST_WORDS = 120;
 /** The sections a handoff has, as the kernel's default prompt names them, filled as this session fills them */
@@ -344,6 +346,11 @@ export function sideCallKind(user: string): SideSeen['kind'] {
   if (user.includes(HANDOFF_ASK)) return 'handoff';
   if (user.includes(DIGEST_ASK)) return 'digest';
   return 'other';
+}
+
+/** What a side call is asked about, by the code's own words: a section of a handoff about what was removed now only - the handoff as it stands above it is context, not news - and every other call about all of its text. */
+export function askedOf(user: string): string {
+  return sideCallKind(user) === 'handoff' && user.includes(HANDOFF_STANDS) ? user.slice(user.indexOf(HANDOFF_ASK)) : user;
 }
 
 const stepTool = (script: Script): Tool => ({
@@ -397,9 +404,9 @@ async function standIn(script: Script, row: ReadingRowSpec): Promise<StandIn> {
     // a side call: no tools on offer. Known by the code's words; a request with neither is a call the instrument cannot name.
     if (!(parsed.tools ?? []).length) {
       const user = messages.filter((m) => m.role === 'user').map(content).join('\n');
-      const notes = script.factsIn(user);
-      const asked = [...notes.keys()].sort((a, b) => a - b);
       const kind = sideCallKind(user);
+      const notes = script.factsIn(askedOf(user));
+      const asked = [...notes.keys()].sort((a, b) => a - b);
       let text = 'ok';
       if (kind === 'handoff') {
         // a summariser that answers nothing leaves the prune as it is

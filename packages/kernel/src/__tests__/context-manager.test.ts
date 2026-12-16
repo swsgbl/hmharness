@@ -5,7 +5,7 @@ import { runLoop } from '../loop.ts';
 import {
   ContextManager, DEFAULT_MANAGER_SETTINGS, FRESH_NOTE, FRESH_NOTE_MARK, HANDOFF_MARK, INDEX_MARK, RECALL_TOOL,
   contextSettingsOf, contextVersionOf, handoffPrompt, isFreshNote, managerSettings,
-  type HandoffHook,
+  type HandoffHook, type HandoffMode,
 } from '../context-manager.ts';
 import type { ChatMessage } from '../types.ts';
 
@@ -729,4 +729,62 @@ test('without the manager the loop is what it was: no recall tool, the legacy wr
   assert.ok(!views[0]!.some((x) => String(x.content ?? '').startsWith('[context budget]')));
   assert.match(String(views[1]!.at(-1)!.content), /^\[context budget\] Context is running low\. Wrap up the current task/);
   assert.ok(!result.messages.some((x) => String(x.content ?? '').startsWith('[context budget]')), 'and it is not part of the conversation');
+});
+
+/** `writes` passes over a transcript that grows by one read before each, with a manager that never opens a window: every pass evicts, and so writes. What each write was asked, and what the handoff was after it. */
+async function writesOf(hook: HandoffHook, writes: number, settings: Record<string, number> = {}): Promise<{ asked: Array<{ mode: HandoffMode; maxChars: number; previous: string | null }>; handoffs: Array<string | null>; views: ChatMessage[][] }> {
+  const modes: Array<{ mode: HandoffMode; maxChars: number; previous: string | null }> = [];
+  const m = new ContextManager({ ...settings, rebuildsBeforeFresh: 50 }, async (input) => { modes.push({ mode: input.mode, maxChars: input.maxChars, previous: input.previous }); return hook(input); });
+  const working = transcript(4);
+  const handoffs: Array<string | null> = [];
+  const views: ChatMessage[][] = [];
+  for (let i = 4; modes.length < writes && i < 40; i++) {
+    views.push((await m.step({ messages: working, budgetChars: BUDGET })).messages);
+    handoffs.push(m.handoff);
+    working.push(...turn(i));
+  }
+  return { asked: modes, handoffs, views };
+}
+
+test('the handoff is written in sections while a section fits beside the one that stands, and again whole when none does', async () => {
+  // the first handoff is 3,000 chars; every section after it answers with twice what it may be, and is cut at 1,000
+  const first = 'FIRST ' + 'x'.repeat(2_994);
+  const { asked, handoffs, views } = await writesOf(async ({ previous, evicted, mode, maxChars }) => ({ text: previous === null ? first : `${mode} ${evicted.map((e) => e.id).join('+')} ` + 'y'.repeat(maxChars * 2) }), 8, { handoffSectionChars: 1_000 });
+  assert.deepEqual(asked.map((a) => [a.mode, a.maxChars, a.previous?.length ?? null]), [
+    ['merge', 8_000, null], ['append', 1_000, 3_000], ['append', 1_000, 4_002], ['append', 1_000, 5_004], ['append', 1_000, 6_006],
+    // 7,008 and a section of 1,000 do not fit in 8,000: the handoff is written again whole, from the sections as they stand
+    ['merge', 8_000, 7_008], ['merge', 8_000, 8_000], ['merge', 8_000, 8_000],
+  ]);
+  assert.deepEqual(handoffs.map((h) => h?.length ?? null), [3_000, 4_002, 5_004, 6_006, 7_008, 8_000, 8_000, 8_000]);
+  // what was written before is kept as it was, one section after the other
+  assert.ok(handoffs[4]!.startsWith(first), 'the first handoff is still at the top');
+  assert.equal(handoffs[4]!.slice(3_000).split('\n\nappend ').length - 1, 4, 'and four sections follow it');
+  assert.equal(views[4]!.filter((m) => content(m) === `${HANDOFF_MARK}\n${handoffs[4]}`).length, 1, 'and the model is asked on all of it, under one note');
+  // at the cap exactly: 3,000 standing and a section of 1,000 would be 4,000 - but for what stands between them; so the handoff is written again whole, and never grows past its cap
+  const edge = await writesOf(async ({ previous }) => ({ text: previous === null ? first : 'again ' + 'z'.repeat(3_000) }), 3, { handoffSectionChars: 1_000, maxHandoffChars: 4_000 });
+  assert.deepEqual([edge.asked.map((a) => a.mode), edge.handoffs.map((h) => h?.length ?? null)], [['merge', 'merge', 'merge'], [3_000, 3_006, 3_006]]);
+});
+
+test('with the default a section is as long as the whole handoff, and every write after the first writes the handoff again whole - as it was until 2026-12-16', async () => {
+  assert.equal(DEFAULT_MANAGER_SETTINGS.handoffSectionChars, DEFAULT_MANAGER_SETTINGS.maxHandoffChars);
+  const { asked, handoffs } = await writesOf(async ({ previous }) => ({ text: (previous === null ? 'first ' : 'again ') + 'x'.repeat(20) }), 4);
+  assert.deepEqual(asked.map((a) => [a.mode, a.maxChars]), [['merge', 8_000], ['merge', 8_000], ['merge', 8_000], ['merge', 8_000]]);
+  assert.deepEqual(new Set(handoffs.slice(1)), new Set(['again ' + 'x'.repeat(20)]), 'the handoff is the last write, not one write on top of another');
+  // a section longer than the handoff may be is the handoff's own cap, whatever the configuration says
+  assert.equal(managerSettings({ handoffSectionChars: 16_000 }).handoffSectionChars, 8_000);
+  assert.equal(managerSettings({ handoffSectionChars: 16_000, maxHandoffChars: 16_000 }).handoffSectionChars, 16_000);
+  assert.equal(managerSettings({ handoffSectionChars: 100 }).handoffSectionChars, 8_000, 'and a section too short to say anything is no setting');
+});
+
+test('the prompt of a section: about what was removed now only, with the handoff as it stands above it; the first handoff and one written again whole are asked as before, and the user\u2019s own words are kept for both', () => {
+  const section = handoffPrompt({ previous: 'PREV', evicted: [{ id: 7, content: 'SEVEN' }], mode: 'append', maxChars: 1_500 });
+  assert.match(section.system, /^You add to the handoff of a long-running agent/);
+  assert.ok(section.system.includes('at most 1500 characters') && section.system.includes('what the handoff already says'));
+  assert.equal(section.user, 'HANDOFF AS IT STANDS:\nPREV\n\nREMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n--- #7\nSEVEN');
+  const whole = handoffPrompt({ previous: 'PREV', evicted: [{ id: 7, content: 'SEVEN' }], mode: 'merge', maxChars: 8_000 });
+  assert.match(whole.system, /^You write the handoff of a long-running agent/);
+  assert.match(whole.user, /^PREVIOUS HANDOFF:\nPREV\n\nREMOVED FROM THE CONVERSATION/);
+  // with no handoff standing there is nothing to add a section to, whatever the mode says
+  assert.match(handoffPrompt({ previous: null, evicted: [], mode: 'append', maxChars: 1_500 }).system, /^You write the handoff of a long-running agent/);
+  assert.deepEqual([handoffPrompt({ previous: 'P', evicted: [], mode: 'append', maxChars: 1 }, 'MY OWN RULES').system, handoffPrompt({ previous: 'P', evicted: [], mode: 'merge', maxChars: 1 }, 'MY OWN RULES').system], ['MY OWN RULES', 'MY OWN RULES']);
 });
