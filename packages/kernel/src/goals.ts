@@ -123,19 +123,32 @@ function shape(goal: unknown): goal is PersistentGoal {
     && !!g.verify && typeof g.verify === 'object' && !!g.spent && typeof g.spent === 'object';
 }
 
-/** How many times a write whose rename is refused for a moment is tried again, and how many times a change is re-made after the goal changed underneath it. */
-const WRITE_TRIES = 8;
+/** How many times a change is re-made after the goal changed underneath it. */
 const WRITE_ROUNDS = 5;
+/** How long a read or a write refused for a moment is tried again, in all: a virus scanner or a search indexer holding the file passes, and then the operation goes through. Until 2026-12-16 it was eight tries - about 1.4 seconds - and on a slow machine a hold of 0.7 seconds outlived it (one run of CI failed on the test that holds a file). */
+const WRITE_PATIENCE_MS = 5_000;
+let patienceMs = WRITE_PATIENCE_MS;
+
+/** For the tests: a shorter patience, and the standard one again with null. Returns what stood before. */
+export function setGoalWritePatienceForTests(ms: number | null): number {
+  const before = patienceMs;
+  patienceMs = ms ?? WRITE_PATIENCE_MS;
+  return before;
+}
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/** The backoff after the `attempt`-th refusal: 50 ms more each time, up to 350. */
+const backoff = (attempt: number): number => Math.min(50 * (attempt + 1), 350);
 
 /** The file's text, or null when it cannot be read - after a moment's refusal has been given time to pass, for a file being replaced this very instant reads as held. */
 async function readText(file: string): Promise<string | null> {
+  const until = Date.now() + patienceMs;
   for (let attempt = 0; ; attempt++) {
     try { return await readFile(file, 'utf8'); } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code;
-      if (attempt >= WRITE_TRIES - 1 || (code !== 'EPERM' && code !== 'EBUSY')) return null;
-      await sleep(Math.min(50 * (attempt + 1), 350));
+      const wait = backoff(attempt);
+      if (Date.now() + wait > until || (code !== 'EPERM' && code !== 'EBUSY')) return null;
+      await sleep(wait);
     }
   }
 }
@@ -145,8 +158,8 @@ async function readText(file: string): Promise<string | null> {
  * half a goal. On Windows the rename fails for a moment while another program
  * holds the file being replaced - a virus scanner looking at what was just
  * written, a search indexer, a reader of a moment ago. Such a moment passes,
- * and the write is tried again; anything else, or a hold that does not end, is
- * thrown as it was.
+ * and the write is tried again for as long as WRITE_PATIENCE_MS; anything
+ * else, or a hold that does not end, is thrown as it was.
  *
  * With `before`, the write lands only while the file still reads as it did
  * when the change was made: the runner recording a session and the user
@@ -158,6 +171,7 @@ async function writeAtomic(file: string, text: string, before?: string): Promise
   const tmp = `${file}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
   await writeFile(tmp, text, 'utf8');
   try {
+    const until = Date.now() + patienceMs;
     for (let attempt = 0; ; attempt++) {
       // null here is a file that cannot be read at all: not the one this change was made from
       if (before !== undefined && (await readText(file)) !== before) return false;
@@ -166,8 +180,9 @@ async function writeAtomic(file: string, text: string, before?: string): Promise
         return true;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code;
-        if (attempt >= WRITE_TRIES - 1 || (code !== 'EPERM' && code !== 'EBUSY')) throw err;
-        await sleep(Math.min(50 * (attempt + 1), 350));
+        const wait = backoff(attempt);
+        if (Date.now() + wait > until || (code !== 'EPERM' && code !== 'EBUSY')) throw err;
+        await sleep(wait);
       }
     }
   } finally {
