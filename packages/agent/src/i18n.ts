@@ -29,6 +29,17 @@ export interface Strings {
   deferred: string;
   evolveCycle: (model: string, n: number) => string;
   nextCycleIn: (min: number) => string;
+  // the setting of a part the cycle applied, taken back (hmh evolve --undo-part)
+  /** taken back: the number that was moved, the setting now in force, and the one it replaces */
+  partUndone: (key: string, to: number, now: string, was: string) => string;
+  /** not taken back, and why: nothing was ever applied; the newest was already taken back; the setting in force was changed since by hand */
+  partUndoNone: string;
+  partUndoTwice: (at: string) => string;
+  partUndoChanged: (inForce: string, applied: string) => string;
+  /** the label of the line that says it was taken back */
+  undone: string;
+  /** a setting with no number of its own */
+  partDefaults: string;
   // the reading of a harness part on a scripted session (hmh bench --skeleton=…)
   /** the title of a reading: the part, and that no real model was called */
   skeletonTitle: (part: string) => string;
@@ -255,6 +266,12 @@ const zh: Strings = {
   held: '未评测',
   deferred: '候位',
   evolveCycle: (model, n) => `evolve · 模型 ${model} · 第 ${n} 轮`,
+  partUndone: (key, to, now, was) => `上下文管理的设置已撤回:${key} 不再是 ${to};现在是 ${now}(撤回前是 ${was})`,
+  partUndoNone: '上下文管理的设置没有撤回:这个 home 还没有落地过任何一件的设置',
+  partUndoTwice: (at) => `上下文管理的设置没有撤回:${at} 落地的那一回已经撤回过了`,
+  partUndoChanged: (inForce, applied) => `上下文管理的设置没有撤回:现在用的是 ${inForce},不是上回落地的 ${applied} —— 中间被改过,保持不动`,
+  undone: '已撤回',
+  partDefaults: '缺省设置',
   nextCycleIn: (min) => `下一轮将在 ${min} 分钟后( Ctrl-C 停止)`,
   skeletonTitle: (part) => `骨架读数 · ${part} —— 没有调用真实模型;读的是代码与这一件的设置`,
   skeletonSessionTuning: (name, turns, facts, budget) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 调参可以用它`,
@@ -444,6 +461,12 @@ const en: Strings = {
   held: 'HELD',
   deferred: 'DEFERRED',
   evolveCycle: (model, n) => `evolve · model ${model} · cycle ${n}`,
+  partUndone: (key, to, now, was) => `context management setting taken back: ${key} is no longer ${to}; now ${now} (it was ${was})`,
+  partUndoNone: 'context management setting not taken back: no setting of a part was ever applied here',
+  partUndoTwice: (at) => `context management setting not taken back: the one applied at ${at} was already taken back`,
+  partUndoChanged: (inForce, applied) => `context management setting not taken back: the setting in force is ${inForce}, not the one applied last (${applied}) - it was changed since, and is left alone`,
+  undone: 'UNDONE',
+  partDefaults: 'the defaults',
   nextCycleIn: (min) => `next cycle in ${min} min (Ctrl-C to stop)`,
   skeletonTitle: (part) => `skeleton reading · ${part} - no real model was called; what is read is the code and this part's settings`,
   skeletonSessionTuning: (name, turns, facts, budget) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - a proposal may be tuned on it`,

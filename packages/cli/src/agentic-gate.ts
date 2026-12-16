@@ -22,12 +22,18 @@
  * - The tests the model wrote run as real processes on this machine, under no
  *   fence - in the controls before anything is spent, and in every run after.
  *   That is what evolution.agenticGate asks for, and why it is off by default.
+ *
+ * The gate of a part (evolution.parts.gate) is served by the same executor with
+ *   other arms (2026-12-16): tasks(dir) checks a directory of tasks the home names
+ *   without a model, and run gives each arm the context manager the gate named
+ *   for it - the evolved arm the proposal, the control arm the setting in force -
+ *   and a skill to neither. By that, and by nothing else, the arms differ.
  */
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import type { ProviderConfig } from '@hmharness/kernel';
-import { checkProposalTask, isolationOf, loadAgenticTask, proposalTaskFrom, writeProposalTask, type ProposalTaskRunLimits } from '@hmharness/evaluation';
-import { draftDir, registerAgenticRunner, type AgenticExecutor, type AgenticRunOutcome } from '@hmharness/evolution';
+import { checkProposalTask, checkTaskSet, isolationOf, loadAgenticTask, proposalTaskFrom, writeProposalTask, type ProposalTaskRunLimits } from '@hmharness/evaluation';
+import { draftDir, registerAgenticRunner, type AgenticExecutor, type AgenticReadyTask, type AgenticRunOutcome, type GateArms } from '@hmharness/evolution';
 import { DRIVER, LOADER, driverExecutor, type JudgeNote, type Outcome } from './agentic-run.ts';
 
 /** How long one run of a proposal's task may take. A task a model writes to
@@ -51,6 +57,8 @@ export interface GateRunLine {
   reason: string;
   /** the tokens the run reported; null when it reported none, or was not judged */
   tokens: number | null;
+  /** how many compactions the run's context manager made */
+  compactions: number;
   durationMs: number;
   /** how the judge read the workspace the run left - what counted, and why it
    *  failed when it did; null when the run was not judged, or timed out */
@@ -62,7 +70,7 @@ export interface GateRunLine {
 /** The run as the gate reads it. A run that reported no tokens spent none as
  *  far as the budget knows - the record says it reported none. */
 export function runOutcomeOf(out: Outcome): AgenticRunOutcome {
-  if (out.kind === 'judged') return { passed: out.passed, tokens: out.tokens ?? 0, fault: null, reason: out.reason };
+  if (out.kind === 'judged') return { passed: out.passed, tokens: out.tokens ?? 0, fault: null, reason: out.reason, compactions: out.compactions };
   return { passed: null, tokens: 0, fault: out.fault, reason: out.error ? `${out.why} (${out.error})` : out.why };
 }
 
@@ -83,16 +91,35 @@ function clearOlderRuns(home: string, id: string): void {
 /** The executor for one home, for one cycle: what the gate asks of it is
  *  answered with the controls and the driver. The count of runs starts at 1
  *  and the run directories carry a stamp, so two cycles never name a run
- *  alike. */
-export function carriedTaskExecutor(home: string, provider: ProviderConfig): AgenticExecutor {
+ *  alike. With arms whose difference is a context manager (the gate of a part),
+ *  no skill is given to either arm and each runs under its own setting. */
+export function carriedTaskExecutor(home: string, provider: ProviderConfig, arms?: GateArms): AgenticExecutor {
   const room = join(home, ...GATE_ROOM);
   const records = join(room, 'runs.jsonl');
   const controls = join(room, '.controls');
   /** by task id: the directory whose children are the evolved arm's skills */
-  const arms = new Map<string, string>();
+  const skillsOf = new Map<string, string>();
   const stamp = Date.now().toString(36);
   let count = 0;
   return {
+    tasks: async (dir) => {
+      const set = resolve(dir);
+      // before the controls, which run the tasks' tests: inside a checkout they could load what it installed
+      const isolation = isolationOf(home);
+      if ('refused' in isolation) return { problem: isolation.refused };
+      const checked = await checkTaskSet(set, join(room, '.controls-set'));
+      rmSync(join(room, '.controls-set'), { recursive: true, force: true });
+      // one bad task and nothing is spent on any: the set is read whole or not at all
+      const bad = checked.filter((c) => !c.ok);
+      if (bad.length) return { problem: `${bad.length} of ${checked.length} task(s) in ${set} did not clear their controls: ${bad.map((c) => `${c.id ?? basename(c.dir)}: ${c.problem ?? c.controls?.problems.join(', ')}`).join('; ')}` };
+      const ready: AgenticReadyTask[] = [];
+      for (const c of checked) {
+        if (!c.ok || !c.controls || !c.id) continue;
+        clearOlderRuns(home, c.id);
+        ready.push({ id: c.id, dir: c.dir, expect: { truth: c.controls.reference.truthTotal, visible: c.controls.reference.visibleTotal } });
+      }
+      return { ready };
+    },
     prepare: async (value, name) => {
       const read = proposalTaskFrom(value, name);
       if (read.task === null) return { problem: read.problem ?? 'the task could not be read' };
@@ -113,17 +140,19 @@ export function carriedTaskExecutor(home: string, provider: ProviderConfig): Age
       const skills = join(armRoom, 'skills');
       mkdirSync(skills, { recursive: true });
       cpSync(draft, join(skills, basename(draft)), { recursive: true });
-      arms.set(read.task.id, skills);
+      skillsOf.set(read.task.id, skills);
       clearOlderRuns(home, read.task.id);
       return { id: read.task.id, dir, expect: checked.expect };
     },
     run: async ({ task, arm, attempt }) => {
-      // driverExecutor gives a skills directory to the evolved arm alone (agentic-run.ts)
-      const skills = arms.get(task.id) ?? null;
-      if (arm === 'evolved' && !skills) return { passed: null, tokens: 0, fault: 'instrument', reason: `the evolved arm of "${task.id}" has no draft skill: it would be the control arm` };
+      // driverExecutor gives a skills directory to the evolved arm alone (agentic-run.ts) - unless the arms
+      // differ by a context manager, and then neither has one
+      const skills = arms?.context ? null : (skillsOf.get(task.id) ?? null);
+      if (!arms?.context && arm === 'evolved' && !skills) return { passed: null, tokens: 0, fault: 'instrument', reason: `the evolved arm of "${task.id}" has no draft skill: it would be the control arm` };
+      const contextManager = arms?.context ? (arm === 'evolved' ? arms.context.evolved : arms.context.control) : undefined;
       const loaded = await loadAgenticTask(task.dir);
       const runDir = join(room, 'runs', `${task.id}--${arm}--${stamp}--${++count}`);
-      const execute = driverExecutor({ driver: DRIVER, loader: LOADER, provider, skills, controlSkills: null, expect: () => task.expect });
+      const execute = driverExecutor({ driver: DRIVER, loader: LOADER, provider, skills, controlSkills: null, ...(contextManager ? { contextManager } : {}), expect: () => task.expect });
       const out = await execute({ task: loaded, arm, run: count, attempt, stage: 1, runDir });
       const line: GateRunLine = {
         at: new Date().toISOString(), task: task.id, arm, run: count, attempt,
@@ -132,6 +161,7 @@ export function carriedTaskExecutor(home: string, provider: ProviderConfig): Age
         reason: out.kind === 'judged' ? out.reason : `${out.why}${out.error ? ` (${out.error})` : ''}`,
         tokens: out.kind === 'judged' ? out.tokens : null,
         durationMs: out.durationMs ?? 0,
+        compactions: out.kind === 'judged' ? out.compactions : 0,
         judge: out.kind === 'judged' ? out.judge : null,
         dir: relative(room, runDir).replace(/\\/g, '/'),
       };

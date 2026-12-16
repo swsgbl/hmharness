@@ -20,6 +20,7 @@ import {
   runLoop,
   Session,
   type ChatMessage,
+  type CompactionEvent,
   type DeltaKind,
   type HmhConfig,
   type LoopApproval,
@@ -359,6 +360,8 @@ export interface RunnerEvents {
   onApproval?(name: string, args: Record<string, unknown>, granted: boolean): void;
   /** A runtime-steering user message entered the running loop's transcript. */
   onInjected?(message: string): void;
+  /** A compaction of the second context manager, as it happens: what went, and whether a window was opened. An instrument that reads whether the part was in play counts these. */
+  onCompaction?(event: CompactionEvent): void;
   onFinal?(r: { text: string; turns: number; toolUses: number; sessionId: string; usage?: { promptTokens: number; completionTokens: number }; messages?: ChatMessage[] }): void;
 }
 
@@ -683,6 +686,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
       onCompaction: (e) => {
         // every compaction of the second context manager is on the record: what went, how large the view was and became, and whether a window was opened
         traj.emit('context.compacted', 'system', { turn: e.turn, reason: e.reason, charsBefore: e.charsBefore, charsAfter: e.charsAfter, evicted: e.evicted.length, handoffChars: e.handoffChars, fresh: e.fresh });
+        events.onCompaction?.(e);
       },
       onAssistant: async (m) => {
         // stamp the event when the message lands, not after the session

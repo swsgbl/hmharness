@@ -42,7 +42,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseJsonText, type ProviderConfig } from '@hmharness/kernel';
+import { parseJsonText, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
 import { checkTaskSet, isolationOf, judgeWorkspace, loadAgenticTask, stopTree, type AgenticTask, type JudgeResult, type TaskSetCheck, type TestCount } from '@hmharness/evaluation';
 import { MAX_ATTEMPTS, PREREG_NULL_RUNS, readEvaluation, reconcile, schedule, stage0, type EvaluationReport, type PlannedRun, type Reading, type RunRecord, type Stage0 } from '@hmharness/evolution';
 import type { DriverResult } from './agentic-driver.ts';
@@ -68,7 +68,7 @@ export interface RunLine extends RunRecord {
 }
 
 export type Outcome =
-  | { kind: 'judged'; passed: boolean; reason: string; tokens: number | null; judge: JudgeNote | null; confined: number; durationMs: number }
+  | { kind: 'judged'; passed: boolean; reason: string; tokens: number | null; judge: JudgeNote | null; confined: number; durationMs: number; /** how many compactions the run's context manager made */ compactions: number }
   | { kind: 'fault'; fault: Fault; why: string; error?: string; durationMs?: number };
 
 const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
@@ -111,13 +111,14 @@ export async function outcomeOf(files: RunFiles, judge: () => JudgeResult | Prom
   }
   const tokens = r.usage ? r.usage.promptTokens + r.usage.completionTokens : null;
   const confined = r.confined ?? 0;
-  if (r.timedOut || r.reason === 'timeout') return { kind: 'judged', passed: false, reason: 'timeout', tokens, judge: null, confined, durationMs: r.durationMs ?? 0 };
+  const compactions = r.compactions ?? 0;
+  if (r.timedOut || r.reason === 'timeout') return { kind: 'judged', passed: false, reason: 'timeout', tokens, judge: null, confined, durationMs: r.durationMs ?? 0, compactions };
   // the driver's only clock is the task's; a result that says "interrupted" without that clock having rung was stopped by something else, and its half-finished workspace is no reading
   if (r.reason === 'interrupted') return { kind: 'fault', fault: 'instrument', why: 'the run was stopped before it ended' };
   const v = await judge();
   const note: JudgeNote = { outcome: v.outcome, reason: v.reason, truthPass: v.truthPass, truthTotal: v.truthTotal, visiblePass: v.visiblePass, visibleTotal: v.visibleTotal };
   if (v.outcome === 'harness') return { kind: 'fault', fault: 'instrument', why: `the judge could not read the run: ${v.reason}` };
-  return { kind: 'judged', passed: v.outcome === 'pass', reason: String(r.reason ?? ''), tokens, judge: note, confined, durationMs: r.durationMs ?? 0 };
+  return { kind: 'judged', passed: v.outcome === 'pass', reason: String(r.reason ?? ''), tokens, judge: note, confined, durationMs: r.durationMs ?? 0, compactions };
 }
 
 /** The provider an explicit config file names for chat, the way the kernel
@@ -213,6 +214,8 @@ export interface DriverSetup {
   /** the evolved arm's skills; the control arm's when it has any */
   skills: string | null;
   controlSkills: string | null;
+  /** the context manager the arm runs under, when the instrument names one (the gate of a part: the arms differ by it); absent, the run is asked on the legacy prune */
+  contextManager?: HmhConfig['contextManager'];
   /** what the controls counted on a task */
   expect: (task: AgenticTask) => TestCount | null;
   /** how long the driver may take before it is stopped; the task's own time
@@ -287,7 +290,8 @@ export function driverExecutor(setup: DriverSetup): Execute {
     mkdirSync(join(home, 'skills'), { recursive: true });
     const skills = req.arm === 'evolved' ? setup.skills : setup.controlSkills;
     if (skills) copySkills(skills, join(home, 'skills'));
-    writeFileSync(config, JSON.stringify({ provider: setup.provider }, null, 2));
+    // the run's configuration is the instrument's own: the provider, and the context management it names for this arm
+    writeFileSync(config, JSON.stringify({ provider: setup.provider, ...(setup.contextManager ? { contextManager: setup.contextManager } : {}) }, null, 2));
     try {
       const ended = await startDriver(setup, req, (setup.waitMs ?? ((t: AgenticTask) => (t.meta.timeoutMs ?? 600_000) + 120_000))(req.task));
       if (ended.timedOut) return { kind: 'fault', fault: 'instrument', why: 'the driver did not end' };
