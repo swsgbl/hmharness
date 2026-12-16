@@ -326,3 +326,20 @@ test('resolveProvider: routing wins, falls back to legacy fields', () => {
   assert.equal(resolveProvider(routed, 'evolve').baseUrl, 'http://strong'); // evolve/bench inherit the chat route
   assert.equal(resolveProvider(routed, 'bench').baseUrl, 'http://strong');
 });
+
+test('resolveProvider for the writes of the context manager: routed by name, else the chat route, else the provider - as for every purpose', () => {
+  const base: HmhConfig = { provider: { baseUrl: 'http://legacy', apiKey: 'k', model: 'm' }, maxTurns: 1 };
+  assert.equal(resolveProvider(base, 'context').baseUrl, 'http://legacy', 'no routing at all: the provider, as for chat');
+  const routed: HmhConfig = {
+    ...base,
+    providers: { strong: { baseUrl: 'http://strong', apiKey: 'k', model: 's' }, quick: { baseUrl: 'http://quick', apiKey: 'k', model: 'q' } },
+    routing: { chat: 'strong' },
+  };
+  assert.equal(resolveProvider(routed, 'context').baseUrl, 'http://strong', 'no route of its own: the chat route writes the handoff and the digest, as it did before the route existed');
+  const own: HmhConfig = { ...routed, routing: { chat: 'strong', context: 'quick' } };
+  assert.equal(resolveProvider(own, 'context').baseUrl, 'http://quick');
+  assert.equal(resolveProvider(own, 'chat').baseUrl, 'http://strong', 'and the chat loop is where it was');
+  // a name that is not among the providers stands as named: the chat route is not asked in its place, the provider is - as it is for every purpose
+  assert.equal(resolveProvider({ ...routed, routing: { chat: 'strong', context: 'nowhere' } }, 'context').baseUrl, 'http://legacy');
+  assert.equal(resolveProvider({ ...routed, routing: { chat: 'strong', evolve: 'nowhere' } }, 'evolve').baseUrl, 'http://legacy');
+});

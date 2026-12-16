@@ -160,6 +160,47 @@ test('runner with contextManager v2: the handoff is written by the chat route, r
   });
 });
 
+/** the chat loop on one model and a second one routed for `context`: the writes of the context manager */
+const routedFor = (chatUrl: string, writerUrl: string, contextManager: HmhConfig['contextManager']): HmhConfig => ({
+  ...defaultConfig(),
+  provider: { baseUrl: chatUrl, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig,
+  providers: { quick: { baseUrl: writerUrl, apiKey: 'k', model: 'small', timeoutMs: 20_000 } as ProviderConfig },
+  routing: { context: 'quick' },
+  maxContextChars: 30_000,
+  contextManager,
+});
+
+test('the writes of the context manager - the handoff of the second manager, the digest of the prune - are made by the provider routed for `context` when the home named one, and the chat loop is asked nothing of them', async () => {
+  await withTempHome(async (home) => {
+    // the second manager: every pass writes a handoff
+    const chat = await scriptedModel([...reads(5), { text: 'done' }]);
+    const writer = await scriptedModel([]);
+    try {
+      const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg: routedFor(chat.url, writer.url, { mode: 'v2' }), yes: true, events: {} });
+      assert.equal(r.reason, 'final', 'the task finished; text=' + JSON.stringify(r.text));
+      assert.equal(r.text, 'done');
+      assert.equal(chat.seen.length, 6, 'five reads and an answer, every one asked of the chat route');
+      assert.equal(chat.side.length, 0, 'and it was asked nothing on the side: no handoff');
+      const passes = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted');
+      assert.ok(passes.length >= 1, 'the manager passed over the transcript');
+      assert.equal(handoffRequests(writer.side).length, passes.length, 'and every pass asked the provider routed for context to write the handoff');
+      assert.equal(writer.seen.length, 0, 'which was asked nothing of the main loop');
+      assert.ok(passes.every((e) => e.payload.handoffChars === 'HANDOFF: the first read is done'.length), 'and what it wrote is the handoff in the view');
+    } finally { await chat.close(); await writer.close(); }
+  });
+  // the prune: the digest
+  const chat = await scriptedModel([...reads(5), { text: 'done' }]);
+  const writer = await scriptedModel([]);
+  try {
+    const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg: routedFor(chat.url, writer.url, undefined), yes: true, events: {} });
+    assert.equal(r.reason, 'final', 'the task finished; text=' + JSON.stringify(r.text));
+    assert.equal(chat.seen.length, 6);
+    assert.equal(chat.side.length, 0, 'the chat route was asked nothing on the side: no digest');
+    assert.ok(writer.side.length >= 1, 'the digest was asked of the provider routed for context');
+    assert.equal(writer.seen.length, 0);
+  } finally { await chat.close(); await writer.close(); }
+});
+
 test('a compaction is told to the caller as it happens - once for every pass of the manager, with what went and how large the view was and became - and nothing is told on the legacy prune', async () => {
   await withTempHome(async (home) => {
     const model = await scriptedModel([...reads(5), { text: 'done' }]);

@@ -2,7 +2,7 @@
  * A handoff written over what was evicted once enough of it waits (context-manager.ts,
  * `handoffMinEvictedChars`). Zero, the default: a write on every pass, as it was until 2026-12-17 -
  * on a real run under a small window a pass came on almost every turn (18 in 25), and writing the
- * handoffs took 21.5 of the run's 26.5 minutes.
+ * handoffs took 21.5 of the run's 26.6 minutes (1,595,147 ms on its record).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

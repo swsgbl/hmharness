@@ -588,6 +588,9 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   // persistent summary note by the chat model instead of being dropped
   // (failures degrade silently to the deterministic prune inside the kernel)
   const chatProvider = resolveProvider(cfg, 'chat');
+  // the writes of the context manager - the digest here, the handoff of the second manager below - are made
+  // by the provider routed for `context` when the home named one, and by the chat route otherwise
+  const contextProvider = resolveProvider(cfg, 'context');
   const { chat: chatFn, countModelCall } = await import('@hmharness/kernel');
   // Each of these calls says what it spent, counted as the loop counts a call: until 2026-12-16 the calls that wrote a digest or a handoff were in no run's usage, and what a context setting costs could not be read where it is spent (under a small window a handoff was written on most turns).
   const summarizeContext = async (input: { previousDigest: string | null; evicted: string[] }) => {
@@ -595,19 +598,19 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
       { role: 'system', content: digestPromptOf(cfg) },
       { role: 'user', content: (input.previousDigest ? `PREVIOUS DIGEST (merge, keep still-relevant facts):\n${input.previousDigest}\n\n` : '') + `${DIGEST_ASK}:\n${input.evicted.join('\n---\n').slice(0, 24_000)}` },
     ];
-    const r = await chatFn(chatProvider, messages, undefined, { signal: opts.signal });
+    const r = await chatFn(contextProvider, messages, undefined, { signal: opts.signal });
     return { text: r.message.content ?? '', usage: countModelCall(r, messages.reduce((n, m) => n + (m.content?.length ?? 0), 0)) };
   };
   // Context management, second version (config contextManager.mode === 'v2'):
-  // what was evicted is written into a structured handoff by the chat model on
-  // the chat route, and can be fetched back through recall_context. A failed
+  // what was evicted is written into a structured handoff by a model on the
+  // `context` route, and can be fetched back through recall_context. A failed
   // call leaves the prune, as it does for the digest. Absent, or any other
   // mode: the prune and the digest, as before.
   const cm = cfg.contextManager?.mode === 'v2' ? cfg.contextManager : undefined;
   // the settings as they stand: `mode` and `handoffPrompt` ride along, and the manager reads neither as a setting
   const contextManager = cm && new ContextManager(cm, async (input) => {
     const prompt = handoffPrompt(input, cm.handoffPrompt);
-    const r = await chatFn(chatProvider, [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], undefined, { signal: opts.signal });
+    const r = await chatFn(contextProvider, [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], undefined, { signal: opts.signal });
     return { text: r.message.content ?? '', usage: countModelCall(r, prompt.system.length + prompt.user.length) };
   });
   // v0.24 P2A research: opt-in conditioned action gate (config gate.enabled,

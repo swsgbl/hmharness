@@ -267,6 +267,13 @@ export interface HmhConfig {
      *  DIFFERENT model family than the actor so preference pairs are not
      *  self-graded. */
     judge?: string;
+    /** the writes of the context manager - the handoff of the second
+     *  manager, the digest of the prune (default: chat). Only the model
+     *  that writes them asks this route: on a real run under a small window
+     *  (2026-12-17) 18 passes wrote the handoff for 21.5 of the run's 26.6
+     *  minutes, so a faster model here shortens every pass, and nothing
+     *  else is asked of it. */
+    context?: string;
   };
   /** BrowserOS (AI browser) driving — the browser_* tool family. The
    *  agent launches a DEDICATED instance (own profile under HMH_HOME,
@@ -291,7 +298,7 @@ export interface HmhConfig {
  * screenshot and replied "I can't view the image" with HTTP 200; the UI
  * regression tool then reported a FAIL about the app instead of a provider
  * failure (false negative, mis-attributed to the product). */
-export function resolveProvider(cfg: HmhConfig, purpose: 'chat' | 'vision' | 'evolve' | 'bench' | 'judge'): ProviderConfig {
+export function resolveProvider(cfg: HmhConfig, purpose: 'chat' | 'vision' | 'evolve' | 'bench' | 'judge' | 'context'): ProviderConfig {
   if (purpose === 'vision') {
     const chain = visionProviderChain(cfg);
     if (chain.length > 0) return chain[0];
