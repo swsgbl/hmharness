@@ -1,0 +1,1217 @@
+{
+  "since": null,
+  "sessions": [
+    {
+      "id": "2026-12-14T14-25-43-484mmt",
+      "when": "2026-12-14T14:25:43.900Z",
+      "kind": "other",
+      "calls": 13,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-27-24-j4lqf5",
+      "when": "2026-12-14T14:27:24.160Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-29-22-wc44zr",
+      "when": "2026-12-14T14:29:22.914Z",
+      "kind": "other",
+      "calls": 18,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-34-51-kt4piw",
+      "when": "2026-12-14T14:34:51.664Z",
+      "kind": "other",
+      "calls": 32,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-39-13-mxdvg5",
+      "when": "2026-12-14T14:39:13.059Z",
+      "kind": "other",
+      "calls": 16,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-41-49-1pxcwb",
+      "when": "2026-12-14T14:41:49.685Z",
+      "kind": "other",
+      "calls": 25,
+      "edits": 11,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-47-30-89mva6",
+      "when": "2026-12-14T14:47:30.330Z",
+      "kind": "other",
+      "calls": 29,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T14-54-39-h7v66p",
+      "when": "2026-12-14T14:54:39.240Z",
+      "kind": "other",
+      "calls": 45,
+      "edits": 19,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-06-09-fn4wz1",
+      "when": "2026-12-14T15:06:09.953Z",
+      "kind": "other",
+      "calls": 32,
+      "edits": 14,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-16-23-dxo2vx",
+      "when": "2026-12-14T15:16:23.621Z",
+      "kind": "other",
+      "calls": 40,
+      "edits": 19,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-29-29-4jupci",
+      "when": "2026-12-14T15:29:29.040Z",
+      "kind": "other",
+      "calls": 54,
+      "edits": 20,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-36-07-i83e5a",
+      "when": "2026-12-14T15:36:07.380Z",
+      "kind": "other",
+      "calls": 22,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-39-04-82c6hr",
+      "when": "2026-12-14T15:39:04.494Z",
+      "kind": "other",
+      "calls": 18,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-41-52-rxupps",
+      "when": "2026-12-14T15:41:52.308Z",
+      "kind": "other",
+      "calls": 25,
+      "edits": 9,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-47-38-eepxfw",
+      "when": "2026-12-14T15:47:38.041Z",
+      "kind": "other",
+      "calls": 26,
+      "edits": 7,
+      "end": "done",
+      "modes": {
+        "garbled-output": 1
+      }
+    },
+    {
+      "id": "2026-12-14T15-51-38-yv1j8s",
+      "when": "2026-12-14T15:51:38.260Z",
+      "kind": "other",
+      "calls": 21,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T15-56-07-8ku6gt",
+      "when": "2026-12-14T15:56:07.150Z",
+      "kind": "other",
+      "calls": 24,
+      "edits": 9,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-14T16-01-39-mb9acv",
+      "when": "2026-12-14T16:01:39.848Z",
+      "kind": "other",
+      "calls": 39,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-14-16-6purac",
+      "when": "2026-12-14T16:14:16.446Z",
+      "kind": "other",
+      "calls": 46,
+      "edits": 16,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-14T16-26-10-6dtw5c",
+      "when": "2026-12-14T16:26:10.036Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-39-02-vvl3lk",
+      "when": "2026-12-14T16:39:02.526Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-41-03-ast85s",
+      "when": "2026-12-14T16:41:03.442Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-44-36-cuyqmf",
+      "when": "2026-12-14T16:44:36.717Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-46-47-57ps8e",
+      "when": "2026-12-14T16:46:47.447Z",
+      "kind": "other",
+      "calls": 20,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T16-51-28-i4jg24",
+      "when": "2026-12-14T16:51:28.166Z",
+      "kind": "other",
+      "calls": 16,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T17-03-52-yruvev",
+      "when": "2026-12-14T17:03:52.529Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T17-26-39-kps680",
+      "when": "2026-12-14T17:26:39.761Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 0,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T17-29-33-m9svkm",
+      "when": "2026-12-14T17:29:33.995Z",
+      "kind": "other",
+      "calls": 13,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T17-34-02-gtwbkl",
+      "when": "2026-12-14T17:34:02.829Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T17-37-22-q849e2",
+      "when": "2026-12-14T17:37:22.513Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T19-01-54-h7986x",
+      "when": "2026-12-14T19:01:54.804Z",
+      "kind": "other",
+      "calls": 33,
+      "edits": 10,
+      "end": "done",
+      "modes": {
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-14T19-09-38-zkykxs",
+      "when": "2026-12-14T19:09:38.687Z",
+      "kind": "other",
+      "calls": 17,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T19-17-44-95jg2s",
+      "when": "2026-12-14T19:17:44.070Z",
+      "kind": "other",
+      "calls": 17,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T19-22-20-c0dhdi",
+      "when": "2026-12-14T19:22:20.933Z",
+      "kind": "other",
+      "calls": 23,
+      "edits": 8,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T19-28-05-atdhg4",
+      "when": "2026-12-14T19:28:05.289Z",
+      "kind": "other",
+      "calls": 69,
+      "edits": 31,
+      "end": "done",
+      "modes": {
+        "edit-path-missing": 1,
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-14T19-43-35-iw9lks",
+      "when": "2026-12-14T19:43:35.132Z",
+      "kind": "other",
+      "calls": 113,
+      "edits": 60,
+      "end": "interrupted",
+      "modes": {
+        "edit-target-miss": 2,
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-14T20-08-57-hpga3o",
+      "when": "2026-12-14T20:08:57.006Z",
+      "kind": "other",
+      "calls": 56,
+      "edits": 25,
+      "end": "done",
+      "modes": {
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-14T20-21-47-vf9f4i",
+      "when": "2026-12-14T20:21:47.101Z",
+      "kind": "other",
+      "calls": 32,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T20-24-30-r23rff",
+      "when": "2026-12-14T20:24:30.055Z",
+      "kind": "other",
+      "calls": 39,
+      "edits": 19,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T20-29-13-t1qkgz",
+      "when": "2026-12-14T20:29:13.508Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-14T20-30-42-z83ml0",
+      "when": "2026-12-14T20:30:42.973Z",
+      "kind": "other",
+      "calls": 12,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T02-18-03-im8j9e",
+      "when": "2026-12-15T02:18:03.800Z",
+      "kind": "other",
+      "calls": 21,
+      "edits": 9,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T02-28-20-jiaw1k",
+      "when": "2026-12-15T02:28:20.434Z",
+      "kind": "other",
+      "calls": 22,
+      "edits": 7,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-15T02-33-02-u4929p",
+      "when": "2026-12-15T02:33:02.131Z",
+      "kind": "other",
+      "calls": 20,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T02-40-14-8guapv",
+      "when": "2026-12-15T02:40:14.830Z",
+      "kind": "other",
+      "calls": 71,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T02-52-15-4akqgs",
+      "when": "2026-12-15T02:52:15.390Z",
+      "kind": "other",
+      "calls": 48,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-07-13-qgm812",
+      "when": "2026-12-15T03:07:13.006Z",
+      "kind": "other",
+      "calls": 61,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-17-06-6f0e93",
+      "when": "2026-12-15T03:17:06.811Z",
+      "kind": "other",
+      "calls": 74,
+      "edits": 9,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-27-14-pyw8ot",
+      "when": "2026-12-15T03:27:14.384Z",
+      "kind": "other",
+      "calls": 57,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-31-51-7zdbxy",
+      "when": "2026-12-15T03:31:51.875Z",
+      "kind": "other",
+      "calls": 20,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-42-25-bnwz12",
+      "when": "2026-12-15T03:42:25.619Z",
+      "kind": "other",
+      "calls": 28,
+      "edits": 10,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T03-53-13-tcp3dy",
+      "when": "2026-12-15T03:53:13.768Z",
+      "kind": "other",
+      "calls": 26,
+      "edits": 10,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T04-08-15-0feka1",
+      "when": "2026-12-15T04:08:15.692Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T04-15-50-ztlp7t",
+      "when": "2026-12-15T04:15:50.769Z",
+      "kind": "other",
+      "calls": 33,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T04-32-10-rcl863",
+      "when": "2026-12-15T04:32:10.833Z",
+      "kind": "other",
+      "calls": 47,
+      "edits": 20,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T04-41-29-vi28er",
+      "when": "2026-12-15T04:41:29.695Z",
+      "kind": "other",
+      "calls": 41,
+      "edits": 19,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T04-54-10-untkll",
+      "when": "2026-12-15T04:54:10.447Z",
+      "kind": "other",
+      "calls": 34,
+      "edits": 13,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-04-48-pfhksc",
+      "when": "2026-12-15T05:04:48.767Z",
+      "kind": "other",
+      "calls": 45,
+      "edits": 21,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-27-48-33j8wc",
+      "when": "2026-12-15T05:27:48.321Z",
+      "kind": "other",
+      "calls": 40,
+      "edits": 18,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-39-18-gl9dal",
+      "when": "2026-12-15T05:39:18.114Z",
+      "kind": "other",
+      "calls": 29,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-42-40-l1ffgr",
+      "when": "2026-12-15T05:42:40.271Z",
+      "kind": "other",
+      "calls": 11,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-44-26-jttbyx",
+      "when": "2026-12-15T05:44:26.955Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 9,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-47-17-qlozix",
+      "when": "2026-12-15T05:47:17.013Z",
+      "kind": "other",
+      "calls": 13,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-49-38-5aolsc",
+      "when": "2026-12-15T05:49:38.354Z",
+      "kind": "other",
+      "calls": 13,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-51-20-r5n7of",
+      "when": "2026-12-15T05:51:20.379Z",
+      "kind": "other",
+      "calls": 25,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T05-56-10-d147xz",
+      "when": "2026-12-15T05:56:10.079Z",
+      "kind": "other",
+      "calls": 57,
+      "edits": 19,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-15T06-14-04-5zln0r",
+      "when": "2026-12-15T06:14:04.668Z",
+      "kind": "other",
+      "calls": 41,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T06-23-01-kseaw4",
+      "when": "2026-12-15T06:23:01.036Z",
+      "kind": "other",
+      "calls": 49,
+      "edits": 16,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T06-48-17-4lfv75",
+      "when": "2026-12-15T06:48:17.703Z",
+      "kind": "other",
+      "calls": 24,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T07-00-23-goo21z",
+      "when": "2026-12-15T07:00:23.163Z",
+      "kind": "other",
+      "calls": 22,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T07-03-51-gydc07",
+      "when": "2026-12-15T07:03:51.454Z",
+      "kind": "other",
+      "calls": 22,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T07-14-27-51jjl7",
+      "when": "2026-12-15T07:14:27.940Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T07-19-38-3z0sb9",
+      "when": "2026-12-15T07:19:38.321Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T07-23-43-a4wcs7",
+      "when": "2026-12-15T07:23:43.288Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T12-31-16-2okkjl",
+      "when": "2026-12-15T12:31:16.977Z",
+      "kind": "other",
+      "calls": 10,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T12-35-54-f3b28w",
+      "when": "2026-12-15T12:35:54.280Z",
+      "kind": "other",
+      "calls": 25,
+      "edits": 10,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T12-47-08-iq3p8t",
+      "when": "2026-12-15T12:47:08.453Z",
+      "kind": "other",
+      "calls": 11,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T12-51-05-2xaxs4",
+      "when": "2026-12-15T12:51:05.810Z",
+      "kind": "other",
+      "calls": 26,
+      "edits": 8,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T12-58-27-p16r0s",
+      "when": "2026-12-15T12:58:27.125Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T13-07-22-o57qbm",
+      "when": "2026-12-15T13:07:22.911Z",
+      "kind": "other",
+      "calls": 42,
+      "edits": 22,
+      "end": "interrupted",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-15T13-37-30-fq2zv7",
+      "when": "2026-12-15T13:37:30.201Z",
+      "kind": "other",
+      "calls": 35,
+      "edits": 17,
+      "end": "interrupted",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T14-07-31-yzyyuo",
+      "when": "2026-12-15T14:07:31.217Z",
+      "kind": "other",
+      "calls": 48,
+      "edits": 25,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T14-29-02-1vsuft",
+      "when": "2026-12-15T14:29:02.341Z",
+      "kind": "other",
+      "calls": 42,
+      "edits": 22,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1,
+        "edit-path-missing": 1
+      }
+    },
+    {
+      "id": "2026-12-15T14-50-17-96430b",
+      "when": "2026-12-15T14:50:17.192Z",
+      "kind": "other",
+      "calls": 27,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T15-05-41-f3xrhf",
+      "when": "2026-12-15T15:05:41.453Z",
+      "kind": "other",
+      "calls": 65,
+      "edits": 35,
+      "end": "done",
+      "modes": {
+        "garbled-output": 3,
+        "edit-target-miss": 1,
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-15T15-24-29-y1rumr",
+      "when": "2026-12-15T15:24:29.825Z",
+      "kind": "other",
+      "calls": 32,
+      "edits": 8,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T15-30-58-oa9k9k",
+      "when": "2026-12-15T15:30:58.878Z",
+      "kind": "other",
+      "calls": 64,
+      "edits": 28,
+      "end": "interrupted",
+      "modes": {
+        "garbled-output": 19,
+        "unverified-edit": 1
+      }
+    },
+    {
+      "id": "2026-12-15T15-56-01-d8p16y",
+      "when": "2026-12-15T15:56:01.793Z",
+      "kind": "other",
+      "calls": 44,
+      "edits": 18,
+      "end": "interrupted",
+      "modes": {
+        "garbled-output": 2
+      }
+    },
+    {
+      "id": "2026-12-15T16-21-03-efbec6",
+      "when": "2026-12-15T16:21:03.176Z",
+      "kind": "other",
+      "calls": 31,
+      "edits": 10,
+      "end": "done",
+      "modes": {
+        "garbled-output": 2
+      }
+    },
+    {
+      "id": "2026-12-15T16-37-13-lbbzl8",
+      "when": "2026-12-15T16:37:13.315Z",
+      "kind": "other",
+      "calls": 12,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T16-41-26-nyoff0",
+      "when": "2026-12-15T16:41:26.936Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T16-46-12-kw3e9b",
+      "when": "2026-12-15T16:46:12.774Z",
+      "kind": "other",
+      "calls": 18,
+      "edits": 5,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T16-56-01-w2dg3v",
+      "when": "2026-12-15T16:56:01.375Z",
+      "kind": "other",
+      "calls": 19,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T17-03-58-yop4it",
+      "when": "2026-12-15T17:03:58.806Z",
+      "kind": "other",
+      "calls": 15,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T17-11-11-3kxnul",
+      "when": "2026-12-15T17:11:11.141Z",
+      "kind": "other",
+      "calls": 26,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T17-28-23-r69ia7",
+      "when": "2026-12-15T17:28:23.722Z",
+      "kind": "other",
+      "calls": 11,
+      "edits": 4,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T17-36-29-vdfitq",
+      "when": "2026-12-15T17:36:29.620Z",
+      "kind": "other",
+      "calls": 16,
+      "edits": 6,
+      "end": "interrupted",
+      "modes": {
+        "unverified-edit": 1
+      }
+    },
+    {
+      "id": "2026-12-15T17-56-35-n5842x",
+      "when": "2026-12-15T17:56:35.263Z",
+      "kind": "other",
+      "calls": 9,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-03-03-ioi9um",
+      "when": "2026-12-15T18:03:03.409Z",
+      "kind": "other",
+      "calls": 10,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-15-21-5wkl13",
+      "when": "2026-12-15T18:15:21.095Z",
+      "kind": "other",
+      "calls": 37,
+      "edits": 15,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-20-53-0nsdtp",
+      "when": "2026-12-15T18:20:53.679Z",
+      "kind": "other",
+      "calls": 21,
+      "edits": 8,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-25-36-bf6k5f",
+      "when": "2026-12-15T18:25:36.806Z",
+      "kind": "other",
+      "calls": 23,
+      "edits": 10,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-29-30-c76j8u",
+      "when": "2026-12-15T18:29:30.528Z",
+      "kind": "other",
+      "calls": 45,
+      "edits": 15,
+      "end": "done",
+      "modes": {
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-15T18-36-20-g7sc67",
+      "when": "2026-12-15T18:36:20.546Z",
+      "kind": "other",
+      "calls": 14,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-39-07-hynf32",
+      "when": "2026-12-15T18:39:07.307Z",
+      "kind": "other",
+      "calls": 39,
+      "edits": 20,
+      "end": "done",
+      "modes": {
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-15T18-47-32-iekpco",
+      "when": "2026-12-15T18:47:32.688Z",
+      "kind": "other",
+      "calls": 42,
+      "edits": 21,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-53-10-poomv3",
+      "when": "2026-12-15T18:53:10.678Z",
+      "kind": "other",
+      "calls": 26,
+      "edits": 11,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T18-56-08-tfaczl",
+      "when": "2026-12-15T18:56:08.020Z",
+      "kind": "other",
+      "calls": 24,
+      "edits": 12,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T19-00-07-snllvi",
+      "when": "2026-12-15T19:00:07.564Z",
+      "kind": "other",
+      "calls": 34,
+      "edits": 16,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T19-04-53-nmv82o",
+      "when": "2026-12-15T19:04:53.841Z",
+      "kind": "other",
+      "calls": 17,
+      "edits": 5,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1
+      }
+    },
+    {
+      "id": "2026-12-15T19-07-06-5s4l4l",
+      "when": "2026-12-15T19:07:06.366Z",
+      "kind": "other",
+      "calls": 37,
+      "edits": 11,
+      "end": "done",
+      "modes": {
+        "unverified-edit": 1,
+        "claimed-verified": 1
+      }
+    },
+    {
+      "id": "2026-12-15T19-11-45-v6rf1g",
+      "when": "2026-12-15T19:11:45.117Z",
+      "kind": "other",
+      "calls": 10,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T19-13-21-odwxw4",
+      "when": "2026-12-15T19:13:21.763Z",
+      "kind": "other",
+      "calls": 10,
+      "edits": 2,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T19-14-41-rcmcxy",
+      "when": "2026-12-15T19:14:41.643Z",
+      "kind": "other",
+      "calls": 11,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T19-16-48-t0x5p9",
+      "when": "2026-12-15T19:16:48.922Z",
+      "kind": "other",
+      "calls": 47,
+      "edits": 25,
+      "end": "interrupted",
+      "modes": {
+        "unverified-edit": 1
+      }
+    },
+    {
+      "id": "2026-12-15T19-46-52-qduld3",
+      "when": "2026-12-15T19:46:52.217Z",
+      "kind": "other",
+      "calls": 54,
+      "edits": 25,
+      "end": "done",
+      "modes": {
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-15T19-54-51-uovmhx",
+      "when": "2026-12-15T19:54:51.483Z",
+      "kind": "other",
+      "calls": 45,
+      "edits": 22,
+      "end": "done",
+      "modes": {
+        "edit-target-miss": 1,
+        "reread-loop": 1
+      }
+    },
+    {
+      "id": "2026-12-15T19-59-28-fyw7ro",
+      "when": "2026-12-15T19:59:28.199Z",
+      "kind": "other",
+      "calls": 52,
+      "edits": 26,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-15T20-07-31-zyzbaw",
+      "when": "2026-12-15T20:07:31.927Z",
+      "kind": "other",
+      "calls": 40,
+      "edits": 19,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-16T00-04-56-999sli",
+      "when": "2026-12-16T00:04:56.505Z",
+      "kind": "other",
+      "calls": 23,
+      "edits": 9,
+      "end": "interrupted",
+      "modes": {
+        "unverified-edit": 1
+      }
+    },
+    {
+      "id": "2026-12-16T00-24-59-2x2mlv",
+      "when": "2026-12-16T00:24:59.602Z",
+      "kind": "other",
+      "calls": 20,
+      "edits": 7,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-16T00-26-37-nn456i",
+      "when": "2026-12-16T00:26:37.296Z",
+      "kind": "other",
+      "calls": 16,
+      "edits": 6,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-16T00-33-22-3ip1du",
+      "when": "2026-12-16T00:33:22.717Z",
+      "kind": "other",
+      "calls": 10,
+      "edits": 3,
+      "end": "done",
+      "modes": {}
+    },
+    {
+      "id": "2026-12-16T00-34-27-krmd3f",
+      "when": "2026-12-16T00:34:27.090Z",
+      "kind": "other",
+      "calls": 16,
+      "edits": 5,
+      "end": "interrupted",
+      "modes": {
+        "unverified-edit": 1
+      }
+    }
+  ],
+  "skipped": 0,
+  "calls": 3599,
+  "errors": 63,
+  "toolErrors": {
+    "read_file": 8,
+    "list_dir": 4,
+    "run_command": 3,
+    "edit_file": 18,
+    "run_tests": 8,
+    "write_file": 1
+  },
+  "byKind": {
+    "brief": 0,
+    "other": 124,
+    "none": 0
+  },
+  "ends": {
+    "done": 115,
+    "interrupted": 9
+  },
+  "withEdits": 123,
+  "events": {
+    "dedup": 22,
+    "gate": 0,
+    "declined": 0,
+    "truncated": 0,
+    "approvals": 434,
+    "approvalsDeclined": 0
+  },
+  "approval": {
+    "timeouts": 0,
+    "timeoutWaitMs": 0,
+    "laterTimeouts": 0,
+    "laterTimeoutMaxMs": 0,
+    "laterTimeoutsOverLimit": 0,
+    "declined": 0,
+    "declinedWaitMs": 0
+  }
+}
