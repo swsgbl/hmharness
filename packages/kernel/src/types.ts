@@ -133,6 +133,10 @@ export interface HmhConfig {
    *  or any other mode: the prune and its rolling digest, as before. */
   contextManager?: {
     mode?: 'legacy' | 'v2';
+    /** The system prompt of the rolling digest - the prune's summary, which a run on
+     *  the legacy path writes whenever its context is compacted. The default asks for at
+     *  most 120 words of kept facts. */
+    digestPrompt?: string;
     /** The system prompt of the handoff hook. The default asks for fixed sections. */
     handoffPrompt?: string;
     /** The most a handoff may be, in chars (default 8,000). */
