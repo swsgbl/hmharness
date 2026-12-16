@@ -283,6 +283,13 @@ export class ContextManager {
     }
   }
 
+  /** Whether a tool message of the working transcript is out of the view because a pass evicted it. It is, and the store still holds it: what `recall_context` says of it. It is, and the store let it go: null. It never was: undefined. The loop asks this before it answers a repeat read from its ring - a result that is out of the view is no re-verification but a read again. */
+  outOfView(message: ChatMessage): string | null | undefined {
+    const id = this.ids.get(message);
+    if (id === undefined) return undefined;
+    return this.store.has(id) ? this.answer({ id }) : null;
+  }
+
   /** What `recall_context` says. Read-only: it reads the store and nothing else. */
   answer(args: Record<string, unknown>): string {
     const { id, query, offset } = args;
