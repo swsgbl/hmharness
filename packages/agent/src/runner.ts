@@ -588,13 +588,15 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   // persistent summary note by the chat model instead of being dropped
   // (failures degrade silently to the deterministic prune inside the kernel)
   const chatProvider = resolveProvider(cfg, 'chat');
-  const { chat: chatFn } = await import('@hmharness/kernel');
+  const { chat: chatFn, countModelCall } = await import('@hmharness/kernel');
+  // Each of these calls says what it spent, counted as the loop counts a call: until 2026-12-16 the calls that wrote a digest or a handoff were in no run's usage, and what a context setting costs could not be read where it is spent (under a small window a handoff was written on most turns).
   const summarizeContext = async (input: { previousDigest: string | null; evicted: string[] }) => {
-    const r = await chatFn(chatProvider, [
+    const messages: ChatMessage[] = [
       { role: 'system', content: digestPromptOf(cfg) },
       { role: 'user', content: (input.previousDigest ? `PREVIOUS DIGEST (merge, keep still-relevant facts):\n${input.previousDigest}\n\n` : '') + `${DIGEST_ASK}:\n${input.evicted.join('\n---\n').slice(0, 24_000)}` },
-    ], undefined, { signal: opts.signal });
-    return r.message.content ?? '';
+    ];
+    const r = await chatFn(chatProvider, messages, undefined, { signal: opts.signal });
+    return { text: r.message.content ?? '', usage: countModelCall(r, messages.reduce((n, m) => n + (m.content?.length ?? 0), 0)) };
   };
   // Context management, second version (config contextManager.mode === 'v2'):
   // what was evicted is written into a structured handoff by the chat model on
@@ -606,7 +608,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   const contextManager = cm && new ContextManager(cm, async (input) => {
     const prompt = handoffPrompt(input, cm.handoffPrompt);
     const r = await chatFn(chatProvider, [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], undefined, { signal: opts.signal });
-    return r.message.content ?? '';
+    return { text: r.message.content ?? '', usage: countModelCall(r, prompt.system.length + prompt.user.length) };
   });
   // v0.24 P2A research: opt-in conditioned action gate (config gate.enabled,
   // DEFAULT OFF — the 66-run live arc: mechanism + selectivity proven, task

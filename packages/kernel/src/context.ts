@@ -12,7 +12,14 @@
  * instead of being dropped. Without the hook, behaviour is byte-identical
  * to the legacy prune.
  */
+import type { TokenUsage } from './provider.ts';
 import type { ChatMessage } from './types.ts';
+
+/** What a call that writes a digest or a handoff gives back: its text, and - when the caller counted the call (`countModelCall`) - what it spent. A plain string says nothing was counted. */
+export type ContextWrite = string | { text: string; usage?: TokenUsage };
+
+/** The text of what was written through such a hook. */
+export const textOf = (written: ContextWrite): string => (typeof written === 'string' ? written : written.text);
 
 export const DEFAULT_CONTEXT_CHARS = 160_000;
 
@@ -128,8 +135,10 @@ export const createDigestState = (): DigestState => ({ body: null, known: new We
 export async function compactWithDigest(
   messages: ChatMessage[],
   budget: number,
-  summarize: (input: { previousDigest: string | null; evicted: string[] }) => Promise<string>,
+  summarize: (input: { previousDigest: string | null; evicted: string[] }) => Promise<ContextWrite>,
   state: DigestState = createDigestState(),
+  /** told what each call of the summarizer spent, when the summarizer said: the loop counts it in the run's usage. Until 2026-12-16 a run's usage said nothing of these calls. */
+  onSpend?: (spent: TokenUsage) => void,
 ): Promise<ChatMessage[]> {
   if (transcriptChars(messages) <= budget && state.body === null && !state.waiting.length) return messages;
   const { messages: pruned } = compactWithEvictions(messages, budget);
@@ -153,7 +162,9 @@ export async function compactWithDigest(
   let body = standing;
   if (shown.length) {
     try {
-      const written = (await summarize({ previousDigest: standing, evicted: shown })).trim().slice(0, 12_000);
+      const result = await summarize({ previousDigest: standing, evicted: shown });
+      if (onSpend && typeof result !== 'string' && result.usage) onSpend(result.usage);
+      const written = textOf(result).trim().slice(0, 12_000);
       // a summariser that says nothing leaves the digest that stands
       if (written) body = written;
     } catch {
