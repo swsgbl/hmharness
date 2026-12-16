@@ -1,0 +1,229 @@
+{
+ "startedAt": "2026-12-16T18:36:40.190Z",
+ "finishedAt": "2026-12-16T20:18:48.262Z",
+ "durationMs": 6128071,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "32000",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+ "maxTokens": 4000000,
+ "repeats": 2,
+ "mode": "gate",
+ "setting": {
+  "key": "handoffSectionChars",
+  "from": 8000,
+  "to": 4000
+ },
+ "arms": {
+  "control": {
+   "mode": "v2"
+  },
+  "evolved": {
+   "mode": "v2",
+   "handoffSectionChars": 4000
+  }
+ },
+ "applyOnFewPairs": true,
+ "probeRun": null,
+ "outcome": {
+  "status": "proposed",
+  "reason": "the neighbour handoffSectionChars 8000 -> 4000, named on the command line: no search was run",
+  "proposal": {
+   "part": "context.management",
+   "settings": {
+    "mode": "v2",
+    "handoffSectionChars": 4000
+   },
+   "version": "708a005a",
+   "change": {
+    "key": "handoffSectionChars",
+    "from": 8000,
+    "to": 4000
+   }
+  },
+  "incumbent": {
+   "version": null
+  },
+  "gate": {
+   "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+   "each": [
+    {
+     "task": "one-evidence-source",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 0,
+      "better": 0,
+      "p": 1,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 1222295,
+     "tokensByArm": {
+      "evolved": 584950,
+      "control": 637345
+     },
+     "compactions": {
+      "evolved": 29,
+      "control": 23
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    }
+   ],
+   "reading": "kept",
+   "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 584950 tokens against 637345, 29 compactions against 23; 0.92 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked",
+   "tokens": 1222295,
+   "costRatio": 0.917791776824169,
+   "compactions": {
+    "evolved": 29,
+    "control": 23
+   },
+   "inPlay": [
+    "one-evidence-source"
+   ],
+   "notInPlay": [],
+   "pairs": 2
+  },
+  "applied": {
+   "at": "2026-12-16T20:18:48.258Z",
+   "part": "context.management",
+   "change": {
+    "key": "handoffSectionChars",
+    "from": 8000,
+    "to": 4000
+   },
+   "before": {
+    "settings": {},
+    "version": null
+   },
+   "after": {
+    "settings": {
+     "handoffSectionChars": 4000
+    },
+    "version": "708a005a"
+   },
+   "gate": {
+    "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+    "reading": "kept",
+    "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 584950 tokens against 637345, 29 compactions against 23; 0.92 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked"
+   }
+  }
+ },
+ "said": [
+  "  agentic gate, \"one-evidence-source\": no verdict - 0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 1222295 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  the gate of the part: kept - not worse on 1 task(s) in play; 2 pairs; the candidate 584950 tokens against 637345, 29 compactions against 23; 0.92 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked",
+  "  part-evolution applied: handoffSectionChars 8000 -> 4000 (settings the defaults -> settings 708a005a); hmh evolve --undo-part takes it back",
+  "  part-evolution proposed: the neighbour handoffSectionChars 8000 -> 4000, named on the command line: no search was run - applied",
+  "  taken back: {\"change\":{\"key\":\"handoffSectionChars\",\"from\":8000,\"to\":4000},\"now\":{\"settings\":{},\"version\":null}}"
+ ],
+ "runs": [
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 18,
+   "dir": "runs/one-evidence-source--control--mxqh24ch--1",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 297050,
+   "completionTokens": 42797,
+   "contextUsage": {
+    "promptTokens": 67918,
+    "completionTokens": 41446
+   },
+   "handoffWriteMs": 1291542,
+   "durationMs": 1595147
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 2,
+   "attempt": 0,
+   "passed": false,
+   "reason": "timeout",
+   "compactions": 16,
+   "dir": "runs/one-evidence-source--evolved--mxqh24ch--2",
+   "context": "v2 (config: settings 708a005a)",
+   "turns": 23,
+   "maxTurns": 25,
+   "timedOut": true,
+   "promptTokens": 261564,
+   "completionTokens": 36946,
+   "contextUsage": {
+    "promptTokens": 57773,
+    "completionTokens": 35745
+   },
+   "handoffWriteMs": 1642195,
+   "durationMs": 1820369
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 3,
+   "attempt": 0,
+   "passed": false,
+   "reason": "final",
+   "compactions": 5,
+   "dir": "runs/one-evidence-source--control--mxqh24ch--3",
+   "context": "v2 (config)",
+   "turns": 21,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 278939,
+   "completionTokens": 18559,
+   "contextUsage": {
+    "promptTokens": 22038,
+    "completionTokens": 11742
+   },
+   "handoffWriteMs": 607254,
+   "durationMs": 1047512
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 4,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 13,
+   "dir": "runs/one-evidence-source--evolved--mxqh24ch--4",
+   "context": "v2 (config: settings 708a005a)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 252320,
+   "completionTokens": 34120,
+   "contextUsage": {
+    "promptTokens": 47341,
+    "completionTokens": 32714
+   },
+   "handoffWriteMs": 1563139,
+   "durationMs": 1657499
+  }
+ ],
+ "contextManager": {
+  "mode": "v2",
+  "handoffSectionChars": 4000
+ },
+ "takenBack": {
+  "change": {
+   "key": "handoffSectionChars",
+   "from": 8000,
+   "to": 4000
+  },
+  "now": {
+   "settings": {},
+   "version": null
+  }
+ }
+}
