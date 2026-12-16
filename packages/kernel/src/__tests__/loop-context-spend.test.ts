@@ -76,7 +76,7 @@ test('through the second context manager: what the hook says its calls spent is 
   const writes: number[] = [];
   const hook: HandoffHook = async ({ evicted }) => { writes.push(evicted.length); return { text: 'HANDOFF', usage: { promptTokens: 700 * evicted.length, completionTokens: 50 } }; };
   const { chat, calls } = modelThatReads(4);
-  const r = await runWith(200_000, chat, { contextManager: new ContextManager({}, hook) });
+  const r = await runWith(200_000, chat, { contextManager: new ContextManager({ handoffMinEvictedChars: 0 }, hook) });
   assert.equal(r.reason, 'final');
   assert.ok(writes.length >= 2, 'handoffs were written');
   assert.deepEqual(r.contextUsage, { promptTokens: 700 * sum(writes), completionTokens: 50 * writes.length });
@@ -87,7 +87,7 @@ test('a hook that says nothing about its calls leaves the count as it was', asyn
   let writes = 0;
   const hook: HandoffHook = async () => `HANDOFF ${++writes}`;
   const { chat, calls } = modelThatReads(4);
-  const r = await runWith(200_000, chat, { contextManager: new ContextManager({}, hook) });
+  const r = await runWith(200_000, chat, { contextManager: new ContextManager({ handoffMinEvictedChars: 0 }, hook) });
   assert.ok(writes >= 2, 'handoffs were written all the same');
   assert.deepEqual(r.contextUsage, { promptTokens: 0, completionTokens: 0 });
   assert.deepEqual(r.usage, { promptTokens: 10 * calls(), completionTokens: 5 * calls() });
@@ -114,7 +114,7 @@ test('the valve and its reminders read it: a cap that the handoffs cross is cros
   let writes = 0;
   const hook: HandoffHook = async () => { writes++; return { text: 'HANDOFF', usage: { promptTokens: 90, completionTokens: 0 } }; };
   const counted = runawayThatIsSeen();
-  const r = await runWith(200_000, counted.chat, { contextManager: new ContextManager({}, hook), maxTotalTokens: 140, maxTurns: 9 });
+  const r = await runWith(200_000, counted.chat, { contextManager: new ContextManager({ handoffMinEvictedChars: 0 }, hook), maxTotalTokens: 140, maxTurns: 9 });
   // the first handoff is written on the fourth turn, the one after the third read
   assert.equal(writes, 1, 'one handoff, and the valve on the turn after it');
   assert.deepEqual([r.reason, r.turns, counted.calls()], ['token-valve', 4, 4]);
@@ -122,7 +122,7 @@ test('the valve and its reminders read it: a cap that the handoffs cross is cros
   assert.ok(r.text.includes('(~150 tokens)'), 'so does the parting message: ' + r.text);
   // the same run with a hook that says nothing: the fourth turn has cost sixty, and the cap is never reached
   const silent = runawayThatIsSeen();
-  const r2 = await runWith(200_000, silent.chat, { contextManager: new ContextManager({}, async () => 'HANDOFF'), maxTotalTokens: 140, maxTurns: 9 });
+  const r2 = await runWith(200_000, silent.chat, { contextManager: new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF'), maxTotalTokens: 140, maxTurns: 9 });
   assert.deepEqual([r2.reason, r2.turns, silent.calls()], ['turn-valve', 9, 9], 'nine turns at fifteen is 135, under the cap: the turn cap ends it');
   assert.ok(!silent.asked.slice(0, 8).some((t) => t.includes('[token budget]')), 'no reminder was due before the ninth turn');
   assert.ok(silent.asked[8]!.includes(`Three quarters of this run's token budget is spent (120 of about 140)`), 'and then one was: ' + silent.asked[8]!.slice(-300));
@@ -130,7 +130,7 @@ test('the valve and its reminders read it: a cap that the handoffs cross is cros
 
 test('the manager tells what its hook said, call by call - and nothing when the hook said nothing', async () => {
   const batches: number[] = [];
-  const m = new ContextManager({}, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF', usage: { promptTokens: 100 * evicted.length, completionTokens: 1 } }; });
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF', usage: { promptTokens: 100 * evicted.length, completionTokens: 1 } }; });
   const told: TokenUsage[] = [];
   const r = await m.step({ messages: transcript(6), budgetChars: 20_000, turn: 3, onSpend: (spent) => { told.push({ ...spent }); } });
   assert.deepEqual(placeholders(r.messages), [1, 2, 3], 'three outputs went');
@@ -138,15 +138,15 @@ test('the manager tells what its hook said, call by call - and nothing when the 
   assert.deepEqual(told, batches.map((n) => ({ promptTokens: 100 * n, completionTokens: 1 })), 'each write, with what it said');
   assert.equal(told.reduce((n, t) => n + t.promptTokens, 0), 300, 'over the three outputs that went');
   const none: TokenUsage[] = [];
-  await new ContextManager({}, async () => 'HANDOFF').step({ messages: transcript(6), budgetChars: 20_000, onSpend: (s) => { none.push(s); } });
-  await new ContextManager({}, async () => ({ text: 'HANDOFF' })).step({ messages: transcript(6), budgetChars: 20_000, onSpend: (s) => { none.push(s); } });
+  await new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF').step({ messages: transcript(6), budgetChars: 20_000, onSpend: (s) => { none.push(s); } });
+  await new ContextManager({ handoffMinEvictedChars: 0 }, async () => ({ text: 'HANDOFF' })).step({ messages: transcript(6), budgetChars: 20_000, onSpend: (s) => { none.push(s); } });
   assert.deepEqual(none, []);
 });
 
 test('a write inside the pass that follows a fresh window is told too', async () => {
   // a long handoff makes the new window over the budget, and the pass inside it gives up two more outputs
   const batches: number[] = [];
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF ' + 'h'.repeat(5_000), usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } }; });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF ' + 'h'.repeat(5_000), usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } }; });
   const told: TokenUsage[] = [];
   const r = await m.step({ messages: transcript(6, 6_000), budgetChars: 20_000, turn: 1, onSpend: (s) => { told.push({ ...s }); } });
   assert.deepEqual([r.event?.fresh, r.event?.evicted, m.freshWindows], [true, [1, 2, 3, 4, 5], 1], 'the window opened on this pass, and two more outputs went inside it');
@@ -157,7 +157,7 @@ test('a write inside the pass that follows a fresh window is told too', async ()
 test('every write is told as a fresh window hands the hook what is left, batch by batch', async () => {
   // eight reads of 12,000: three go before the window is due, and the four that wait are written up in two batches as it opens
   const batches: number[] = [];
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF', usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } }; });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async ({ evicted }) => { batches.push(evicted.length); return { text: 'HANDOFF', usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } }; });
   const told: TokenUsage[] = [];
   const r = await m.step({ messages: transcript(8, 12_000), budgetChars: 20_000, turn: 1, onSpend: (s) => { told.push({ ...s }); } });
   assert.deepEqual([r.event?.fresh, r.event?.evicted], [true, [1, 2, 3, 4, 5, 6, 7]]);
@@ -167,7 +167,7 @@ test('every write is told as a fresh window hands the hook what is left, batch b
 
 test('a pass says what its writes cost - how many calls, how long, and what they spent - with the pass inside a fresh window included', async () => {
   const batches: number[] = [];
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => {
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async ({ evicted }) => {
     batches.push(evicted.length);
     await new Promise((done) => setTimeout(done, 20));
     return { text: 'HANDOFF ' + 'h'.repeat(5_000), usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } };
@@ -180,7 +180,7 @@ test('a pass says what its writes cost - how many calls, how long, and what they
 });
 
 test('a call of the hook that fails is counted, with its time, and spends nothing as far as the run knows', async () => {
-  const m = new ContextManager({}, async () => { await new Promise((done) => setTimeout(done, 20)); throw new Error('the writer is down'); });
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, async () => { await new Promise((done) => setTimeout(done, 20)); throw new Error('the writer is down'); });
   const r = await m.step({ messages: transcript(6), budgetChars: 20_000, turn: 3 });
   assert.deepEqual([r.event?.fresh, r.event?.writes, r.event?.writeUsage, r.event?.handoffChars], [false, 1, { promptTokens: 0, completionTokens: 0 }, null]);
   assert.ok(r.event!.writeMs >= 15, `the time of the failed call is on the event: ${r.event!.writeMs}`);

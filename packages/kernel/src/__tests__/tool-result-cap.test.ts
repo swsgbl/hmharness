@@ -72,7 +72,7 @@ test('under a small window one result is at most half the budget - named by the 
 
 test('and so a pass under a small budget can end under it: the newest result is no larger than half the budget', async () => {
   // six turns of one read of 50,000 chars, under the floor budget, with the second manager
-  const small = await runReads(50_000, 6, { maxContextChars: 40_000, contextManager: new ContextManager({}, async () => 'HANDOFF') });
+  const small = await runReads(50_000, 6, { maxContextChars: 40_000, contextManager: new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF') });
   assert.ok(small.passes.length >= 2, `${small.passes.length} pass(es)`);
   assert.deepEqual([small.content.length, small.told], [20_000 + CUT.length, 50_000], 'the newest one is cut at half the budget');
   assert.ok(small.passes.every((n) => n <= 40_000), `every pass ends at or under the budget: ${small.passes.join(', ')}`);

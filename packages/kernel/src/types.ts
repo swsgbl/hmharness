@@ -143,7 +143,7 @@ export interface HmhConfig {
     maxHandoffChars?: number;
     /** The most one appended section of the handoff is, in chars (default 8,000 - the handoff's own cap, so every write after the first writes the handoff again whole). Lower, a write adds one section about what was evicted since while a section fits beside the handoff that stands. */
     handoffSectionChars?: number;
-    /** A handoff is written over what was evicted only once at least this many chars of evicted output wait (default 0: a write on every pass). Under a small window a pass came on almost every turn of a real run, and every write wrote the handoff again whole. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
+    /** A handoff is written over what was evicted only once at least this many chars of evicted output wait (default 20,000; 0 is a write on every pass, as it was until 2026-12-17). Under a small window a pass came on almost every turn of a real run, and every write wrote the handoff again whole; on a real reading with 20,000, 9 of 14 passes and 6 of 18 wrote a handoff where every pass had, and the runs were shorter. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
     handoffMinEvictedChars?: number;
     /** A fresh window opens after the handoff has been rebuilt this many times (default 4). */
     rebuildsBeforeFresh?: number;

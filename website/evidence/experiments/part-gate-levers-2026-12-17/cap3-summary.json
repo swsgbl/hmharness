@@ -1,0 +1,230 @@
+{
+ "startedAt": "2026-12-16T21:32:11.802Z",
+ "finishedAt": "2026-12-16T22:55:51.527Z",
+ "durationMs": 5019724,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "32000",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+ "maxTokens": 4000000,
+ "repeats": 2,
+ "mode": "gate",
+ "setting": {
+  "key": "maxHandoffChars",
+  "from": 8000,
+  "to": 4000
+ },
+ "arms": {
+  "control": {
+   "mode": "v2"
+  },
+  "evolved": {
+   "mode": "v2",
+   "maxHandoffChars": 4000
+  }
+ },
+ "applyOnFewPairs": true,
+ "probeRun": null,
+ "outcome": {
+  "status": "proposed",
+  "reason": "the neighbour maxHandoffChars 8000 -> 4000, named on the command line: no search was run",
+  "proposal": {
+   "part": "context.management",
+   "settings": {
+    "mode": "v2",
+    "maxHandoffChars": 4000
+   },
+   "version": "3510f809",
+   "change": {
+    "key": "maxHandoffChars",
+    "from": 8000,
+    "to": 4000
+   }
+  },
+  "incumbent": {
+   "version": null
+  },
+  "gate": {
+   "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+   "each": [
+    {
+     "task": "one-evidence-source",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 0,
+      "better": 0,
+      "p": 1,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 1193943,
+     "tokensByArm": {
+      "evolved": 583172,
+      "control": 610771
+     },
+     "compactions": {
+      "evolved": 31,
+      "control": 30
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    }
+   ],
+   "reading": "kept",
+   "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 583172 tokens against 610771, 31 compactions against 30; 0.95 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are",
+   "tokens": 1193943,
+   "costRatio": 0.9548128512977859,
+   "compactions": {
+    "evolved": 31,
+    "control": 30
+   },
+   "inPlay": [
+    "one-evidence-source"
+   ],
+   "notInPlay": [],
+   "pairs": 2
+  },
+  "applied": {
+   "at": "2026-12-16T22:55:51.525Z",
+   "part": "context.management",
+   "change": {
+    "key": "maxHandoffChars",
+    "from": 8000,
+    "to": 4000
+   },
+   "before": {
+    "settings": {},
+    "version": null
+   },
+   "after": {
+    "settings": {
+     "maxHandoffChars": 4000,
+     "handoffSectionChars": 4000
+    },
+    "version": "3510f809"
+   },
+   "gate": {
+    "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+    "reading": "kept",
+    "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 583172 tokens against 610771, 31 compactions against 30; 0.95 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are"
+   }
+  }
+ },
+ "said": [
+  "  agentic gate, \"one-evidence-source\": no verdict - 0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 1193943 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  the gate of the part: kept - not worse on 1 task(s) in play; 2 pairs; the candidate 583172 tokens against 610771, 31 compactions against 30; 0.95 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are",
+  "  part-evolution applied: maxHandoffChars 8000 -> 4000 (settings the defaults -> settings 3510f809); hmh evolve --undo-part takes it back",
+  "  part-evolution proposed: the neighbour maxHandoffChars 8000 -> 4000, named on the command line: no search was run - applied",
+  "  taken back: {\"change\":{\"key\":\"maxHandoffChars\",\"from\":8000,\"to\":4000},\"now\":{\"settings\":{},\"version\":null}}"
+ ],
+ "runs": [
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 16,
+   "dir": "runs/one-evidence-source--control--mxqnbul9--1",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 282387,
+   "completionTokens": 39340,
+   "contextUsage": {
+    "promptTokens": 61260,
+    "completionTokens": 38000
+   },
+   "handoffWriteMs": 1296963,
+   "durationMs": 1422302
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 2,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 16,
+   "dir": "runs/one-evidence-source--evolved--mxqnbul9--2",
+   "context": "v2 (config: settings 3510f809)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 265284,
+   "completionTokens": 28180,
+   "contextUsage": {
+    "promptTokens": 36494,
+    "completionTokens": 24163
+   },
+   "handoffWriteMs": 895096,
+   "durationMs": 1071315
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 3,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 14,
+   "dir": "runs/one-evidence-source--control--mxqnbul9--3",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 260860,
+   "completionTokens": 28184,
+   "contextUsage": {
+    "promptTokens": 51160,
+    "completionTokens": 26887
+   },
+   "handoffWriteMs": 1038441,
+   "durationMs": 1234700
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 4,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 15,
+   "dir": "runs/one-evidence-source--evolved--mxqnbul9--4",
+   "context": "v2 (config: settings 3510f809)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 256217,
+   "completionTokens": 33491,
+   "contextUsage": {
+    "promptTokens": 49058,
+    "completionTokens": 30369
+   },
+   "handoffWriteMs": 1072520,
+   "durationMs": 1289172
+  }
+ ],
+ "contextManager": {
+  "mode": "v2",
+  "maxHandoffChars": 4000
+ },
+ "takenBack": {
+  "change": {
+   "key": "maxHandoffChars",
+   "from": 8000,
+   "to": 4000
+  },
+  "now": {
+   "settings": {},
+   "version": null
+  }
+ }
+}

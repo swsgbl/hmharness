@@ -1,0 +1,12 @@
+tuning    control                 50/50  handoffs 0 digests 0 other 0  compactions -  largest 379892
+tuning    prune                   18/50  handoffs 0 digests 171 other 0  compactions -  largest 120616
+tuning    default                 42/50  handoffs 0 digests 171 other 0  compactions -  largest 121294
+tuning    v2                      50/50  handoffs 33 digests 0 other 0  compactions -  largest 74697
+held-out  control                 71/71  handoffs 0 digests 0 other 0  compactions -  largest 1572231
+held-out  prune                   18/71  handoffs 0 digests 227 other 0  compactions -  largest 198592
+held-out  default                 35/71  handoffs 0 digests 227 other 0  compactions -  largest 199116
+held-out  v2                      52/71  handoffs 86 digests 0 other 0  compactions -  largest 103343
+workshop  control                 59/59  handoffs 0 digests 0 other 0  compactions -  largest 941867
+workshop  prune                   15/59  handoffs 0 digests 158 other 0  compactions -  largest 155546
+workshop  default                 30/59  handoffs 0 digests 158 other 0  compactions -  largest 155905
+workshop  v2                      44/59  handoffs 57 digests 0 other 0  compactions -  largest 88626

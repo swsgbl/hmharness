@@ -9,6 +9,10 @@ import {
 } from '../context-manager.ts';
 import type { ChatMessage } from '../types.ts';
 
+// Every manager below that takes settings asks for `handoffMinEvictedChars: 0`, a write on every
+// pass: these tests read the write itself and the passes around it, not when a write comes. The
+// default (20,000 since 2026-12-17) is read in handoff-batch.test.ts.
+//
 // What the numbers below rest on: the head (system + task) is 90 chars; a
 // turn of `chars` counts chars + 90 on the wire (80 for its call); a
 // placeholder is 304; what is protected is every system message before the
@@ -106,7 +110,7 @@ test('a second pass over the same transcript evicts nothing new and keeps the nu
 
 test('a tail over the budget by itself gives up its oldest outputs until the view is within the budget; the latest turn is asked on whole, and the hook hears of everything that went', async () => {
   const { calls, hook } = hookThatCounts();
-  const m = new ContextManager({}, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, hook);
   const messages = transcript(8, 7_000);
   // 56,810 chars under a budget of 20,000: four go from outside the tail, and the tail - four outputs and their calls - is over the budget by itself: two more go from inside it
   const r = await m.step({ messages, budgetChars: BUDGET, turn: 9 });
@@ -125,7 +129,7 @@ test('a tail over the budget by itself gives up its oldest outputs until the vie
 
 test('the handoff is written from what was evicted, placed after the first user message, and merged on the next pass', async () => {
   const { calls, hook } = hookThatCounts();
-  const m = new ContextManager({}, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, hook);
   const working = transcript(6);
   const first = await m.step({ messages: working, budgetChars: WIDE });
   // 30,630 over 30,000: one output is enough
@@ -152,7 +156,7 @@ test('the handoff is written from what was evicted, placed after the first user 
 });
 
 test('room is made for the handoff that stands, as it was for the digest before it', async () => {
-  const m = new ContextManager({}, async () => 'H'.repeat(1_000));
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'H'.repeat(1_000));
   await m.step({ messages: transcript(6), budgetChars: WIDE });
   const later = transcript(6, 4_800);
   assert.equal(transcriptChars(later), 29_622, 'under the budget');
@@ -172,7 +176,7 @@ test('a hook that fails leaves the prune as it is, and what it was to write wait
     if (fail) throw new Error('summarizer down');
     return 'HANDOFF';
   };
-  const m = new ContextManager({}, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, hook);
   const working = transcript(6);
   const first = await m.step({ messages: working, budgetChars: WIDE });
   assert.equal(m.handoff, null);
@@ -190,7 +194,7 @@ test('a hook that fails leaves the prune as it is, and what it was to write wait
 
 test('what the hook is shown at once is bounded, and of each output its head and its tail: the rest is handed to it on the passes after', async () => {
   const seen: Array<{ ids: number[]; lengths: number[]; texts: string[] }> = [];
-  const m = new ContextManager({}, async ({ evicted }) => {
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, async ({ evicted }) => {
     seen.push({ ids: evicted.map((e) => e.id), lengths: evicted.map((e) => e.content.length), texts: evicted.map((e) => e.content) });
     return 'HANDOFF';
   });
@@ -216,7 +220,7 @@ test('what the hook is shown at once is bounded, and of each output its head and
 
 test('a fresh window opens after enough rebuilds: the head, the handoff and the recent turns stay, from a turn boundary', async () => {
   const { hook } = hookThatCounts();
-  const m = new ContextManager({ rebuildsBeforeFresh: 2 }, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 2 }, hook);
   const working = transcript(6);
   const first = await m.step({ messages: working, budgetChars: WIDE });
   assert.equal(first.working, undefined);
@@ -254,7 +258,7 @@ test('a fresh window opens after enough rebuilds: the head, the handoff and the 
 
 test('a fresh window takes nothing away unheard of: what the prune had not yet evicted is held for recall, and written into the handoff before the window opens', async () => {
   const { calls, hook } = hookThatCounts();
-  const m = new ContextManager({ rebuildsBeforeFresh: 2 }, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 2 }, hook);
   const working = transcript(6);
   await m.step({ messages: working, budgetChars: WIDE });
   working.push(...turn(6), ...turn(7), ...turn(8), ...turn(9));
@@ -281,7 +285,7 @@ test('a hook that fails as the window opens: asked once, not again in that turn;
   let calls = 0;
   const shown: number[][] = [];
   // two outputs to a batch: the second pass writes two and leaves two; the window hands it the next pair, and it fails
-  const m = new ContextManager({ rebuildsBeforeFresh: 2, summarizeMaxChars: 10_500 }, async ({ evicted }) => { calls++; shown.push(evicted.map((e) => e.id)); if (calls === 3) throw new Error('down'); return `HANDOFF ${calls}`; });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 2, summarizeMaxChars: 10_500 }, async ({ evicted }) => { calls++; shown.push(evicted.map((e) => e.id)); if (calls === 3) throw new Error('down'); return `HANDOFF ${calls}`; });
   const working = transcript(6);
   await m.step({ messages: working, budgetChars: WIDE });
   working.push(...turn(6), ...turn(7), ...turn(8), ...turn(9));
@@ -304,7 +308,7 @@ test('a hook that fails as the window opens: asked once, not again in that turn;
 });
 
 test('a pass that got under the budget still opens a window when the count is reached; steering said in the dropped part is kept, in its order', async () => {
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
   const working: ChatMessage[] = [...transcript(3), { role: 'user', content: 'first note' }, ...turn(3), ...turn(4), { role: 'user', content: 'second note' }, ...turn(5)];
   const r = await m.step({ messages: working, budgetChars: 28_000 });
   // the prune took the first output; the window, the two more between the head and the kept tail
@@ -317,7 +321,7 @@ test('a pass that got under the budget still opens a window when the count is re
 });
 
 test('the kept tail begins at a turn boundary: never with a result whose call was dropped', async () => {
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
   const working: ChatMessage[] = [...transcript(7), { role: 'user', content: 'a note in between' }, ...turn(7), ...turn(8)];
   // 21 messages: the last eight would begin with the result of turn 5
   const r = await m.step({ messages: working, budgetChars: 45_000 });
@@ -331,7 +335,7 @@ test('the kept tail begins at a turn boundary: never with a result whose call wa
 });
 
 test('no handoff, no fresh window: without a hook the manager only prunes - and brings the view within the budget, the tail included', async () => {
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 });
   const working = transcript(6);
   for (let i = 6; i < 18; i += 4) {
     const r = await m.step({ messages: working, budgetChars: BUDGET });
@@ -346,7 +350,7 @@ test('no handoff, no fresh window: without a hook the manager only prunes - and 
 
 test('a turn whose own results are over the budget: everything older goes, the tail included, and the window opens because pruning still cannot bring the transcript down - once a turn, never twice', async () => {
   // the hook is shown everything at once here: what is left for the passes after has its own test
-  const m = new ContextManager({ summarizeMaxChars: 200_000 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, summarizeMaxChars: 200_000 }, async () => 'HANDOFF');
   const working = transcript(10, 20_000);
   const r = await m.step({ messages: working, budgetChars: BUDGET });
   // nine outputs of 20,000 under a budget of 20,000: the six outside the tail, then three inside it; the tenth is the latest turn's, and stays whole
@@ -377,7 +381,7 @@ test('a turn whose own results are over the budget: everything older goes, the t
 
 test('never twice in one turn: what is still waiting for the hook is written up before the window opens, not under a second one', async () => {
   const seen: number[][] = [];
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => { seen.push(evicted.map((e) => e.id)); return 'HANDOFF'; });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async ({ evicted }) => { seen.push(evicted.map((e) => e.id)); return 'HANDOFF'; });
   const r = await m.step({ messages: transcript(10, 20_000), budgetChars: BUDGET });
   // 180,000 chars went out at once - nine outputs, the latest turn's kept whole: the hook is shown two outputs a time - and before the window opens it is shown all of them, five batches in this turn, never under a second window
   assert.deepEqual(seen, [[1, 2], [3, 4], [5, 6], [7, 8], [9]]);
@@ -390,7 +394,7 @@ test('never twice in one turn: what is still waiting for the hook is written up 
 });
 
 test('the list of what can be fetched back shows the newest as far as it fits, and says how many more there are', async () => {
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
   const r = await m.step({ messages: transcript(120, 1_000), budgetChars: BUDGET });
   assert.equal(r.event?.fresh, true);
   // everything but the latest turn's output: the placeholders and the calls alone are still over the budget, and the window opens
@@ -437,7 +441,7 @@ test('what the last call measured narrows the budget for a text denser in tokens
 });
 
 test('the store lets the oldest go past its size and says so; recall_context reads one or searches them all', async () => {
-  const m = new ContextManager({ storeMaxChars: 100_000 });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, storeMaxChars: 100_000 });
   const working: ChatMessage[] = [{ role: 'system', content: SYSTEM }, { role: 'user', content: TASK }];
   for (let i = 0; i < 8; i++) working.push(...turn(i, 60_000, i === 1 ? 'needle' : 'result'));
   const r = await m.step({ messages: working, budgetChars: BUDGET });
@@ -528,7 +532,7 @@ test('the version of a context manager\'s settings: only the numbers beyond thei
 
 test('two hundred turns through the manager: the head is never touched, every placeholder has its text in the store, and every result keeps its call', async () => {
   const { calls, hook } = hookThatCounts();
-  const m = new ContextManager({ rebuildsBeforeFresh: 3 }, hook);
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 3 }, hook);
   let working = transcript(0);
   for (let i = 0; i < 200; i++) {
     working.push(...turn(i, 2_000, `turn${i}`));
@@ -595,7 +599,7 @@ function readTool() {
 test('the loop with the manager: an evicted output comes back through recall_context, the same one twice, the events are reported, and the thread keeps its shape', async () => {
   const read = readTool();
   const registry = { get: () => read, toOpenAITools: () => [{ type: 'function' as const, function: { name: 'read', description: 'read a file', parameters: read.parameters } }] };
-  const m = new ContextManager({ rebuildsBeforeFresh: 50 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 50 }, async () => 'HANDOFF');
   const model = fakeModel({ readsPerTurn: 3, recallTwice: true });
   const events: Array<{ evicted: number[]; fresh: boolean; reason: string }> = [];
   const result = await runLoop({
@@ -639,7 +643,7 @@ test('the loop with the manager: an evicted output comes back through recall_con
 test('the loop with the manager: a fresh window changes what the transcript is from then on', async () => {
   const read = readTool();
   const registry = { get: () => read, toOpenAITools: () => [{ type: 'function' as const, function: { name: 'read', description: 'read a file', parameters: read.parameters } }] };
-  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => `HANDOFF of ${evicted.map((e) => e.id).join('+')}`);
+  const m = new ContextManager({ handoffMinEvictedChars: 0, rebuildsBeforeFresh: 1 }, async ({ evicted }) => `HANDOFF of ${evicted.map((e) => e.id).join('+')}`);
   const model = fakeModel({ readsPerTurn: 6, stopAfterFresh: true, readOnAfterFresh: 1 });
   const events: Array<{ evicted: number[]; fresh: boolean }> = [];
   const result = await runLoop({
@@ -736,7 +740,7 @@ test('without the manager the loop is what it was: no recall tool, the legacy wr
 /** `writes` passes over a transcript that grows by one read before each, with a manager that never opens a window: every pass evicts, and so writes. What each write was asked, and what the handoff was after it. */
 async function writesOf(hook: HandoffHook, writes: number, settings: Record<string, number> = {}): Promise<{ asked: Array<{ mode: HandoffMode; maxChars: number; previous: string | null }>; handoffs: Array<string | null>; views: ChatMessage[][] }> {
   const modes: Array<{ mode: HandoffMode; maxChars: number; previous: string | null }> = [];
-  const m = new ContextManager({ ...settings, rebuildsBeforeFresh: 50 }, async (input) => { modes.push({ mode: input.mode, maxChars: input.maxChars, previous: input.previous }); return hook(input); });
+  const m = new ContextManager({ handoffMinEvictedChars: 0, ...settings, rebuildsBeforeFresh: 50 }, async (input) => { modes.push({ mode: input.mode, maxChars: input.maxChars, previous: input.previous }); return hook(input); });
   const working = transcript(4);
   const handoffs: Array<string | null> = [];
   const views: ChatMessage[][] = [];

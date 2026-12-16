@@ -58,7 +58,7 @@ test('with the second context manager: a repeat read whose first result a pass e
   const reg = new Registry();
   for (const t of tools) reg.register(t);
   const writes: string[] = [];
-  const manager = new ContextManager({}, async () => { writes.push('w'); return 'HANDOFF: the first files were read'; });
+  const manager = new ContextManager({ handoffMinEvictedChars: 0 }, async () => { writes.push('w'); return 'HANDOFF: the first files were read'; });
   const chat = scriptedChat([[file(1), file(4)], [file(2)], [file(1)], { text: 'done' }]);
   const passes: Array<{ evicted: number[]; writes: number }> = [];
   const r = await runLoop({ provider: fakeProvider, registry: reg, messages: START, ctx: { cwd: '.', home: '.' }, chatImpl: chat as never, maxContextChars: BUDGET, contextManager: manager, events: { onCompaction: (e) => passes.push({ evicted: e.evicted, writes: e.writes }) } });
@@ -77,7 +77,7 @@ test('while the first result is still in the conversation the ring answers as it
   const reg = new Registry();
   for (const t of tools) reg.register(t);
   const writes: string[] = [];
-  const manager = new ContextManager({}, async () => { writes.push('w'); return 'HANDOFF'; });
+  const manager = new ContextManager({ handoffMinEvictedChars: 0 }, async () => { writes.push('w'); return 'HANDOFF'; });
   const chat = scriptedChat([[file(1), file(4)], [file(2)], [file(1)], { text: 'done' }]);
   const r = await runLoop({ provider: fakeProvider, registry: reg, messages: START, ctx: { cwd: '.', home: '.' }, chatImpl: chat as never, maxContextChars: 200_000, contextManager: manager });
   assert.deepEqual([writes.length, reads(1)], [0, 1], 'no pass, and one read of file 1');
@@ -106,7 +106,7 @@ test('a result the store let go, to stay small: nothing holds it, and the repeat
   const { tools, reads } = files(30_000);
   const reg = new Registry();
   for (const t of tools) reg.register(t);
-  const manager = new ContextManager({ storeMaxChars: 100_000 }, async () => 'HANDOFF');
+  const manager = new ContextManager({ handoffMinEvictedChars: 0, storeMaxChars: 100_000 }, async () => 'HANDOFF');
   const chat = scriptedChat([[file(1)], [file(2)], [file(3)], [file(4)], [file(5)], [file(6)], [file(7)], [file(8)], [file(1)], { text: 'done' }]);
   const r = await runLoop({ provider: fakeProvider, registry: reg, messages: START, ctx: { cwd: '.', home: '.' }, chatImpl: chat as never, maxContextChars: BUDGET, contextManager: manager });
   assert.equal(r.reason, 'final', 'the run ended on the answer');
@@ -117,7 +117,7 @@ test('a result the store let go, to stay small: nothing holds it, and the repeat
 });
 
 test('the manager says of a message whether a pass evicted it: what recall says while the store holds it, null once the store let it go, and undefined for one that never went', async () => {
-  const m = new ContextManager({ storeMaxChars: 100_000 }, async () => 'HANDOFF');
+  const m = new ContextManager({ handoffMinEvictedChars: 0, storeMaxChars: 100_000 }, async () => 'HANDOFF');
   // fourteen reads of 10,000 chars under a budget that keeps one or two of them: the rest go, more than the store of 100,000 holds (nine), and the oldest go from it too
   const reads = Array.from({ length: 14 }, (_, i): ChatMessage[] => [
     { role: 'assistant', content: null, tool_calls: [{ id: `c${i}`, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: `src/file${i}.ts` }) } }] },
