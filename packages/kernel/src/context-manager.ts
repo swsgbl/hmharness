@@ -20,6 +20,10 @@
  *   the transcript under its budget: the placeholders go, the handoff and the
  *   recent turns stay; what the window takes away and the prune had not
  *   reached yet is held for recall, and written into the handoff first
+ * - a tail that is over the budget by itself is evicted inside, the oldest
+ *   output first and the latest turn's results kept whole: until 2026-12-16
+ *   the last eight messages were left whole, whatever their size, and the
+ *   model was asked on a view several times its budget
  * - an event per compaction, for the session log
  *
  * Nothing here calls a model: the handoff text comes from the hook given. No
@@ -316,9 +320,10 @@ export class ContextManager {
     const keep = protectedRange(messages);
     const out = messages.map((m) => ({ ...m }));
     const evicted: number[] = [];
-    for (let i = 0; i < out.length && transcriptChars(out) + reserve > budget; i++) {
+    const over = (): boolean => transcriptChars(out) + reserve > budget;
+    // One output leaves the transcript: held in the store, shown to the hook when the handoff is next written, and replaced by what fetches it back
+    const evict = (i: number): void => {
       const m = messages[i];
-      if (keep.has(i) || m.role !== 'tool') continue;
       let id = this.ids.get(m);
       if (id === undefined) {
         id = this.nextId++;
@@ -329,6 +334,18 @@ export class ContextManager {
         evicted.push(id);
       }
       out[i] = { ...m, content: placeholder(id, String(m.content ?? '')) };
+    };
+    // What may go first: a tool output outside the tail that context.ts keeps whole - the opening, and the last eight messages
+    for (let i = 0; i < out.length && over(); i++) {
+      if (keep.has(i) || messages[i].role !== 'tool') continue;
+      evict(i);
+    }
+    // Still over the budget: the tail is over it by itself - several large reads with their calls, and little else. The oldest outputs in it go the same way, until the view is within the budget. What stays whole is the latest turn: its results are what the model is about to be asked on for the first time, and a result replaced before it was ever shown would only be asked for again - read, pruned, recalled, pruned. A turn whose own results are over the budget stays over it, then, and is said as it is. Until 2026-12-16 the whole tail was left whole, whatever its size: nothing was evicted, no handoff was written, no window opened, and the model was asked on a view three times its budget (a run of two large reads: 129,899 chars against 40,000, under a window declared at 8,000 tokens).
+    let latest = -1;
+    for (let i = 0; i < messages.length; i++) if (messages[i].role === 'assistant' && messages[i].tool_calls?.length) latest = i;
+    for (let i = 0; i < latest && over(); i++) {
+      if (messages[i].role !== 'tool') continue;
+      evict(i);
     }
 
     const handoffChars = await this.writeHandoff();
