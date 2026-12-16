@@ -101,8 +101,8 @@ const MUTANTS = [
   ['a link written from the root of the site leads to nothing', (r) => beforeBody(r, NOTFOUND, '<a href="/hmharness/nope.html">x</a>'), 'LOCAL-LINK-BROKEN'],
   ['the npm version on the page is not the record', (r) => once(r, 'index.html', '"version": "0.23.61"', '"version": "0.23.60"'), 'SITE-DATA'],
   ['a checksum left the page', (r) => once(r, 'index.html', '5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', '00006355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', (load(r, 'index.html').split('5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15').length - 1)), 'DOWNLOAD-FACT'],
-  ['the FAQ quotes another test count', (r) => once(r, FAQ, '1364 个单元测试门禁', '1363 个单元测试门禁'), 'TEST-COUNT-DIFFERS'],
-  ['the FAQ does not quote a count any more', (r) => once(r, FAQ, '1364 个单元测试门禁', 'many 个单元测试门禁'), 'TEST-COUNT-NOT-FOUND'],
+  ['the FAQ quotes another test count', (r) => once(r, FAQ, '1846 个单元测试门禁', '1363 个单元测试门禁'), 'TEST-COUNT-DIFFERS'],
+  ['the FAQ does not quote a count any more', (r) => once(r, FAQ, '1846 个单元测试门禁', 'many 个单元测试门禁'), 'TEST-COUNT-NOT-FOUND'],
   ['a page is missing', (r) => fs.unlinkSync(file(r, NOTFOUND)), 'PAGE-MISSING'],
   ['a page is not in the sitemap', (r) => {
     const text = load(r, 'sitemap.xml');
@@ -127,7 +127,7 @@ const MUTANTS = [
 ];
 // two anchors move with the release (the npm version and the test count): a mutant
 // whose anchor is gone says so instead of passing by changing nothing
-for (const [name, text] of [['npm version', '"version": "0.23.61"'], ['test count', '1364 个单元测试门禁']]) {
+for (const [name, text] of [['npm version', '"version": "0.23.61"'], ['test count', '1846 个单元测试门禁']]) {
   if (!load(SRC, 'index.html').includes(text) && !load(SRC, FAQ).includes(text)) throw new Error(`the mutant "${name}" has no anchor any more: the site no longer carries "${text}" - move it with the release`);
 }
 

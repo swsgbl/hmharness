@@ -11,7 +11,7 @@ hmharness — an open-source (MIT) self-evolving agent framework for HarmonyOS/O
 ```bash
 npm install                # workspace bootstrap
 npm run typecheck          # tsc -p tsconfig.json --noEmit
-npm test                   # full unit suite (CI gate; 1825 tests at time of writing, 2026-12-16)
+npm test                   # full unit suite (CI gate; 1846 tests at time of writing, 2026-12-16)
 npm run build              # topological per-package build; scripts/fix-dts.mjs runs after each package
 npm run hmh -- <cmd>       # run CLI from source, in the isolated .hmh-dev home (set HMH_HOME, or HMH_REAL_HOME=1, to aim elsewhere)
 npm run test:one -- <file> # one test file, with the isolation `npm test` uses - never a bare `node --test`
