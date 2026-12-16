@@ -35,6 +35,10 @@ export interface SkillProposal {
    *  `hmh session audit` counts. Its impact is then measured on that mode
    *  (plan principle 15), not on whether an answer came. */
   failureMode?: FailureModeId;
+  /** Set when the proposal left its `failureMode` field out and the mode was
+   *  read from a line of the draft's own text (`declaredFailureMode`). It is
+   *  on the report, so that a reader of the log can tell the two apart. */
+  failureModeDeclaredIn?: 'text';
   /** A task the proposal carries, meant to reproduce the failure mode it
    *  names - exactly as the model wrote it. It is read by nobody here: the
    *  agentic gate's executor reads it strictly and checks it without a model
@@ -862,6 +866,7 @@ async function proposeSkills(
   ]);
   const { kept: out, refused } = proposalsFrom(r.message.content ?? '[]');
   for (const x of refused) say(`proposal "${x.name}" dropped: it is for "${x.failureMode}", ${x.reason === 'framework-owned' ? 'a failure the framework repairs in code - not a skill\'s job' : `a failure mode no skill may be judged by - ${decidableNote(x.failureMode, 'en')}`}`);
+  for (const x of out) if (x.failureModeDeclaredIn === 'text') say(`proposal "${x.name}": its failure mode read from a line of its own text, the field being left out (${x.failureMode})`);
   say(`proposals: ${out.length ? out.map((p) => p.name).join(', ') : '(none)'}${ancestor ? ` (ancestor: ${ancestor.name})` : ''}`);
   return out;
 }
@@ -873,21 +878,49 @@ async function proposeSkills(
  *  skill may be judged by - its detector was never measured, or not well
  *  enough - could only be judged on whether an answer came, which says
  *  nothing (principle 13). Both are refused here, before any bench budget is
- *  spent on them. */
+ *  spent on them.
+ *
+ *  A proposal that left the field out is not held when its draft names the
+ *  mode on a line of its own (`declaredFailureMode`): it is read as naming
+ *  it, and goes the same way as if the field had said so. The first real
+ *  cycle on agentic session records (2026-12-16, 124 stage-0 runs) proposed
+ *  one skill for `edit-target-miss` with "Failure mode: edit-target-miss."
+ *  on its third line and no field, and lost it to "names no failure mode". */
 export function proposalsFrom(raw: string): { kept: SkillProposal[]; refused: Array<{ name: string; failureMode: string; reason: Undecidable }> } {
   const kept: SkillProposal[] = [];
   const refused: Array<{ name: string; failureMode: string; reason: Undecidable }> = [];
   for (const item of parseJsonArray(raw)) {
     const o = item as Record<string, unknown>;
     if (typeof o.name !== 'string' || typeof o.skill_md !== 'string' || !o.name || !o.skill_md) continue;
-    const failureMode = typeof o.failureMode === 'string' && o.failureMode ? o.failureMode : undefined;
+    const field = typeof o.failureMode === 'string' && o.failureMode ? o.failureMode : undefined;
+    const declared = field ? undefined : declaredFailureMode(o.skill_md);
+    const failureMode = field ?? declared;
     if (failureMode) {
       const why = undecidableBecause(failureMode);
       if (why) { refused.push({ name: o.name, failureMode, reason: why }); continue; }
     }
-    kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}), ...(o.task !== undefined ? { task: o.task } : {}) });
+    kept.push({ name: o.name, description: typeof o.description === 'string' ? o.description : '', skill_md: o.skill_md, ...(failureMode ? { failureMode: failureMode as FailureModeId } : {}), ...(declared ? { failureModeDeclaredIn: 'text' as const } : {}), ...(o.task !== undefined ? { task: o.task } : {}) });
   }
   return { kept, refused };
+}
+
+/** How deep in a draft a declaration of its failure mode is still a
+ *  declaration: at its head, on a line of its own. */
+const DECLARED_MODE_LINES = 10;
+const DECLARED_MODE = /^\s*[*_]*failure mode[*_]*\s*[:=：][\s*_]*[`'"']?([a-z][a-z0-9-]*)[`'"']?[\s*_]*[.。]?\s*$/i;
+
+/** The failure mode a draft names at its head on a line of its own - "Failure
+ *  mode: edit-target-miss." - or undefined. Only the id as it is written is
+ *  taken; whether a skill may be judged by it is decided where every named
+ *  mode is decided (`undecidableBecause`). Nothing is inferred from what the
+ *  text is about: a mode mentioned inside a step, or on a line that says more,
+ *  names nothing. */
+export function declaredFailureMode(skillMd: string): string | undefined {
+  for (const line of skillMd.split('\n').slice(0, DECLARED_MODE_LINES)) {
+    const m = line.match(DECLARED_MODE);
+    if (m) return m[1]!.toLowerCase();
+  }
+  return undefined;
 }
 
 async function distillMemory(provider: ProviderConfig, recentNotes: string[], say: (l: string) => void): Promise<string | null> {
