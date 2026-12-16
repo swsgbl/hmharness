@@ -37,7 +37,7 @@ import { join, dirname } from 'node:path';
 import { extractFeatures, routeDecision, recordRoutingOutcome } from '@hmharness/kernel';
 import { appendMemory, listSkills, readInsights, readNotes, recentInsights, retrieveInsights, recordInsight, redactSecrets, loadConfiguredSecrets, retrieveMemory, skillsToPrompt, sessionGetsCanary, canaryWatermark, listCanary, workspaceForCwd, scopeAllows, scopeOf, type EmbeddingProvider, type SkillEntry } from '@hmharness/evolution';
 import { sessionFailureModes, transcriptSize } from './session-modes.ts';
-import { partsOf, partsRecord } from './parts.ts';
+import { digestPromptOf, partsOf, partsRecord } from './parts.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
 import { opsTools } from '@hmharness/domain-ops';
 import { discoverServers, lspTools } from '@hmharness/lsp';
@@ -580,7 +580,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   const { chat: chatFn } = await import('@hmharness/kernel');
   const summarizeContext = async (input: { previousDigest: string | null; evicted: string[] }) => {
     const r = await chatFn(chatProvider, [
-      { role: 'system', content: 'You compress evicted agent transcript content into a dense factual digest. Keep: what was done, key results, paths, versions, decisions, errors and their fixes. Drop: raw listings, repetition, fluff. Max 120 words. Plain text bullets, no preamble.' },
+      { role: 'system', content: digestPromptOf(cfg) },
       { role: 'user', content: (input.previousDigest ? `PREVIOUS DIGEST (merge, keep still-relevant facts):\n${input.previousDigest}\n\n` : '') + `NEWLY EVICTED CONTENT:\n${input.evicted.join('\n---\n').slice(0, 24_000)}` },
     ], undefined, { signal: opts.signal });
     return r.message.content ?? '';

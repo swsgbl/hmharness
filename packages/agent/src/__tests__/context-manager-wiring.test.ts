@@ -14,6 +14,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runAgentTask } from '../runner.ts';
+import { shortHash } from '../parts.ts';
 import { baseTools } from '../tools.ts';
 import { FRESH_NOTE_MARK, HANDOFF_MARK, INDEX_MARK, RECALL_TOOL, isFreshNote } from '@hmharness/kernel';
 import { Registry, defaultConfig, type ChatMessage, type Tool, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
@@ -218,6 +219,21 @@ test('runner with contextManager mode legacy: the same as without it', async () 
       assert.equal(handoffRequests(model.side).length, 0);
       assert.ok(model.seen[5]!.some((m) => content(m).startsWith('[earlier tool output, pruned to fit budget')));
       assert.equal((await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted').length, 0);
+    } finally { await model.close(); }
+  });
+});
+
+test("runner: the rolling digest is written by the prompt the configuration gives, and the run's start record names it", async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { digestPrompt: 'MY OWN DIGEST RULES' }), yes: true, events: {} });
+      const asked = model.side.filter((ms) => content(ms[0]!) === 'MY OWN DIGEST RULES');
+      assert.ok(asked.length >= 1, `the digest was asked by the prompt from the config (${asked.length} time(s))`);
+      assert.ok(!model.side.some((ms) => content(ms[0]!).startsWith('You compress evicted agent transcript content')), 'and never by the default one');
+      // the run's start record says which prompt wrote the digest: the setting, as a short hash
+      const started = (await trajectoryEvents(home)).find((e) => e.type === 'run.started');
+      assert.equal((started!.payload.parts as Record<string, string>).summary, `rolling-digest (config: digest prompt ${shortHash('MY OWN DIGEST RULES')})`);
     } finally { await model.close(); }
   });
 });
