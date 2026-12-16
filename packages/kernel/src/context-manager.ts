@@ -33,7 +33,7 @@
  * waiting for the hook waits still.
  */
 import { createHash } from 'node:crypto';
-import { HEADSTONE_CHARS, protectedRange, textOf, transcriptChars, type ContextWrite } from './context.ts';
+import { HEADSTONE_CHARS, protectedRange, shortenCalls, textOf, transcriptChars, type ContextWrite } from './context.ts';
 import type { RegistryLike } from './loop-types.ts';
 import type { TokenUsage } from './provider.ts';
 import type { ChatMessage, HmhConfig, Tool } from './types.ts';
@@ -156,6 +156,8 @@ export interface CompactionEvent {
   charsAfter: number;
   /** the outputs evicted on this pass, oldest first */
   evicted: number[];
+  /** calls of earlier turns whose arguments were cut to their head on this pass; absent when there were none */
+  shortenedCalls?: number;
   /** the handoff after this pass; null when there is none */
   handoffChars: number | null;
   /** a fresh window was opened */
@@ -384,8 +386,12 @@ export class ContextManager {
     // Still over the budget: the tail is over it by itself - several large reads with their calls, and little else. The oldest outputs in it go the same way, until the view is within the budget. What stays whole is the latest turn: its results are what the model is about to be asked on for the first time, and a result replaced before it was ever shown would only be asked for again - read, pruned, recalled, pruned. A turn whose own results are over the budget stays over it, then, and is said as it is. Until 2026-12-16 the whole tail was left whole, whatever its size: nothing was evicted, no handoff was written, no window opened, and the model was asked on a view three times its budget (a run of two large reads: 129,899 chars against 40,000, under a window declared at 8,000 tokens).
     let latest = -1;
     for (let i = 0; i < messages.length; i++) if (messages[i].role === 'assistant' && messages[i].tool_calls?.length) latest = i;
+    // Still over: what the calls of earlier turns asked for, and before any output of the tail goes - it costs nothing, no call of the hook. A call's arguments are counted as they are (context.ts), and a large one is weight no pass could move until 2026-12-17 - it is no tool output. A call of an earlier turn keeps the head of each of its strings and a note of how much went: the model wrote it, and the result of the call is where it was. The latest turn's calls stay whole, as its results do.
+    const shortenedCalls = shortenCalls(out, (i) => i < latest, over);
     for (let i = 0; i < latest && over(); i++) {
-      if (messages[i].role !== 'tool') continue;
+      // an output whose placeholder is not shorter than it is left where it is: evicting it would make room for nothing, and write a handoff to say so
+      const text = String(messages[i].content ?? '');
+      if (messages[i].role !== 'tool' || text.length <= placeholder(999_999, text).length) continue;
       evict(i);
     }
 
@@ -396,7 +402,7 @@ export class ContextManager {
     // It opens by count, or when pruning could not bring the transcript under its budget - what is left is the kept tail and the placeholders, and only a fresh window takes the placeholders away. The handoff itself is not counted: it rides on top.
     const couldNotFit = transcriptChars(out) - this.noteChars() > budget;
     // A window is opened by a pass that changed something: over a transcript that cannot come down, a pass that took nothing new would open the same window again, every turn.
-    const changed = evicted.length > 0 || this.rebuilds !== rebuildsBefore;
+    const changed = evicted.length > 0 || shortenedCalls > 0 || this.rebuilds !== rebuildsBefore;
     if (mayOpenFresh && this.handoff !== null && changed && (this.rebuildsSinceFresh >= this.settings.rebuildsBeforeFresh || couldNotFit)) {
       // the head: every leading system message and the first user message
       let headEnd = messages.findIndex((m) => m.role === 'user');
@@ -436,7 +442,7 @@ export class ContextManager {
       return {
         messages: inner.messages,
         working,
-        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...plus(cost, inner.event ?? undefined) },
+        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...(shortenedCalls + (inner.event?.shortenedCalls ?? 0) ? { shortenedCalls: shortenedCalls + (inner.event?.shortenedCalls ?? 0) } : {}), ...plus(cost, inner.event ?? undefined) },
       };
     }
 
@@ -445,7 +451,7 @@ export class ContextManager {
     this.compactions++;
     return {
       messages: out,
-      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false, ...cost },
+      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false, ...(shortenedCalls ? { shortenedCalls } : {}), ...cost },
     };
   }
 

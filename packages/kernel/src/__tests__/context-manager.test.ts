@@ -81,7 +81,8 @@ test('over the budget the oldest outputs are replaced, each with a number, the w
   assert.equal(m.answer({ id: 1 }), messages[3]!.content);
   assert.equal(m.answer({ id: 2 }), messages[5]!.content);
   assert.equal(m.answer({ id: 3 }), messages[7]!.content);
-  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_630, charsAfter: 16_512, evicted: [1, 2, 3], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
+  // the sizes are as context.ts counts a call since 2026-12-17: the allowance, and the name and the arguments as they are (32 chars a read of `src/fileN.ts`)
+  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_822, charsAfter: 16_704, evicted: [1, 2, 3], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
   assert.equal(r.working, undefined);
   assert.equal(transcriptChars(r.messages), r.event!.charsAfter, 'within the budget: the model is not asked on more than it');
   // and what the last turn asked for is whole
@@ -110,10 +111,10 @@ test('a tail over the budget by itself gives up its oldest outputs until the vie
   // 56,810 chars under a budget of 20,000: four go from outside the tail, and the tail - four outputs and their calls - is over the budget by itself: two more go from inside it
   const r = await m.step({ messages, budgetChars: BUDGET, turn: 9 });
   // one call of the hook, which said nothing of what it spent; its time is a count of milliseconds, not a number to pin
-  assert.deepEqual({ ...r.event, writeMs: 'ms' }, { turn: 9, reason: 'budget', charsBefore: 56_810, charsAfter: 16_627, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false, writes: 1, writeMs: 'ms', writeUsage: { promptTokens: 0, completionTokens: 0 } });
+  assert.deepEqual({ ...r.event, writeMs: 'ms' }, { turn: 9, reason: 'budget', charsBefore: 57_066, charsAfter: 16_883, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false, writes: 1, writeMs: 'ms', writeUsage: { promptTokens: 0, completionTokens: 0 } });
   assert.ok(Number.isInteger(r.event!.writeMs) && r.event!.writeMs >= 0, 'the time of the call is on the event');
   // 16,574 of transcript and the handoff's note on top (53): within the budget
-  assert.equal(transcriptChars(r.messages), 16_627);
+  assert.equal(transcriptChars(r.messages), 16_883);
   assert.deepEqual(calls, [{ previous: null, ids: [1, 2, 3, 4, 5, 6] }], 'the hook is shown the tail\u2019s two with the other four');
   // the latest turn: whole, and the one before it too (a line up: the handoff's note was placed after the task)
   assert.equal(r.messages.at(-1)!.content, messages[17]!.content);
@@ -154,12 +155,12 @@ test('room is made for the handoff that stands, as it was for the digest before 
   const m = new ContextManager({}, async () => 'H'.repeat(1_000));
   await m.step({ messages: transcript(6), budgetChars: WIDE });
   const later = transcript(6, 4_800);
-  assert.equal(transcriptChars(later), 29_430, 'under the budget');
+  assert.equal(transcriptChars(later), 29_622, 'under the budget');
   const r = await m.step({ messages: later, budgetChars: WIDE });
-  // 29,430 + 1,027 for the handoff is over it: one more output goes
+  // 29,622 + 1,027 for the handoff is over it: one more output goes
   assert.equal(r.event?.reason, 'budget');
-  assert.equal(r.event?.charsBefore, 29_430 + 1_027);
-  assert.equal(r.event?.charsAfter, 24_924 + 1_027);
+  assert.equal(r.event?.charsBefore, 29_622 + 1_027);
+  assert.equal(r.event?.charsAfter, 25_116 + 1_027);
   assert.equal(r.working, undefined);
 });
 
@@ -424,15 +425,15 @@ test('what the last call measured narrows the budget for a text denser in tokens
   assert.equal(m.budgetFor(WIDE, 1000, { promptTokens: 1_000_000, viewChars: 5_999 }), WIDE);
   assert.equal(m.budgetFor(WIDE, 1000, { promptTokens: 1_000_000, viewChars: 6_000 }), 7_500);
 
-  // 13,172 chars of transcript, under the char budget of 20,000. The provider counted 1,000 prompt tokens for it in a 1,000-token window: the transcript alone fills the window, and the budget comes down to 9,877
+  // 13,558 chars of transcript, under the char budget of 20,000. The provider counted 1,000 prompt tokens for it in a 1,000-token window: the transcript alone fills the window, and the budget comes down to 10,168
   const working = transcript(12, 1_000);
-  assert.equal(transcriptChars(working), 13_172);
-  const r = await m.step({ messages: working, budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 1000, viewChars: 13_172 } });
+  assert.equal(transcriptChars(working), 13_558);
+  const r = await m.step({ messages: working, budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 1000, viewChars: 13_558 } });
   // as everywhere: evicted only until it fits
-  assert.deepEqual(r.event, { turn: 0, reason: 'usage', charsBefore: 13_172, charsAfter: 9_642, evicted: [1, 2, 3, 4, 5], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
+  assert.deepEqual(r.event, { turn: 0, reason: 'usage', charsBefore: 13_558, charsAfter: 10_028, evicted: [1, 2, 3, 4, 5], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
   // the same transcript with nothing measured, or with a prompt that is large for other reasons
   assert.equal((await m.step({ messages: transcript(12, 1_000), budgetChars: BUDGET, windowTokens: 1000, last: null })).event, null);
-  assert.equal((await m.step({ messages: transcript(12, 1_000), budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 100, viewChars: 13_172 } })).event, null);
+  assert.equal((await m.step({ messages: transcript(12, 1_000), budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 100, viewChars: 13_558 } })).event, null);
 });
 
 test('the store lets the oldest go past its size and says so; recall_context reads one or searches them all', async () => {
@@ -606,11 +607,12 @@ test('the loop with the manager: an evicted output comes back through recall_con
   });
   assert.equal(result.reason, 'final');
   assert.equal(result.text, 'done');
-  assert.equal(model.calls(), 10);
+  // nine calls: since a call is counted as it is (context.ts, 2026-12-17) the sixth turn's three reads take the transcript to 20,131 chars, and the pass comes before the seventh call - a turn earlier than when a call was eighty chars
+  assert.equal(model.calls(), 9);
   assert.ok(model.toolLists.every((names) => names.includes(RECALL_TOOL)), 'the model was offered recall_context on every turn');
-  // the first view with placeholders: the five oldest outputs, and the handoff after the task
+  // the first view with placeholders: the oldest output, and the handoff after the task
   const pruned = model.views.find((v) => placeholdersOf(v).length > 0)!;
-  assert.deepEqual(placeholdersOf(pruned), [1, 2, 3, 4, 5]);
+  assert.deepEqual(placeholdersOf(pruned), [1]);
   assert.ok(String(pruned[2]!.content).startsWith(HANDOFF_MARK));
   assert.ok(model.views.slice(0, 5).every((v) => !hasHandoff(v)), 'and no handoff before anything was evicted');
   // both recalls returned the whole first output - not a cached head of it
@@ -623,11 +625,11 @@ test('the loop with the manager: an evicted output comes back through recall_con
   pairsHold(result.messages);
   // the events: three passes, each evicted only what the growth since the pass before called for, and each got under the budget - so no window
   assert.deepEqual(events, [
-    { evicted: [1, 2, 3, 4, 5], fresh: false, reason: 'budget' },
-    { evicted: [6, 7], fresh: false, reason: 'budget' },
-    { evicted: [8], fresh: false, reason: 'budget' },
+    { evicted: [1], fresh: false, reason: 'budget' },
+    { evicted: [2], fresh: false, reason: 'budget' },
+    { evicted: [3, 4], fresh: false, reason: 'budget' },
   ]);
-  assert.equal(m.held, 8);
+  assert.equal(m.held, 4);
   // the second note of the context ("nearly full") reached the model on the turn it was said
   assert.ok(model.views[5]!.some((x) => String(x.content ?? '').startsWith('[context budget] The context is nearly full')));
   // the token reminders were never said: the valve is far
