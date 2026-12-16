@@ -12,7 +12,7 @@ after the first stage 0 failed both gates of protocol section 4: 22.3 points of
 room above the null arm, where thirty are needed, and fewer than ten tasks
 (seven) that the null arm neither always passes nor always fails.
 
-The set fingerprints as `78f3e831839d9ac4` (every file's path and bytes under
+The set fingerprints as `ee84756262be32ff` (every file's path and bytes under
 `tasks/agentic`; `plan.json` of a run keeps it, and a changed set is a new
 evaluation). As first committed on 2026-12-14 it fingerprints as
 `d07d3fd02e247aa6`; it changed once, before any run of the protocol, and only in
@@ -23,8 +23,13 @@ every one of them against the history - to `e23162e964e4ae89`, the twenty-four t
 stage 0 of 2026-12-15/16 ran on. It changed a third time on 2026-12-16, in
 `lock-being-rewritten` alone - its held-out tests and its alternate; no byte under
 `ws/` or `reference/` changed, and the guard still reads those against the history.
-Why is under "Adding a task" (a clock wound by hand). This file sits one level up
-on purpose: it is not part of the fingerprint.
+Why is under "Adding a task" (a clock wound by hand). It changed a fourth time on
+2026-12-16, again in `lock-being-rewritten` alone - one sentence of its text: the
+clause that asked for the gap to be verifiable with `mock.timers` is gone, and the
+text says that a synchronous and an asynchronous read both count (why is under
+"Adding a task": a text that prescribes how to verify prescribes the
+implementation). This file sits one level up on purpose: it is not part of the
+fingerprint.
 
 ## The tasks
 
@@ -194,6 +199,18 @@ controls.
 - An alternate is worth what differs from the reference. Wherever the text
   leaves the how open, write it the other way round: two solutions written
   alike check one implementation and call it two.
+- A text names a mechanism only as far as a held-out test needs it, and never
+  says how the work is to be verified. `lock-being-rewritten`'s text asked that
+  each wait go through the global `setTimeout` - the tests wind the clock there,
+  so the text has to say it - and then said why: "so the gap can be verified
+  with `mock.timers`". That is a way of testing, and it holds only for a
+  synchronous read. In the re-run of 2026-12-16 three of five null runs wrote
+  tests of their own with a fake clock, read the file asynchronously (both
+  readings are correct) and hung those tests on their own implementation; two
+  of them lost the task's twenty minutes to it
+  (`website/evidence/experiments/prereg-eval-2026-12-14/lock-rerun.md`). The
+  sentence now names the timer and says that both readings count. A text that
+  prescribes how to verify prescribes the implementation.
 - The protocol asks for at least fifteen tasks. Whether a task leaves the null
   arm room to fail is not known until stage 0 measures it; a task every run passes
   or every run fails is left out of the main analysis (protocol section 4).
