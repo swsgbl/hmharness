@@ -258,6 +258,8 @@ export async function runLoop(opts: {
   // what one tool result may put into the transcript (window.ts): at the legacy budget the 60,000 of before, under a small window half the budget
   const resultCap = toolResultCap(budget);
   const working: ChatMessage[] = [...opts.messages];
+  // what the model was last asked on: under the budget it is the working transcript itself, and after a pass of the legacy prune a copy in which a pruned output is its headstone
+  let lastView: readonly ChatMessage[] = working;
   // what the rolling digest remembers between turns: the transcript above is
   // pruned afresh on every turn, so the digest cannot live in it
   const digest = createDigestState();
@@ -300,7 +302,7 @@ export async function runLoop(opts: {
   // loop) got the PRE-edit result back. Only readOnly tools are cached now,
   // and only while `world` is unchanged: every state-changing execution and
   // every runtime injection bumps it.
-  const recentCalls = new Map<string, { head: string; isError: boolean; turn: number; world: number }>();
+  const recentCalls = new Map<string, { head: string; isError: boolean; turn: number; world: number; message?: ChatMessage }>();
   let world = 0;
   const callKey = (name: string, args: Record<string, unknown>) => {
     try { return name + ':' + JSON.stringify(args); } catch { return name + ':unserializable'; }
@@ -339,6 +341,7 @@ export async function runLoop(opts: {
         ? await compactWithDigest(working, budget, opts.summarizeContext, digest, onContextSpend)
         : compactMessages(working, budget);
     }
+    lastView = compacted;
 
     // A note the loop says before the model is asked goes into the transcript and into what it is asked on, this turn. Under the budget the two are the same array, and then once is enough. Until 2026-12-15 the note went into the transcript only, and reached the model a turn later - or never, when the run ended on that turn.
     const say = (note: ChatMessage): void => {
@@ -592,9 +595,25 @@ export async function runLoop(opts: {
       const key = callKey(p.name, p.args);
       const prev = recentCalls.get(key);
       if (registry.get(p.name)!.readOnly === true && prev && !prev.isError && prev.world === world && turn - prev.turn <= 20) {
-        p.output = `[you already ran ${p.name} with these exact arguments at turn ${prev.turn}; re-running identical calls wastes time — here is what it returned]\n${prev.head}`;
-        p.isError = false;
-        return;
+        // its result may be out of the conversation by now - a pass of the second context manager evicted
+        // it, or a prune or a fresh window dropped it - and then the repeat is no re-verification but a
+        // read again: the store gives it back, as recall_context would, and with nothing that holds it
+        // the call is run anew. On a real run under a small window the ring answered 12 such reads with
+        // its note and a head, and the model spent a turn on a recall after each (2026-12-17)
+        const gone = prev.message === undefined ? undefined : opts.contextManager?.outOfView(prev.message);
+        // out of the working transcript (a fresh window), or swapped for its headstone in the view (the legacy prune, which copies the transcript): nothing holds it, and the call is run anew
+        const at = prev.message === undefined ? -1 : working.indexOf(prev.message);
+        const dropped = prev.message !== undefined && (at < 0 || (!opts.contextManager && lastView[at]?.content !== prev.message.content));
+        if (!(gone !== undefined || dropped)) {
+          p.output = `[you already ran ${p.name} with these exact arguments at turn ${prev.turn}; re-running identical calls wastes time — here is what it returned]\n${prev.head}`;
+          p.isError = false;
+          return;
+        }
+        if (typeof gone === 'string') {
+          p.output = `[you already ran ${p.name} with these exact arguments at turn ${prev.turn}; its result was removed from the conversation to fit the window — here it is again, from the store]\n${gone}`;
+          p.isError = false;
+          return;
+        }
       }
       try {
         const r = await registry.get(p.name)!.execute(p.args, ctx);
@@ -619,12 +638,16 @@ export async function runLoop(opts: {
     for (const p of planned) {
       toolUses++;
       events?.onToolResult?.(p.name, p.output, p.isError, p.notRun);
-      working.push({
+      const message: ChatMessage = {
         role: 'tool',
         tool_call_id: p.call.id,
         name: p.name,
         content: p.output.length > resultCap ? p.output.slice(0, resultCap) + '\n...[truncated]' : p.output,
-      });
+      };
+      working.push(message);
+      // the ring's entry of a call that ran this turn points at its message: a pass may evict it, and the next repeat asks
+      const entry = recentCalls.get(callKey(p.name, p.args));
+      if (entry && entry.turn === turn && entry.message === undefined) entry.message = message;
     }
 
     // Runtime steering (codex Enter-while-running): a user message injected
