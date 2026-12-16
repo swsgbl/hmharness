@@ -15,6 +15,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history, as ci.yml checks out: the task set's gate reads every task's
+          # bytes against the commits it names (scripts/__tests__/check-agentic-tasks.test.cjs).
+          # A shallow clone has none of them, and v0.24.0 was refused by that test
+          # (HISTORY-MISSING ... a shallow clone?) with nothing wrong in the build.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
