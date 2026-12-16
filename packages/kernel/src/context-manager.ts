@@ -69,7 +69,7 @@ export interface ManagerSettings {
   maxHandoffChars: number;
   /** The most one appended section of a handoff is, in chars. While a section of this length fits beside the handoff that stands (`maxHandoffChars`), a write adds one about what was evicted since and keeps the handoff before as it is; when none fits, the handoff is written again whole. The default is the handoff's own cap: then no second section ever fits, and every write after the first is a merge - as it was until 2026-12-16, when a real run under a small window spent most of its time rewriting a full handoff on every pass. */
   handoffSectionChars: number;
-  /** A handoff is written over what was evicted only once at least this many chars of evicted output wait; 0, a write on every pass, as it was until 2026-12-17. On a real run under a small window a pass came on almost every turn - 18 in 25 - and writing the handoffs took 21.5 of its 26.5 minutes. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
+  /** A handoff is written over what was evicted only once at least this many chars of evicted output wait; 0, a write on every pass, as it was until 2026-12-17. On a real run under a small window a pass came on almost every turn - 18 in 25 - and writing the handoffs took 21.5 of its 26.6 minutes. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
   handoffMinEvictedChars: number;
   /** A fresh window opens after the handoff has been rebuilt this many times */
   rebuildsBeforeFresh: number;

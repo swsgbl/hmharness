@@ -1,6 +1,6 @@
 # 常用厂商配置参考 (Provider Presets)
 
-任意 OpenAI 兼容厂商都可接入 hmharness —— 编辑 `~/.hmharness/config.json`(单厂商)或用 `providers` + `routing` 按用途路由(chat / vision / evolve / bench;未配置的用途回退 chat,vision 再回退主厂商)。密钥只存在本机,下面所有示例的 `apiKey` 都来自各家控制台。
+任意 OpenAI 兼容厂商都可接入 hmharness —— 编辑 `~/.hmharness/config.json`(单厂商)或用 `providers` + `routing` 按用途路由(chat / vision / evolve / bench / judge / context;未配置的用途回退 chat,vision 再回退主厂商)。密钥只存在本机,下面所有示例的 `apiKey` 都来自各家控制台。
 
 > 资料整理自社区常用厂商模板(38 家,剔除本地网关);型号与价格以各家控制台为准。
 
@@ -479,6 +479,7 @@
 
 - 未配置 `routing` 时所有用途共用 `provider`;
 - `evolve` / `bench` 未配置时回退 `chat` 的路由;
+- `context`(上下文管理器的写作:第二版管理器写的交接、旧式剪枝写的摘要)未配置时回退 `chat` 的路由。写作发生在每一趟压缩上,小窗口下它占了一次运行的大半时间;把更快的模型指到这里,每一趟都短,别的调用一个都不走它;
 - `vision` 未配置时回退 `vision` 字段(旧式)再回退 `provider`。
 
 ## 本地推理(可选,免 Key)
