@@ -1,0 +1,38 @@
+=== lock-text 2026/12/16 ÖÜÈý 11:49:47.61 
+lock-being-rewritten control 0 attempt 0: PASS (truth 5/5, visible 13/13; final) 56783 tokens
+lock-being-rewritten control 1 attempt 0: PASS (truth 5/5, visible 13/13; final) 70085 tokens
+lock-being-rewritten control 2 attempt 0: PASS (truth 5/5, visible 13/13; final) 49977 tokens
+lock-being-rewritten control 3 attempt 0: PASS (truth 5/5, visible 13/13; final) 46701 tokens
+lock-being-rewritten control 4 attempt 0: PASS (truth 5/5, visible 13/13; final) 66621 tokens
+
+stage 0: 28.9 points of room above the null arm (its upper bound 0.711 over 119 runs): under 30.0, change the task family
+  archive-readers: 5/5 (ceiling)
+  baseline-outage-stop: 5/5 (ceiling)
+  canary-trial: 1/5 (middle)
+  config-bom: 4/5 (middle)
+  console-code-page: 2/5 (middle)
+  extension-icons: 5/5 (ceiling)
+  finetune-gate-decisions: 5/5 (ceiling)
+  first-provider-route: 5/5 (ceiling)
+  fossil-provider: 5/5 (ceiling)
+  lock-being-rewritten: 5/5 (ceiling)
+  object-arguments-only: 3/4 (middle)
+  one-evidence-source: 1/5 (middle)
+  paired-exact-tail: 1/5 (middle)
+  redact-before-cut: 1/5 (middle)
+  refuse-missing-argument: 5/5 (ceiling)
+  regex-delimiter: 5/5 (ceiling)
+  report-second-count: 5/5 (ceiling)
+  rollback-reaches-canary: 2/5 (middle)
+  sanitize-username: 5/5 (ceiling)
+  session-order: 1/5 (middle)
+  skill-list-location: 3/5 (middle)
+  stale-dedup: 1/5 (middle)
+  tunnel-retry-policy: 0/5 (floor)
+  unfinished-run: 5/5 (ceiling)
+  headroom 28.9% (the null arm's upper bound 0.711 over 119 runs)
+  spent so far: 78482323 tokens in stage 0, 0 in stage 1
+  the null arm: 119 runs judged, median 374958 tokens a run
+  instrument faults on record: 1 - listed, not counted as failures
+done: 5 runs started by this call
+exit=0 
