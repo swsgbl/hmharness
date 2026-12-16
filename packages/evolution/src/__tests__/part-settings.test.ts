@@ -15,7 +15,8 @@ import type { AddressInfo } from 'node:net';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { contextVersionOf, managerSettings } from '@hmharness/kernel';
+import { contextVersionOf, managerSettings, type HmhConfig } from '@hmharness/kernel';
+import { PART_GATE_NO_RUNNER, registerAgenticRunner, type AgenticRunner, type AgenticRunOutcome, type GateArms } from '../agentic-gate.ts';
 import { evolvePart, judgeSetting, neighbours, PART_NOT_SET, PART_NO_READER, partGateOf, recordPartOutcome, registerPartReader, type ContextManager, type PartReader, type PartSession, type ReadRow } from '../part-settings.ts';
 import { runEvolution } from '../evolve.ts';
 import { appendMemory } from '../memory.ts';
@@ -107,7 +108,7 @@ test('a search that proposes: the workshop control first, the setting in force a
   assert.equal(outcome.read, 13);
   assert.deepEqual([outcome.incumbent?.version, outcome.heldOut?.reading], [null, 'better']);
   assert.deepEqual([outcome.workshop?.probes.map((p) => p.right), outcome.heldOut?.candidate.probes.map((p) => p.right)], [[5, 14, 20, 26], [5, 13, 19, 25]]);
-  assert.match(outcome.reason, /keeps more on the session held out: more at some probe and less at none.*a proposal, not applied/);
+  assert.match(outcome.reason, /keeps more on the session held out: more at some probe and less at none.*a proposal; whether it is applied is for the gate that reads real tasks to say/);
   // the order of a search: the workshop in full before the session held out is touched
   assert.deepEqual(calls.slice(0, 2), ['control workshop', 'setting default workshop']);
   assert.equal(calls.slice(0, 15).filter((c) => c.endsWith('workshop')).length, 15, 'a control, the setting in force and thirteen neighbours');
@@ -254,8 +255,8 @@ async function withModel<T>(fn: (provider: never) => Promise<T>): Promise<T> {
   }
 }
 
-/** A home with a bench of two cases and no evidence: a cycle over it reaches its last steps with nothing of the skills to propose. */
-async function home(parts: boolean | undefined, contextManager?: ContextManager): Promise<string> {
+/** A home with a bench of two cases and no evidence: a cycle over it reaches its last steps with nothing of the skills to propose. The step of a part is asked for as given: `true` to search, a gate to apply. */
+async function home(parts: NonNullable<HmhConfig['evolution']>['parts'], contextManager?: ContextManager): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'hmh-partcycle-'));
   await mkdir(join(dir, 'bench', 'cases'), { recursive: true });
   for (const name of ['t1', 't2']) await writeFile(join(dir, 'bench', 'cases', `${name}.task`), `say OK${name.slice(1)}\nexpect: OK${name.slice(1)}\n`, 'utf8');
@@ -267,17 +268,19 @@ async function home(parts: boolean | undefined, contextManager?: ContextManager)
 
 async function cleanup(home: string): Promise<void> { await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 
-interface Cycle { report: Awaited<ReturnType<typeof runEvolution>>; said: string[]; config: string; parts: string | null }
+interface Cycle { report: Awaited<ReturnType<typeof runEvolution>>; said: string[]; config: string; parts: string | null; applied: string | null }
 
-/** One cycle over the home, with the reading a stand-in's - or none, where the test asks for a process where nothing can read a part. What the cycle said, its configuration after, and its record of parts are kept. */
-async function cycle(dir: string, reader: PartReader | null): Promise<Cycle> {
+/** One cycle over the home, with the reading a stand-in's and the tasks a stand-in runs - or neither, where the test asks for a process where nothing can read a part or run a task. What the cycle said, its configuration after, and its records of parts are kept. */
+async function cycle(dir: string, reader: PartReader | null, runner: AgenticRunner | null = null): Promise<Cycle> {
   const said: string[] = [];
   registerPartReader(reader);
+  registerAgenticRunner(runner);
   try {
     const report = await withModel((provider) => runEvolution({ home: dir, provider, runCase: async () => 'nope', log: (line) => said.push(line) }));
     const parts = await readFile(join(dir, 'evolution', 'parts.jsonl'), 'utf8').catch(() => null);
-    return { report, said, config: await readFile(join(dir, 'config.json'), 'utf8'), parts };
-  } finally { registerPartReader(null); }
+    const applied = await readFile(join(dir, 'evolution', 'parts-applied.jsonl'), 'utf8').catch(() => null);
+    return { report, said, config: await readFile(join(dir, 'config.json'), 'utf8'), parts, applied };
+  } finally { registerPartReader(null); registerAgenticRunner(null); }
 }
 
 test('in a cycle: asked for and readable, the search runs once, after the bench and before distillation; its proposal is on the report, in the cycle\'s log and in evolution/parts.jsonl - and the configuration is as it was', { timeout: 60_000 }, async () => {
@@ -350,3 +353,101 @@ test('in a cycle: a reading that throws is the instrument\'s failure, recorded a
 });
 
 const saidOf = (said: string[]): string => said.filter((l) => l.includes('part-evolution')).join('\n');
+
+/* ------------------------------ the gate of a part, in the cycle ------------------------------ */
+
+const SET = ['t1', 't2'].map((id) => ({ id, dir: join('/nowhere', id), expect: { truth: 1, visible: 1 } }));
+const PASS: AgenticRunOutcome = { passed: true, tokens: 100, fault: null, reason: 'final', compactions: 1 };
+const GATE = { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000, repeats: 2 } };
+const WIDE = contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 });
+
+/** A runner for the gate of a part: two tasks, ready, every run answered as said; what it was asked - the home and the arms - is kept. */
+function runnerOf(answer: (task: string, arm: 'evolved' | 'control') => AgenticRunOutcome) {
+  const asked: Array<[string, GateArms | undefined]> = [];
+  const runner: AgenticRunner = (home, _provider, arms) => {
+    asked.push([home, arms]);
+    return { prepare: async () => ({ problem: 'a carried task is not made ready here' }), tasks: async () => ({ ready: SET }), run: async ({ task, arm }) => answer(task.id, arm) };
+  };
+  return { runner, asked };
+}
+
+test('in a cycle with the gate of the part given: a kept proposal is read on real tasks and applied - the one number in the configuration, a record of before and after - and the gate was asked with both settings', { timeout: 60_000 }, async () => {
+  const dir = await home(GATE, { mode: 'v2' });
+  try {
+    const before = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')) as Record<string, unknown>;
+    const { reader } = standIn({ 'workshop:12000': read([5, 14, 20, 26]), 'held-out:12000': read([5, 13, 19, 25]) });
+    const { runner, asked } = runnerOf(() => PASS);
+    const { report, said, config, parts, applied } = await cycle(dir, reader, runner);
+    const outcome = report.partOutcome!;
+    assert.equal(outcome.status, 'proposed');
+    assert.ok(outcome.gate && 'reading' in outcome.gate, 'the gate read it');
+    assert.deepEqual([outcome.gate.reading, outcome.applied?.change.to, outcome.notApplied], ['kept', 12_000, undefined]);
+    // the configuration: the one number, and every other word of it as it was
+    const after = JSON.parse(config) as Record<string, unknown>;
+    assert.deepEqual(after.contextManager, { mode: 'v2', summarizeChunkChars: 12_000 });
+    assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
+    assert.deepEqual([after.provider, after.evolution], [before.provider, before.evolution]);
+    // the gate was asked once, with the home and the two settings
+    assert.deepEqual(asked, [[dir, { context: { evolved: { mode: 'v2', summarizeChunkChars: 12_000 }, control: { mode: 'v2' } } }]]);
+    // the records: what was applied, with what was in force before and is after; and the cycle's own line keeps both
+    const lines = applied!.trim().split('\n').map((l) => JSON.parse(l) as Record<string, any>);
+    assert.deepEqual([lines.length, lines[0]!.change, lines[0]!.before, lines[0]!.after, lines[0]!.gate.reading], [1, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 }, { settings: {}, version: null }, { settings: { summarizeChunkChars: 12_000 }, version: WIDE }, 'kept']);
+    const line = JSON.parse(parts!.trim()) as Record<string, any>;
+    assert.deepEqual([line.status, line.gate.reading, line.gate.compactions, line.applied.before, line.applied.after, line.notApplied], ['proposed', 'kept', { evolved: 4, control: 4 }, null, WIDE, undefined]);
+    // said: the gate's reading, the application, and the end of the step
+    assert.ok(said.some((l) => l.startsWith('  the gate of the part: kept - ')), saidOf(said));
+    assert.ok(said.some((l) => l.startsWith('  part-evolution applied: summarizeChunkChars 6000 -> 12000 (settings the defaults -> settings ') && l.endsWith('); hmh evolve --undo-part takes it back')), saidOf(said));
+    assert.ok(said.at(-1)!.startsWith('  part-evolution proposed: ') && said.at(-1)!.endsWith(' - applied'), said.at(-1));
+  } finally { await cleanup(dir); }
+});
+
+test('in a cycle: a proposal the gate reads worse, or not in play, or too dear, is not applied - and the configuration is as it was', { timeout: 90_000 }, async () => {
+  const dir = await home(GATE, { mode: 'v2' });
+  try {
+    const asItWas = await readFile(join(dir, 'config.json'), 'utf8');
+    const { reader } = standIn({ 'workshop:12000': read([5, 14, 20, 26]), 'held-out:12000': read([5, 13, 19, 25]) });
+    const worse = await cycle(dir, reader, runnerOf((_task, arm) => (arm === 'evolved' ? { ...PASS, passed: false } : PASS)).runner);
+    assert.deepEqual([worse.report.partOutcome?.gate && 'reading' in worse.report.partOutcome.gate ? worse.report.partOutcome.gate.reading : null, worse.report.partOutcome?.notApplied, worse.applied, worse.config === asItWas], ['worse', 'the gate of the part did not keep it: worse', null, true]);
+    const idle = await cycle(dir, reader, runnerOf(() => ({ ...PASS, compactions: 0 })).runner);
+    assert.deepEqual([idle.report.partOutcome?.notApplied, idle.applied], ['the gate of the part did not keep it: not exercised', null]);
+    const dear = await cycle(dir, reader, runnerOf((_task, arm) => (arm === 'evolved' ? { ...PASS, tokens: 400 } : PASS)).runner);
+    assert.deepEqual([dear.report.partOutcome?.notApplied, dear.applied, dear.config === asItWas], ['the gate of the part did not keep it: cost regression', null, true]);
+    // each is on the cycle's own record
+    const kept = (await readFile(join(dir, 'evolution', 'parts.jsonl'), 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { gate: { reading: string } }).gate.reading);
+    assert.deepEqual(kept, ['worse', 'not exercised', 'cost regression']);
+  } finally { await cleanup(dir); }
+});
+
+test('in a cycle with the gate given and nothing that can run a task: the proposal waits unapplied, and the step\'s one line says why', { timeout: 60_000 }, async () => {
+  const dir = await home(GATE, { mode: 'v2' });
+  try {
+    const { reader } = standIn({ 'workshop:12000': read([5, 14, 20, 26]), 'held-out:12000': read([5, 13, 19, 25]) });
+    const { report, said, config, applied } = await cycle(dir, reader, null);
+    assert.deepEqual([report.partOutcome?.gate, report.partOutcome?.applied, report.partOutcome?.notApplied, applied], [{ off: PART_GATE_NO_RUNNER }, undefined, `${PART_GATE_NO_RUNNER} - the proposal waits`, null]);
+    assert.equal(JSON.parse(config).contextManager.summarizeChunkChars, undefined, 'the configuration is as it was');
+    // said once: the step's line ends with why it was not applied
+    assert.ok(said.at(-1)!.startsWith('  part-evolution proposed: keeps more') && said.at(-1)!.endsWith(` - not applied: ${PART_GATE_NO_RUNNER} - the proposal waits`), said.at(-1));
+    assert.equal(said.filter((l) => l.includes('part-evolution')).length, 1, saidOf(said));
+  } finally { await cleanup(dir); }
+});
+
+test('in a cycle: a gate that throws, or a set it will not run, leaves the proposal unapplied - the gate says what it read, and the step\'s line ends with why - and the cycle goes on to its end', { timeout: 90_000 }, async () => {
+  const dir = await home(GATE, { mode: 'v2' });
+  try {
+    const asItWas = await readFile(join(dir, 'config.json'), 'utf8');
+    const { reader } = standIn({ 'workshop:12000': read([5, 14, 20, 26]), 'held-out:12000': read([5, 13, 19, 25]) });
+    const broken: AgenticRunner = () => ({ prepare: async () => ({ problem: 'not here' }), tasks: async () => { throw new Error('the set could not be read'); }, run: async () => PASS });
+    const threw = await cycle(dir, reader, broken);
+    assert.deepEqual([threw.report.partOutcome?.status, threw.report.partOutcome?.gate, threw.report.partOutcome?.notApplied, threw.report.partOutcome?.applied, threw.applied, threw.config === asItWas], ['proposed', undefined, 'the gate of the part could not read it: Error: the set could not be read', undefined, null, true]);
+    assert.equal(threw.said.filter((l) => l.includes('part-evolution')).length, 1, saidOf(threw.said));
+    assert.ok(threw.said.at(-1)!.endsWith(' - not applied: the gate of the part could not read it: Error: the set could not be read'), threw.said.at(-1));
+    // a set the controls refuse: the gate says why it is not run, once, and the step's line says that it was not
+    const why = '1 of 2 task(s) in /nowhere/set did not clear their controls: t2: the starting workspace already passes';
+    const refusing: AgenticRunner = () => ({ prepare: async () => ({ problem: 'not here' }), tasks: async () => ({ problem: why }), run: async () => PASS });
+    const refused = await cycle(dir, reader, refusing);
+    assert.deepEqual([refused.report.partOutcome?.gate, refused.report.partOutcome?.notApplied, refused.applied, refused.config === asItWas], [{ refused: why }, 'the gate of the part is not run', null, true]);
+    const gateLines = refused.said.filter((l) => l.includes('part-evolution') || l.includes('the gate of the part'));
+    assert.deepEqual([gateLines.length, gateLines[0]], [2, `  the gate of the part is not run: ${why}`]);
+    assert.ok(gateLines[1]!.startsWith('  part-evolution proposed: ') && gateLines[1]!.endsWith(' - not applied: the gate of the part is not run'), gateLines[1]);
+  } finally { await cleanup(dir); }
+});

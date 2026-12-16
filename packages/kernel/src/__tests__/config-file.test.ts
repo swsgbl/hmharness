@@ -8,10 +8,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, setLocale, patchConfig, setChatRoute, setConfigWarningSinkForTests } from '../config.ts';
+import { changeConfigFile, loadConfig, setLocale, patchConfig, setChatRoute, setConfigWarningSinkForTests } from '../config.ts';
 
 const BOM = '\uFEFF';
 const FULL = {
@@ -92,5 +92,28 @@ test('with no config yet, a settings change creates one', async () => {
     await setLocale('en');
     const after = JSON.parse(await readFile(file, 'utf8')) as { locale?: string };
     assert.equal(after.locale, 'en');
+  });
+});
+
+test('a read-modify-write on one named file, for a caller that works on another home: a BOM-prefixed file keeps every provider, no file yet is a fresh configuration, and an unparseable one refuses the change', async () => {
+  await withHome(BOM + JSON.stringify(FULL, null, 2), async (_home, file) => {
+    const written = await changeConfigFile(file, (raw) => { raw.contextManager = { mode: 'v2' }; });
+    const after = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, '')) as typeof FULL & { contextManager?: unknown };
+    assert.equal(after.providers.main.apiKey, 'secret-key', 'the key is still there');
+    assert.deepEqual([after.contextManager, written.contextManager], [{ mode: 'v2' }, { mode: 'v2' }], 'and what was written is what came back');
+  });
+  await withHome(null, async (home) => {
+    await mkdir(join(home, 'other'));
+    const other = join(home, 'other', 'config.json');
+    const written = await changeConfigFile(other, (raw) => { raw.locale = 'en'; });
+    assert.deepEqual([written, JSON.parse(await readFile(other, 'utf8'))], [{ locale: 'en' }, { locale: 'en' }], 'a home that is not the process\'s own');
+    // laid out as every writer of the configuration lays it out: a line to a key, and a newline at the end
+    assert.equal(await readFile(other, 'utf8'), JSON.stringify({ locale: 'en' }, null, 2) + '\n');
+  });
+  const broken = BOM + '{ "providers": { "main": "x" } },,,';
+  await withHome(broken, async (_home, file) => {
+    let mutated = false;
+    await assert.rejects(changeConfigFile(file, (raw) => { mutated = true; raw.locale = 'en'; }), /无法解析/);
+    assert.deepEqual([mutated, await readFile(file, 'utf8')], [false, broken], 'the change never reached the object, and the file is byte for byte as it was');
   });
 });

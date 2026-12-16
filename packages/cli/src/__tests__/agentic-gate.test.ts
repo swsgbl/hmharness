@@ -37,10 +37,12 @@ const problemOf = async (home: string, value: unknown, name = 'sum-broken'): Pro
   return r.problem;
 };
 
-test('a run as the gate reads it: judged with its tokens, judged without any as none spent, a fault as not judged', () => {
-  const judged = { kind: 'judged', reason: 'final', tokens: 42, judge: null, confined: 0, durationMs: 5 } as const;
-  assert.deepEqual(runOutcomeOf({ ...judged, passed: true }), { passed: true, tokens: 42, fault: null, reason: 'final' });
-  assert.deepEqual(runOutcomeOf({ ...judged, passed: false, tokens: null }), { passed: false, tokens: 0, fault: null, reason: 'final' }, 'the budget counts what was reported');
+test('a run as the gate reads it: judged with its tokens, judged without any as none spent, a fault as not judged, and the compactions it made on the reading', () => {
+  const judged = { kind: 'judged', reason: 'final', tokens: 42, judge: null, confined: 0, durationMs: 5, compactions: 0 } as const;
+  assert.deepEqual(runOutcomeOf({ ...judged, passed: true }), { passed: true, tokens: 42, fault: null, reason: 'final', compactions: 0 });
+  assert.deepEqual(runOutcomeOf({ ...judged, passed: false, tokens: null }), { passed: false, tokens: 0, fault: null, reason: 'final', compactions: 0 }, 'the budget counts what was reported');
+  // a gate that asks whether a part was in play counts the compactions: a run too short for one says 0, not nothing
+  assert.deepEqual(runOutcomeOf({ ...judged, passed: true, compactions: 3 }), { passed: true, tokens: 42, fault: null, reason: 'final', compactions: 3 });
   assert.deepEqual(runOutcomeOf({ kind: 'fault', fault: 'provider', why: 'the provider failed', error: 'Error: boom' }), { passed: null, tokens: 0, fault: 'provider', reason: 'the provider failed (Error: boom)' });
   assert.deepEqual(runOutcomeOf({ kind: 'fault', fault: 'instrument', why: 'the run broke' }), { passed: null, tokens: 0, fault: 'instrument', reason: 'the run broke' });
 });

@@ -35,7 +35,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ChatMessage, Tool, ToolContext } from '@hmharness/kernel';
+import type { ChatMessage, HmhConfig, Tool, ToolContext } from '@hmharness/kernel';
 import type { RunTests } from '@hmharness/evaluation';
 
 /** Not inherited by a run: the kernel reads the first three as the provider
@@ -208,6 +208,10 @@ export interface DriverResult {
   tools: string[];
   /** environment variables that were set and are not inherited */
   envCleared: string[];
+  /** how many compactions the run's context manager made: 0 on the legacy prune, and on any run too short to reach one */
+  compactions: number;
+  /** the context management the run was under, as the catalogue of parts names it (@hmharness/agent, parts.ts) */
+  context: string;
 }
 
 const SELF = fileURLToPath(import.meta.url);
@@ -217,6 +221,16 @@ const GUARD = new URL(`./agentic-child-guard${SELF.endsWith('.ts') ? '.ts' : '.j
 const TSX: string = (() => {
   try { return import.meta.resolve('tsx'); } catch { return 'tsx'; }
 })();
+
+/** What the run's own configuration says of context management. That file is
+ *  the instrument's, so its word stands where a home's would not: a context
+ *  manager named there is the run's, and nothing named is the legacy prune. */
+function runContextManager(config: string): HmhConfig['contextManager'] | undefined {
+  let raw: unknown;
+  try { raw = JSON.parse(readFileSync(config, 'utf8').replace(/^\uFEFF/, '')); } catch { return undefined; }
+  const named = (raw as { contextManager?: unknown } | null)?.contextManager;
+  return named && typeof named === 'object' ? (named as HmhConfig['contextManager']) : undefined;
+}
 
 async function main(): Promise<void> {
   const [runArg, taskArg] = process.argv.slice(2);
@@ -240,6 +254,8 @@ async function main(): Promise<void> {
 
   const trace = (o: object): void => { appendFileSync(traceFile, JSON.stringify({ t: new Date().toISOString(), ...o }) + '\n'); };
   let confined = 0;
+  // how many compactions the run's context manager made: a gate that reads whether a part was in play counts these
+  let compactions = 0;
   // until the home has been read for the credentials configured in it, nothing is removed
   let clean = (s: string): string => s;
   const t0 = Date.now();
@@ -256,10 +272,15 @@ async function main(): Promise<void> {
     const cfg = await loadConfig();
     // a run never evolves in the background: that is the harness changing under the measurement
     cfg.autoEvolveEvery = 0;
-    // and it is always asked on the legacy prune: which context management a run uses, and which tools it is offered, belong to the instrument and not to the home's config
-    delete cfg.contextManager;
+    // which context management a run uses, and which tools it is offered, belong to the instrument and not to the home's
+    // config: the run's own configuration is the instrument's (this home was written by it), and what it says stands -
+    // nothing, until 2026-12-16, which is the legacy prune; since then the gate of a part names a setting for an arm
+    cfg.contextManager = runContextManager(join(home, 'config.json'));
     // the task's turn cap is the run's (below, as the loop's own option): the config's number is not a cap on a session
     if (!cfg.provider?.baseUrl) throw new Error(`agentic-driver: no provider in ${join(home, 'config.json')} - the run has nowhere to send its turns`);
+
+    // the context management the run was under, as the catalogue names it: an instrument reads from the result which setting an arm ran with
+    const contextName: string = agent.partsRecord(agent.partsOf({ cfg, yes: true })).context;
 
     const fence: Fence = {
       read: [ws, skillsRoot],
@@ -299,6 +320,7 @@ async function main(): Promise<void> {
           onToolCall: (name: string, args: Record<string, unknown>) => trace({ kind: 'tool_call', name, args: deepClean(args, clean) }),
           onToolResult: (name: string, output: string, isError: boolean) => trace({ kind: 'tool_result', name, isError, output: clean(output).slice(0, 2000) }),
           onApproval: (name: string, _args: Record<string, unknown>, granted: boolean) => trace({ kind: 'approval', name, granted }),
+          onCompaction: () => { compactions++; },
         },
       });
     } catch (e) {
@@ -330,6 +352,8 @@ async function main(): Promise<void> {
       maxTurns: task.meta.maxTurns ?? null,
       tools: registry.names(),
       envCleared,
+      compactions,
+      context: contextName,
     };
     if (result) writeFileSync(join(runDir, 'transcript.json'), JSON.stringify(deepClean(result.messages, clean), null, 1));
     writeFileSync(join(runDir, 'result.json'), JSON.stringify(out, null, 1));

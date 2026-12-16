@@ -26,7 +26,7 @@ import { GATE_NOT_SET, judgeCarriedTask, type AgenticGateVerdict, type CarriedGa
 import { readInsights } from './insights.ts';
 import { readBudget, recordParetoEntry, readParetoEntries, sampleAncestor, impactReport, decayUnusedSkills, describeTarget } from './impact.ts';
 import { FRAMEWORK_OWNED_MODES, DECIDABLE_MODES, decidableNote, undecidableBecause, trajectorySignals, type FailureModeId, type Undecidable } from './session-audit.ts';
-import { evolvePart, PART_NO_READER, partGateOf, recordPartOutcome, type ContextManager, type PartOutcome } from './part-settings.ts';
+import { evolvePart, gatePartProposal, PART_NO_READER, partGateOf, recordPartOutcome, type ContextManager, type PartOutcome } from './part-settings.ts';
 
 export interface SkillProposal {
   name: string;
@@ -757,12 +757,14 @@ export async function runEvolution(opts: {
   // 6b. A PROPOSAL THAT NAMES A PART (part-settings.ts): the second context
   // manager's setting in force and each of its neighbours on a scripted
   // session, and the best of them on the session held out. No model is called
-  // and no token is spent, and nothing is written to this home's configuration:
-  // the proposal is on this report and in evolution/parts.jsonl, and waits for
-  // the gate that reads real tasks. Off unless the home asks for it
-  // (evolution.parts), and it needs a process that can read a part - the
-  // reading is the cli's. Read off the home's own configuration, as the
-  // cycle's other settings are; it does not depend on the bench's baseline.
+  // and no token is spent by the search. A kept proposal is applied to this
+  // home's configuration only after the gate that reads real tasks keeps it -
+  // and only when the home gives that gate (evolution.parts.gate); without it
+  // the proposal is on this report and in evolution/parts.jsonl, and waits.
+  // Off unless the home asks for it (evolution.parts), and it needs a process
+  // that can read a part - the reading is the cli's. Read off the home's own
+  // configuration, as the cycle's other settings are; the search does not
+  // depend on the bench's baseline.
   const partCfg = (await readConfigObjectSafe(join(home, 'config.json'))) as Pick<HmhConfig, 'evolution' | 'contextManager'>;
   const partReader = partGateOf({ evolution: partCfg.evolution });
   if ('off' in partReader) {
@@ -776,13 +778,22 @@ export async function runEvolution(opts: {
       // measurement never fails the cycle, and a reading that failed is recorded as one
       outcome = { status: 'instrument', reason: `the reading failed: ${String(err).slice(0, 200)}` };
     }
+    // a kept proposal: real tasks first, then the configuration. Whatever kept it from being
+    // applied is said once, at the end of the step's line below
+    if (outcome.status === 'proposed' && outcome.proposal) {
+      try {
+        outcome = await gatePartProposal(home, provider, partCfg.evolution, current, outcome, say);
+      } catch (err) {
+        outcome.notApplied = `the gate of the part could not read it: ${String(err).slice(0, 200)}`;
+      }
+    }
     report.partOutcome = outcome;
     try {
       await recordPartOutcome(home, current, outcome);
     } catch (err) {
       say(`  part-evolution: its record could not be written: ${String(err).slice(0, 120)}`);
     }
-    say(`  part-evolution ${outcome.status}: ${outcome.reason}`);
+    say(`  part-evolution ${outcome.status}: ${outcome.reason}${outcome.applied ? ' - applied' : outcome.notApplied ? ` - not applied: ${outcome.notApplied}` : ''}`);
   }
 
   // 7. Append-only memory distillation. The distilled note may go exactly

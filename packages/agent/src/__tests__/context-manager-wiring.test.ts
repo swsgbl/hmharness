@@ -17,7 +17,7 @@ import { runAgentTask } from '../runner.ts';
 import { shortHash } from '../parts.ts';
 import { baseTools } from '../tools.ts';
 import { FRESH_NOTE_MARK, HANDOFF_MARK, INDEX_MARK, RECALL_TOOL, isFreshNote } from '@hmharness/kernel';
-import { Registry, defaultConfig, type ChatMessage, type Tool, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
+import { Registry, defaultConfig, type ChatMessage, type CompactionEvent, type Tool, type HmhConfig, type ProviderConfig } from '@hmharness/kernel';
 
 /** every read is told apart by its number - and by its arguments, or the loop's repeat dedup would answer the second with a head of the first */
 const big: Tool = {
@@ -155,6 +155,30 @@ test('runner with contextManager v2: the handoff is written by the chat route, r
       assert.ok(r.messages.some((m) => m.role === 'tool' && content(m) === first), 'and it is in the thread a follow-up continues from');
       assert.ok(!r.messages.some(isFreshNote), 'the instruction of the window is not carried into the thread');
     } finally { await model.close(); }
+  });
+});
+
+test('a compaction is told to the caller as it happens - once for every pass of the manager, with what went and how large the view was and became - and nothing is told on the legacy prune', async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      const told: CompactionEvent[] = [];
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2' }), yes: true, events: { onCompaction: (e) => told.push(e) } });
+      const passes = handoffRequests(model.side).length;
+      assert.ok(passes >= 1, 'the manager passed over the transcript');
+      assert.equal(told.length, passes, 'one telling for every pass: the hook was asked on each');
+      assert.equal((await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted').length, told.length, 'and the caller is told what the record keeps');
+      for (const e of told) {
+        assert.deepEqual([typeof e.turn, e.reason, typeof e.charsBefore, typeof e.charsAfter, e.charsBefore > e.charsAfter, typeof e.fresh], ['number', 'budget', 'number', 'number', true, 'boolean']);
+        assert.ok(e.evicted.length >= 1, 'what went is said: the ids of the outputs evicted');
+      }
+    } finally { await model.close(); }
+    const plain = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      const told: CompactionEvent[] = [];
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(plain.url, undefined), yes: true, events: { onCompaction: (e) => told.push(e) } });
+      assert.deepEqual(told, [], 'the legacy prune and its digest are no compaction of the manager: an instrument counting these counts 0');
+    } finally { await plain.close(); }
   });
 });
 

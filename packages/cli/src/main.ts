@@ -60,6 +60,7 @@ import {
   runEvolution,
   rollbackSkill,
   skillsToPrompt,
+  undoPartSetting,
   unpromoteSkill,
   type BenchCase,
   type CaseRunner,
@@ -570,6 +571,8 @@ usage:
   hmh tools                list all registered tools (native + MCP)
   hmh mcp                  show configured MCP servers and their tools
   hmh evolve [--every=N]   self-evolution cycle (or resident loop)
+  hmh evolve --undo-part   take back the last setting of a part the cycle
+                             applied (evolution.parts); runs no cycle
   hmh bench [--impact]     run the evolution bench / canary A/B report
   hmh bench --agentic=<dir> [--out=<dir>]
                            are the agentic tasks in a directory valid? checks
@@ -937,6 +940,20 @@ flags:
   }
   if (cmd === 'evolve') {
     await initHome();
+    // `hmh evolve --undo-part`: take back the last setting of a part the cycle applied, and run no cycle
+    if (rest.includes('--undo-part')) {
+      const t = await uiStrings();
+      const undone = await undoPartSetting(homeDir());
+      const named = (version: string | null): string => (version ? `settings ${version}` : t.partDefaults);
+      if ('problem' in undone) {
+        const why = undone.kind === 'none' ? t.partUndoNone : undone.kind === 'twice' ? t.partUndoTwice(undone.at ?? '') : t.partUndoChanged(named(undone.inForce ?? null), named(undone.applied ?? null));
+        stdout.write(YELLOW(why) + '\n');
+        process.exitCode = 1;
+        return;
+      }
+      stdout.write(`${GREEN(t.undone)} ${t.partUndone(undone.undone.change.key, undone.undone.change.to, named(undone.now.version), named(undone.undone.after.version))}\n`);
+      return;
+    }
     const cfg = await loadConfig();
     const maxN = Number(rest.find((a) => a.startsWith('--max='))?.slice(6) ?? 2);
     const everyMin = Number(rest.find((a) => a.startsWith('--every='))?.slice(8) ?? 0);

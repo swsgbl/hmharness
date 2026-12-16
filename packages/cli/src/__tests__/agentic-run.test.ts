@@ -61,7 +61,7 @@ const fakeControls = (root: string, ids: readonly string[] = IDS): TaskSetCheck[
 const fakeCheck = (root: string): typeof checkTaskSet => async () => fakeControls(root);
 
 interface Call { task: string; arm: string; run: number; attempt: number; stage: number; runDir: string }
-const judged = (passed: boolean, tokens: number | null): Outcome => ({ kind: 'judged', passed, reason: 'final', tokens, judge: { outcome: passed ? 'pass' : 'fail', reason: passed ? 'ok' : 'assertion', truthPass: passed ? 1 : 0, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 0, durationMs: 1 });
+const judged = (passed: boolean, tokens: number | null): Outcome => ({ kind: 'judged', passed, reason: 'final', tokens, judge: { outcome: passed ? 'pass' : 'fail', reason: passed ? 'ok' : 'assertion', truthPass: passed ? 1 : 0, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 0, durationMs: 1, compactions: 0 });
 /** the control arm's answer in stage 1: it passes on t07..t12 and on nothing before them */
 const controlPass = (task: string): boolean => Number(task.slice(1)) > 6;
 /** A driver that stands in for the real one: it answers by `rule` when the rule has something to say, else - in stage 0 the control arm passes its last two runs, in stage 1 the evolved arm always passes and the control arm passes on the second half of the tasks. */
@@ -132,15 +132,18 @@ test('what a run directory says: a broken run first, then the fence, then the ti
   assert.deepEqual(await outcomeOf({ result: result({ oobWrites: 1 }), error: null }, judge), { kind: 'fault', fault: 'instrument', why: 'a write landed outside the run directory' });
   assert.deepEqual(await outcomeOf({ result: result({ childOobWrites: 2 }), error: null }, judge), { kind: 'fault', fault: 'instrument', why: 'a write landed outside the run directory' });
   assert.deepEqual(await outcomeOf({ result: result({ oobWrites: null, childOobWrites: null, traceMalformed: 1 }), error: null }, judge), { kind: 'fault', fault: 'instrument', why: 'the trace of writes outside the run is not whole' });
-  assert.deepEqual(await outcomeOf({ result: result({ timedOut: true, reason: 'timeout' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5 }, 'a run that ran out of the task\'s time is a failure, and is not judged');
-  assert.deepEqual(await outcomeOf({ result: result({ timedOut: true, reason: 'interrupted' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5 }, 'the task\'s clock stopping a model call mid-way is the same failure');
-  assert.deepEqual(await outcomeOf({ result: result({ timedOut: false, reason: 'timeout' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5 }, 'and a record that only says "timeout" is read the same: the word is not judged');
+  assert.deepEqual(await outcomeOf({ result: result({ timedOut: true, reason: 'timeout' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5, compactions: 0 }, 'a run that ran out of the task\'s time is a failure, and is not judged');
+  assert.deepEqual(await outcomeOf({ result: result({ timedOut: true, reason: 'interrupted' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5, compactions: 0 }, 'the task\'s clock stopping a model call mid-way is the same failure');
+  assert.deepEqual(await outcomeOf({ result: result({ timedOut: false, reason: 'timeout' }), error: null }, judge), { kind: 'judged', passed: false, reason: 'timeout', tokens: 42, judge: null, confined: 0, durationMs: 5, compactions: 0 }, 'and a record that only says "timeout" is read the same: the word is not judged');
   assert.deepEqual(await outcomeOf({ result: result({ reason: 'interrupted' }), error: null }, judge), { kind: 'fault', fault: 'instrument', why: 'the run was stopped before it ended' }, 'stopped by anything else: no reading - the workspace it half-finished is not judged');
   assert.equal(asked, 0, 'none of that reached the judge');
   assert.deepEqual(await outcomeOf({ result: result({ confined: 2 }), error: null }, () => ({ ...pass, outcome: 'harness' })), { kind: 'fault', fault: 'instrument', why: 'the judge could not read the run: ok' }, 'a judge that cannot read is the instrument\'s fault');
   const ok = await outcomeOf({ result: result({ reason: 'turn-valve', confined: 1 }), error: null }, judge);
-  assert.deepEqual(ok, { kind: 'judged', passed: true, reason: 'turn-valve', tokens: 42, judge: { outcome: 'pass', reason: 'ok', truthPass: 1, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 1, durationMs: 5 }, 'the truth is the workspace: a run that never said done is judged all the same, and its refusals are kept');
-  assert.deepEqual(await outcomeOf({ result: result({ usage: null }), error: null }, () => ({ ...pass, outcome: 'fail' })), { kind: 'judged', passed: false, reason: 'final', tokens: null, judge: { outcome: 'fail', reason: 'ok', truthPass: 1, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 0, durationMs: 5 }, 'no usage is no number, not zero');
+  assert.deepEqual(ok, { kind: 'judged', passed: true, reason: 'turn-valve', tokens: 42, judge: { outcome: 'pass', reason: 'ok', truthPass: 1, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 1, durationMs: 5, compactions: 0 }, 'the truth is the workspace: a run that never said done is judged all the same, and its refusals are kept');
+  assert.deepEqual(await outcomeOf({ result: result({ usage: null }), error: null }, () => ({ ...pass, outcome: 'fail' })), { kind: 'judged', passed: false, reason: 'final', tokens: null, judge: { outcome: 'fail', reason: 'ok', truthPass: 1, truthTotal: 1, visiblePass: 1, visibleTotal: 1 }, confined: 0, durationMs: 5, compactions: 0 }, 'no usage is no number, not zero');
+  // how many compactions the run's context manager made is read with the run; a record that does not say has none
+  const counted = await outcomeOf({ result: result({ compactions: 3 }), error: null }, judge);
+  assert.equal(counted.kind === 'judged' ? counted.compactions : null, 3);
 });
 
 test('where a run of stage 0 stands: judged, void, or to be run from the first attempt that has no record', () => {

@@ -329,6 +329,20 @@ export async function patchConfig(partial: Record<string, unknown>): Promise<Hmh
   return loadConfig();
 }
 
+/**
+ * A read-modify-write on one configuration file, for a caller that works on a
+ * home that is not its process's (an evolution cycle's): the object is read as
+ * the other writers read it - no file yet is a fresh configuration, and one
+ * that cannot be parsed STOPS the change - and given to `mutate`, which
+ * changes it in place. What was written is returned.
+ */
+export async function changeConfigFile(file: string, mutate: (raw: Record<string, unknown>) => void): Promise<Record<string, unknown>> {
+  const raw = await readConfigObject(file);
+  mutate(raw);
+  await writeFile(file, JSON.stringify(raw, null, 2) + '\n', 'utf8');
+  return raw;
+}
+
 export async function initHome(): Promise<{ home: string; created: string[] }> {
   const home = homeDir();
   const created: string[] = [];
