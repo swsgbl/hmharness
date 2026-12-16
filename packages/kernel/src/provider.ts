@@ -21,6 +21,26 @@ export interface ChatResponse {
   finishReason?: string;
 }
 
+/** What model calls spent, in the provider's tokens: of a run, or of the calls of one kind. */
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+}
+
+/** What one model call spent, counted as every call of a run is counted: what
+ *  the provider reported, when it reported something; else the wire text over
+ *  four. Many OpenAI-compatible gateways report no usage at all, and a count of
+ *  zero is not a count. `promptChars` is the length of what was sent. */
+export function countModelCall(response: ChatResponse, promptChars: number): TokenUsage {
+  const reported = response.usage;
+  if (reported && (reported.prompt_tokens || reported.completion_tokens)) {
+    return { promptTokens: reported.prompt_tokens ?? 0, completionTokens: reported.completion_tokens ?? 0 };
+  }
+  const replyChars = (response.message.content?.length ?? 0)
+    + (response.message.tool_calls ?? []).reduce((n, c) => n + c.function.arguments.length, 0);
+  return { promptTokens: Math.ceil(promptChars / 4), completionTokens: Math.ceil(replyChars / 4) };
+}
+
 export type DeltaKind = 'text' | 'reasoning' | 'reset';
 
 /** Transient failures worth retrying. `terminated` is undici's TypeError for

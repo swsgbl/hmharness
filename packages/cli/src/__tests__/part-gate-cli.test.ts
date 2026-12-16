@@ -105,6 +105,13 @@ test('each arm through the real driver: it runs under the setting the gate named
     // what each run was under, as the catalogue names it: the proposal's number on the evolved arm, the defaults on the control arm
     assert.deepEqual([resultOf(join(runs, evolvedDir)).context, resultOf(join(runs, controlDir)).context], [WIDE, 'v2 (config)']);
     assert.deepEqual([resultOf(join(runs, evolvedDir)).compactions, resultOf(join(runs, controlDir)).compactions], [evolved.compactions, control.compactions]);
+    // what each run spent on its context management is in its usage and told apart (2026-12-16: until then a handoff was in no run's usage), and the tokens the gate reads are the whole of that usage
+    for (const [d, outcome] of [[evolvedDir, evolved], [controlDir, control]] as const) {
+      const { usage, contextUsage } = resultOf(join(runs, d));
+      assert.ok((contextUsage?.promptTokens ?? 0) + (contextUsage?.completionTokens ?? 0) > 0, 'the call that wrote the handoffs is counted');
+      assert.ok(contextUsage!.promptTokens <= usage!.promptTokens && contextUsage!.completionTokens <= usage!.completionTokens, 'a part of the usage, never more than it');
+      assert.equal(outcome.tokens, usage!.promptTokens + usage!.completionTokens, 'the gate is given what the run spent, the handoffs included');
+    }
     for (const d of [evolvedDir, controlDir]) {
       assert.deepEqual([readdirSync(join(runs, d, 'home', 'skills')), existsSync(join(runs, d, 'home', 'config.json'))], [[], false], 'no skill to either arm, and the instrument\'s file is gone');
     }

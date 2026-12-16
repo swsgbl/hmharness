@@ -31,8 +31,9 @@
  * waiting for the hook waits still.
  */
 import { createHash } from 'node:crypto';
-import { HEADSTONE_CHARS, protectedRange, transcriptChars } from './context.ts';
+import { HEADSTONE_CHARS, protectedRange, textOf, transcriptChars, type ContextWrite } from './context.ts';
 import type { RegistryLike } from './loop-types.ts';
+import type { TokenUsage } from './provider.ts';
 import type { ChatMessage, HmhConfig, Tool } from './types.ts';
 
 /** What the last model call measured: the prompt tokens the provider counted, and the chars of the transcript view it was asked on. */
@@ -127,8 +128,8 @@ export function contextVersionOf(cm: HmhConfig['contextManager'] | undefined): s
 
 export interface EvictedOutput { id: number; content: string }
 
-/** Writes the handoff from the one before and what was evicted since. A rejected promise leaves the prune as it is. */
-export type HandoffHook = (input: { previous: string | null; evicted: EvictedOutput[] }) => Promise<string>;
+/** Writes the handoff from the one before and what was evicted since. A rejected promise leaves the prune as it is. A hook that says what its call spent has it counted in the run's usage (`ContextManager.step`, `onSpend`). */
+export type HandoffHook = (input: { previous: string | null; evicted: EvictedOutput[] }) => Promise<ContextWrite>;
 
 export interface CompactionEvent {
   turn: number;
@@ -300,13 +301,13 @@ export class ContextManager {
     };
   }
 
-  /** One turn's compaction. `messages` is the working transcript, whole; what comes back is what the model is asked on - and, when a fresh window opened, what the working transcript is from then on. */
-  step(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number }): Promise<StepResult> {
+  /** One turn's compaction. `messages` is the working transcript, whole; what comes back is what the model is asked on - and, when a fresh window opened, what the working transcript is from then on. `onSpend` is told what each call of the hook spent, when the hook said: the loop counts it in the run's usage. */
+  step(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number; onSpend?: (spent: TokenUsage) => void }): Promise<StepResult> {
     return this.compact(input, true);
   }
 
   /** `mayOpenFresh` is false on the pass that follows a fresh window: a tail that is large by itself must not open window after window without end. */
-  private async compact(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number }, mayOpenFresh: boolean): Promise<StepResult> {
+  private async compact(input: { messages: ChatMessage[]; budgetChars: number; windowTokens?: number | null; last?: LastUsage | null; turn?: number; onSpend?: (spent: TokenUsage) => void }, mayOpenFresh: boolean): Promise<StepResult> {
     const turn = input.turn ?? 0;
     // The handoff rides on top of the transcript's budget, as the rolling digest does: room is made for the one that stands, and the hook of this pass may add to it.
     const reserve = this.noteChars();
@@ -348,7 +349,7 @@ export class ContextManager {
       evict(i);
     }
 
-    const handoffChars = await this.writeHandoff();
+    const handoffChars = await this.writeHandoff(input.onSpend);
     this.placeHandoff(out);
 
     // a fresh window: only on a handoff, only at the top of a pass, and never twice in one turn.
@@ -375,7 +376,7 @@ export class ContextManager {
       // and the handoff is written over everything that waits: the placeholders go with the window, so what is not written now would reach the handoff turns later, or never
       while (this.waiting.length) {
         const before = this.waiting.length;
-        await this.writeHandoff();
+        await this.writeHandoff(input.onSpend);
         if (this.waiting.length === before) break; // the hook failed: it waits still
       }
       const steering = messages.slice(headEnd + 1, tailStart).filter((m) => m.role === 'user');
@@ -391,7 +392,7 @@ export class ContextManager {
       this.rebuildsSinceFresh = 0;
       this.freshWindows++;
       // the new transcript is compacted on at once, so the model is never asked on more than the budget
-      const inner = await this.compact({ messages: working, budgetChars: budget, turn }, false);
+      const inner = await this.compact({ messages: working, budgetChars: budget, turn, onSpend: input.onSpend }, false);
       return {
         messages: inner.messages,
         working,
@@ -416,8 +417,8 @@ export class ContextManager {
     return `${content.slice(0, max - tail)}\n…[${content.length - max} chars left out]…\n${content.slice(content.length - tail)}`;
   }
 
-  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. */
-  private async writeHandoff(): Promise<number | null> {
+  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. What the hook says its call spent is told to `onSpend`, when the loop gave one. */
+  private async writeHandoff(onSpend?: (spent: TokenUsage) => void): Promise<number | null> {
     if (!this.hook || !this.waiting.length) return this.handoff?.length ?? null;
     const batch: EvictedOutput[] = [];
     let shown = 0;
@@ -427,7 +428,9 @@ export class ContextManager {
       shown += next.content.length;
     }
     try {
-      const body = (await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) })).trim().slice(0, this.settings.maxHandoffChars);
+      const written = await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) });
+      if (onSpend && typeof written !== 'string' && written.usage) onSpend(written.usage);
+      const body = textOf(written).trim().slice(0, this.settings.maxHandoffChars);
       if (body) {
         this.handoff = body;
         this.rebuildsSinceFresh++;

@@ -17,6 +17,7 @@ const fakeLoop = (script: Array<(directive: string) => Partial<LoopResult> & { t
       toolUses: s.toolUses ?? 0,
       messages: [],
       usage: { promptTokens: 10, completionTokens: 10 },
+      contextUsage: { promptTokens: 0, completionTokens: 0 },
       reason: s.reason ?? 'final',
     };
   };
@@ -81,7 +82,7 @@ test('runPipeline: FAIL verdict triggers repair rounds up to ceiling', async () 
       judgeN++;
       return Promise.resolve({
         text: 'step', turns: 1, toolUses: 0, messages: [],
-        usage: { promptTokens: 1, completionTokens: 1 }, reason: 'final',
+        usage: { promptTokens: 1, completionTokens: 1 }, contextUsage: { promptTokens: 0, completionTokens: 0 }, reason: 'final',
       });
     };
     // build a scripted loop via fakeLoop instead: judge always sees 'judge' stage

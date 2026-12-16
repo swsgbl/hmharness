@@ -7,11 +7,11 @@
  * no gate configured means deny (safe default). Between turns the
  * transcript is compacted against the context budget.
  */
-import { compactMessages, compactWithDigest, createDigestState, transcriptChars } from './context.ts';
+import { compactMessages, compactWithDigest, createDigestState, transcriptChars, type ContextWrite } from './context.ts';
 import { ContextManager, isFreshNote, type CompactionEvent } from './context-manager.ts';
 import { adaptiveContextChars, adaptiveMaxTurns, contextWindowFor } from './window.ts';
 import type { ChatMessage, RegistryLike } from './loop-types.ts';
-import { chat, type DeltaKind } from './provider.ts';
+import { chat, countModelCall, type DeltaKind, type TokenUsage } from './provider.ts';
 import type { ProviderConfig, ToolContext } from './types.ts';
 
 export interface LoopEvents {
@@ -74,8 +74,10 @@ export interface LoopResult {
   toolUses: number;
   /** The full working transcript (system + task + all turns), uncompacted. */
   messages: ChatMessage[];
-  /** Token usage summed across all model calls in this run (when reported). */
-  usage: { promptTokens: number; completionTokens: number };
+  /** Token usage summed across all model calls in this run: the loop's own, and the calls that wrote a digest or a handoff - `contextUsage` says how much of it they spent. What the provider reported, else an estimate from the wire text. */
+  usage: TokenUsage;
+  /** The part of `usage` the context management spent itself: the calls that wrote a digest or a handoff (loop option `contextManager`, or the hook `summarizeContext`), as their writer counted them. Nothing written, or a writer that did not say what it spent: zero on both counts. Until 2026-12-16 these calls were in no run's usage, and under a small window they were not small. */
+  contextUsage: TokenUsage;
   /** Why the loop stopped: final answer, idle detection, a safety valve, or
    *  user interrupt - trajectory outcomes (M1) and UI labels consume it. */
   reason: 'final' | 'idle' | 'turn-valve' | 'token-valve' | 'interrupted';
@@ -210,8 +212,9 @@ export async function runLoop(opts: {
   chatImpl?: typeof chat;
   /** Rolling digest hook (model-aware context engineering): when compaction
    *  evicts content, it is distilled into a persistent digest note instead
-   *  of being dropped. Absent -> deterministic prune only. */
-  summarizeContext?: (input: { previousDigest: string | null; evicted: string[] }) => Promise<string>;
+   *  of being dropped. Absent -> deterministic prune only. A hook that says
+   *  what its call spent (`ContextWrite`) has it counted in the run's usage. */
+  summarizeContext?: (input: { previousDigest: string | null; evicted: string[] }) => Promise<ContextWrite>;
   /** Context management, second version (opt-in; HmhConfig.contextManager.mode
    *  === 'v2'). With it the loop compacts through the manager instead: every
    *  evicted tool output can be fetched back through `recall_context`, the
@@ -223,7 +226,7 @@ export async function runLoop(opts: {
   /** Idle detection: consecutive turns with zero successful tool calls
    *  before the loop concludes the agent is stuck (default: 15). */
   maxIdleTurns?: number;
-  /** Hard total token spend cap (default: 50M — generous enough for days). */
+  /** Hard total token spend cap (default: 50M — generous enough for days). The calls that write a digest or a handoff are part of the spend, when their writer counted them. */
   maxTotalTokens?: number;
   /** Injected user messages (web Ctrl+Enter / TUI Enter-while-running):
    *  called after every tool-result batch; the returned string (or null)
@@ -240,8 +243,8 @@ export async function runLoop(opts: {
   // with the second context manager the loop sees the registry with `recall_context` added; nothing else of it changes
   const registry = opts.contextManager ? opts.contextManager.withRecall(opts.registry) : opts.registry;
   const modelCall = opts.chatImpl ?? chat;
-  // what the second context manager wrote for whoever continues this work rides with the result
-  const withHandoff = (r: LoopResult): LoopResult => (opts.contextManager?.handoff ? { ...r, handoff: opts.contextManager.handoff } : r);
+  // what the second context manager wrote for whoever continues this work rides with the result, and so does what the context management spent
+  const withHandoff = (r: Omit<LoopResult, 'contextUsage' | 'handoff'>): LoopResult => ({ ...(opts.contextManager?.handoff ? { handoff: opts.contextManager.handoff } : {}), ...r, contextUsage: { ...contextUsage } });
   // Codex-style: no turn cap. The loop runs until the model gives a final
   // answer, goes idle (no successful tool calls for N turns), or hits a
   // very generous token valve. Soft checkpoint nudges remain as guidance.
@@ -257,7 +260,16 @@ export async function runLoop(opts: {
   // pruned afresh on every turn, so the digest cannot live in it
   const digest = createDigestState();
   let toolUses = 0;
-  const usage = { promptTokens: 0, completionTokens: 0 };
+  const usage: TokenUsage = { promptTokens: 0, completionTokens: 0 };
+  // The part of `usage` the context management spent itself: what the calls that wrote a digest or a handoff cost, as their writer counted them. Until 2026-12-16 those calls were made outside every count - the valve, the reminders and every reader of a run's tokens could not see them, and under a small window a handoff was written on most turns.
+  const contextUsage: TokenUsage = { promptTokens: 0, completionTokens: 0 };
+  const onContextSpend = (spent: TokenUsage | undefined): void => {
+    if (!spent) return;
+    usage.promptTokens += spent.promptTokens;
+    usage.completionTokens += spent.completionTokens;
+    contextUsage.promptTokens += spent.promptTokens;
+    contextUsage.completionTokens += spent.completionTokens;
+  };
   const tools = registry.toOpenAITools();
   // second context manager: the window it is told about, and what the last
   // model call measured (null until a provider counted something)
@@ -315,14 +327,14 @@ export async function runLoop(opts: {
 
     let compacted: ChatMessage[];
     if (opts.contextManager) {
-      const step = await opts.contextManager.step({ messages: working, budgetChars: budget, windowTokens, last: lastUsage, turn });
+      const step = await opts.contextManager.step({ messages: working, budgetChars: budget, windowTokens, last: lastUsage, turn, onSpend: onContextSpend });
       // a fresh window changes what the working transcript is from now on
       if (step.working) working.splice(0, working.length, ...step.working);
       if (step.event) events?.onCompaction?.(step.event);
       compacted = step.messages;
     } else {
       compacted = opts.summarizeContext
-        ? await compactWithDigest(working, budget, opts.summarizeContext, digest)
+        ? await compactWithDigest(working, budget, opts.summarizeContext, digest, onContextSpend)
         : compactMessages(working, budget);
     }
 
@@ -389,20 +401,10 @@ export async function runLoop(opts: {
       if (opts.signal?.aborted) { reason = 'interrupted'; break; }
       throw err;
     }
-    usage.promptTokens += chatRes.usage?.prompt_tokens ?? 0;
-    usage.completionTokens += chatRes.usage?.completion_tokens ?? 0;
-    // Usage fallback: many OpenAI-compatible gateways never report usage
-    // (even with stream_options.include_usage), which used to leave the token
-    // valve counting zero - a runaway loop had NO stop. Estimate from the
-    // wire text instead (chars/4 heuristic): coarse, but the valve only needs
-    // an order of magnitude to trip at 50M.
-    if (!chatRes.usage || (!chatRes.usage.prompt_tokens && !chatRes.usage.completion_tokens)) {
-      const promptChars = compacted.reduce((n, m) => n + (m.content?.length ?? 0), 0);
-      const replyChars = (chatRes.message.content?.length ?? 0)
-        + (chatRes.message.tool_calls ?? []).reduce((n, c) => n + c.function.arguments.length, 0);
-      usage.promptTokens += Math.ceil(promptChars / 4);
-      usage.completionTokens += Math.ceil(replyChars / 4);
-    }
+    // Counted as every call of the run is (countModelCall). The estimate from the wire text is the usage fallback: many OpenAI-compatible gateways never report usage (even with stream_options.include_usage), which used to leave the token valve counting zero - a runaway loop had NO stop. Coarse (chars/4), but the valve only needs an order of magnitude to trip at 50M.
+    const own = countModelCall(chatRes, compacted.reduce((n, m) => n + (m.content?.length ?? 0), 0));
+    usage.promptTokens += own.promptTokens;
+    usage.completionTokens += own.completionTokens;
     // What the last call measured, when the provider counted something: the
     // second context manager reads it against the window. A gateway that
     // counts nothing leaves it null - the char budget stands alone then.

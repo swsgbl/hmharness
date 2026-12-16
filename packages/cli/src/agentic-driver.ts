@@ -191,6 +191,8 @@ export interface DriverResult {
   toolUses: number | null;
   toolsUsed: string[];
   usage: { promptTokens: number; completionTokens: number } | null;
+  /** The part of `usage` the context management spent itself: the calls that wrote a digest or a handoff. In a run's usage since 2026-12-16 - until then a reading of what a context setting cost could not see it. Null as `usage` is. */
+  contextUsage: { promptTokens: number; completionTokens: number } | null;
   text: string;
   durationMs: number;
   /** fence refusals */
@@ -341,6 +343,7 @@ async function main(): Promise<void> {
       toolUses: result ? result.toolUses : null,
       toolsUsed: result ? result.toolsUsed : [],
       usage: result ? { promptTokens: result.usage.promptTokens, completionTokens: result.usage.completionTokens } : null,
+      contextUsage: result ? { promptTokens: result.contextUsage.promptTokens, completionTokens: result.contextUsage.completionTokens } : null,
       text: result ? clean(result.text) : '',
       durationMs: Date.now() - t0,
       confined,
