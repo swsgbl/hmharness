@@ -26,7 +26,7 @@ export * from './radar.ts';
 export * from './external.ts';
 export * from './knowledge-graph.ts';
 export * from './router-evolution.ts';
-export * from './context-evolution.ts';
+export * from './part-settings.ts';
 export * from './rl-governance.ts';
 export * from './policy-optimizer.ts';
 export * from './cloud-finetune.ts';

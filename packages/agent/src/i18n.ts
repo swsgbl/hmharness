@@ -34,8 +34,8 @@ export interface Strings {
   skeletonTitle: (part: string) => string;
   /** a session a proposal may be tuned on */
   skeletonSessionTuning: (name: string, turns: number, facts: number, budget: string) => string;
-  /** a session that only judges */
-  skeletonSessionHeldOut: (name: string, turns: number, facts: number, budget: string) => string;
+  /** a session that only judges; the last argument is the names of the sessions a proposal may be tuned on */
+  skeletonSessionHeldOut: (name: string, turns: number, facts: number, budget: string, tuneOn: readonly string[]) => string;
   /** one row: its name, what each probe found, the totals, what the run cost and what summaries it asked for */
   skeletonRow: (name: string, probes: string, right: number, asked: number, requests: number, largest: string, digests: number, handoffs: number, note: string) => string;
   /** said of the row whose summariser answers nothing */
@@ -258,7 +258,7 @@ const zh: Strings = {
   nextCycleIn: (min) => `下一轮将在 ${min} 分钟后( Ctrl-C 停止)`,
   skeletonTitle: (part) => `骨架读数 · ${part} —— 没有调用真实模型;读的是代码与这一件的设置`,
   skeletonSessionTuning: (name, turns, facts, budget) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 调参可以用它`,
-  skeletonSessionHeldOut: (name, turns, facts, budget) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 留出:只用来验收,调参只用 tuning`,
+  skeletonSessionHeldOut: (name, turns, facts, budget, tuneOn) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 留出:只用来验收,调参只用 ${tuneOn.join(' 和 ')}`,
   skeletonRow: (name, probes, right, asked, requests, largest, digests, handoffs, note) => `  ${name.padEnd(8)} 对 ${right} / 被问 ${asked}(${probes});请求 ${requests} 次,最大 ${largest} 字;摘要 ${digests} 次、交接 ${handoffs} 次${note}`,
   skeletonSummariserNothing: '(摘要器答空,只剩裁剪)',
   skeletonStopped: (reason) => `(运行停在 ${reason},没到最后一个探针 —— 不是一整段的读数)`,
@@ -447,7 +447,7 @@ const en: Strings = {
   nextCycleIn: (min) => `next cycle in ${min} min (Ctrl-C to stop)`,
   skeletonTitle: (part) => `skeleton reading · ${part} - no real model was called; what is read is the code and this part's settings`,
   skeletonSessionTuning: (name, turns, facts, budget) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - a proposal may be tuned on it`,
-  skeletonSessionHeldOut: (name, turns, facts, budget) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - HELD OUT: it only judges; tune on tuning`,
+  skeletonSessionHeldOut: (name, turns, facts, budget, tuneOn) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - HELD OUT: it only judges; tune on ${tuneOn.join(' and ')}`,
   skeletonRow: (name, probes, right, asked, requests, largest, digests, handoffs, note) => `  ${name.padEnd(8)} right ${right} of ${asked} asked (${probes}); ${requests} requests, the largest ${largest} chars; ${digests} digest calls, ${handoffs} handoff calls${note}`,
   skeletonSummariserNothing: ' (the summariser answers nothing: the prune alone)',
   skeletonStopped: (reason) => ` (the run stopped at ${reason}, before its last probe - not the reading of a whole session)`,

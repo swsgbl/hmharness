@@ -7,9 +7,14 @@
  * it said, are under website/evidence/experiments/context-reading-2026-12-16/.
  *
  * One stand-in model on the chat route plays the agent and the summariser.
- * Nothing calls a real model, and nothing of a home is read: the run has a home
- * of its own, empty, and inherits no instructions - a reading is of the harness's
- * code and of the part's settings, the same on every machine.
+ * Nothing calls a real model, and nothing of a home is read: every row of every
+ * session runs in a home of its own, empty, gone when the row is read, and
+ * inherits no instructions. A run leaves an insight in its home, and the next run
+ * there is given it - a reading is of the harness's code and of the part's
+ * settings, the same on every machine, so no row is given what another left. The
+ * two paths the prompt names - the run's home and the machine's - are at a length
+ * of their own while a row is read: a longer path is a longer request, and what
+ * is read here is what would be read anywhere.
  *
  * A session is so many turns with one tool call each; every so many turns the
  * output carries a fact that must be remembered, and the rest is listing. The
@@ -18,12 +23,15 @@
  * from what it is asked on and nothing else: "right" means "still in what the
  * model is asked on".
  *
- * Two sessions, not to be used alike:
+ * Sessions, not to be used alike:
  *   tuning    - the session of the published reading, byte for byte. A proposal
- *               for this part may be tuned on it.
- *   held-out  - another embedding (a fact inside a row of the listing: some
- *               deeper than either summary is shown, some in the tail that only
- *               the handoff's hook is shown), another length, another budget.
+ *               for this part may be tuned on it. The second context manager
+ *               is at its ceiling, so a search on it can only repair a setting.
+ *   workshop  - a second session to tune on, with room above the defaults:
+ *               a fact inside a row of the listing, some deeper than either
+ *               summary is shown. Other numbers throughout than the held-out
+ *               session - which is what makes a search on it a search.
+ *   held-out  - another embedding, another length, another budget.
  *               It only judges: a candidate is read on it against the setting it
  *               would replace, and nothing is tuned on it. Its author saw how the
  *               four rows and two other settings read on it while writing it -
@@ -48,7 +56,8 @@
  * for the instrument.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultConfig, handoffPrompt, Registry, type ChatMessage, type HmhConfig, type ProviderConfig, type Tool } from '@hmharness/kernel';
@@ -57,7 +66,7 @@ import { partsOf, partsRecord } from './parts.ts';
 import { DIGEST_ASK, runAgentTask } from './runner.ts';
 import { baseTools } from './tools.ts';
 
-export type ReadingSessionName = 'tuning' | 'held-out';
+export type ReadingSessionName = 'tuning' | 'workshop' | 'held-out';
 
 /** One scripted session a reading is taken on. */
 export interface ReadingSession {
@@ -154,7 +163,7 @@ export interface ReadingOptions {
   sessions?: readonly ReadingSessionName[];
   /** the rows to read each session under; the four of the catalogue when absent. A reading with no control row among them does not stand. */
   rows?: readonly ReadingRowSpec[];
-  /** where the reading makes the home of its own; the OS's temporary directory when absent */
+  /** the directory the reading makes each row's home under (one directory, gone when the row is read); the OS's temporary directory when absent. It must be there. */
   scratchDir?: string;
 }
 
@@ -252,10 +261,47 @@ const heldOut: Script = {
   },
 };
 
-const SCRIPTS: Record<ReadingSessionName, Script> = { tuning, 'held-out': heldOut };
+const WS_ROWS = { small: 5, medium: 30, large: 150 } as const;
+const wsRow = (n: number, j: number): string => `row ${n}-${j}: id=${n * 1000 + j} status=ok checksum=${((n * 104729 + j * 7919) % 1_000_000).toString(16)} bytes=${300 + ((n * j) % 800)}`;
+const wsValue = (k: number): string => `val-${5000 + k * 173}`;
+const wsLine = (k: number): string => `worker ${k}: limit ${wsValue(k)}`;
+const wsFactTurn = (k: number): number => Math.round(6 + k * 9.4 + (k % 7) * 1.3);
+/** The same four kinds of place as the held-out session, by the fact's number. */
+const wsPlace = (k: number): 'top' | 'buried' | 'middle' | 'tail' => (['top', 'buried', 'middle', 'tail'] as const)[k % 4];
+const WS_BY_TURN: ReadonlyMap<number, number> = new Map(Array.from({ length: 24 }, (_, i) => i + 1).map((k) => [wsFactTurn(k), k]));
+if (WS_BY_TURN.size !== 24) throw new Error('the workshop session: two facts share a turn');
+
+/** One step's output of the workshop: as the held-out session's, with other numbers. */
+function workshopOutput(n: number): string {
+  const k = WS_BY_TURN.get(n);
+  const where = k === undefined ? null : wsPlace(k);
+  const rows = where === null ? [WS_ROWS.small, WS_ROWS.medium, WS_ROWS.large][n % 3] : (where === 'top' ? WS_ROWS.small : where === 'middle' ? WS_ROWS.medium : WS_ROWS.large);
+  const at = where === null ? -1 : where === 'top' ? 1 : where === 'middle' ? 15 : where === 'buried' ? 90 : rows - 1;
+  const fact = k === undefined ? null : wsLine(k);
+  const lines: string[] = [];
+  for (let j = 0; j < rows; j++) lines.push(j === at ? `${wsRow(n, j)}; ${fact}` : wsRow(n, j));
+  return lines.join('\n');
+}
+
+/** The workshop: a second session to tune on, with room above the defaults - the second context manager is at the tuning session's ceiling, so a search on it could only repair a setting and never improve one. The same kinds of place as the held-out session, and other numbers throughout. */
+const workshop: Script = {
+  name: 'workshop', heldOut: false, turns: 240, facts: 24, probes: [61, 127, 191, 240], budgetChars: 75_000,
+  outputChars: workshopOutput(1).length,
+  task: "run the two hundred and forty steps and remember every worker's limit",
+  valueOf: wsValue,
+  factTurn: wsFactTurn,
+  output: workshopOutput,
+  factsIn: (text) => {
+    const found = new Map<number, string>();
+    for (const m of text.matchAll(/worker (\d+): limit (val-\d+)/g)) found.set(Number(m[1]), m[0]);
+    return found;
+  },
+};
+
+const SCRIPTS: Record<ReadingSessionName, Script> = { tuning, workshop, 'held-out': heldOut };
 const sessionOf = ({ name, heldOut: out, turns, facts, probes, budgetChars, outputChars }: Script): ReadingSession => ({ name, heldOut: out, turns, facts, probes, budgetChars, outputChars });
-/** The two sessions, as a report names them. */
-export const READING_SESSIONS: readonly ReadingSession[] = [sessionOf(tuning), sessionOf(heldOut)];
+/** The sessions, as a report names them. */
+export const READING_SESSIONS: readonly ReadingSession[] = [sessionOf(tuning), sessionOf(workshop), sessionOf(heldOut)];
 
 /* ------------------------------------------------------------------ stand-in */
 
@@ -450,32 +496,82 @@ export function readingVerdict(sessions: readonly SessionReading[]): Pick<Readin
   return { misread, notExercised, valid: sessions.every((s) => s.controlPerfect) && misread === 0 && notExercised.length === 0 };
 }
 
-/** Read the part `context.management` on scripted sessions: each session under each row, one after another. No real model is called and no home is read. */
+/** Read the part `context.management` on scripted sessions: each session under each row, one after another, every row in a home of its own. No real model is called and no home is read. */
 export async function readContextManagement(opts: ReadingOptions = {}): Promise<ReadingReport> {
   const names = opts.sessions ?? ['tuning', 'held-out'];
   const unknown = names.find((name) => !SCRIPTS[name]);
-  if (unknown) throw new Error(`no session named "${unknown}": the sessions are tuning and held-out`);
+  if (unknown) throw new Error(`no session named "${unknown}": the sessions are ${Object.keys(SCRIPTS).join(', ')}`);
   const rows = opts.rows ?? READING_ROWS;
-  const home = await mkdtemp(join(opts.scratchDir ?? tmpdir(), 'hmh-reading-'));
-  const prev = process.env.HMH_HOME;
-  process.env.HMH_HOME = home;
   const sessions: SessionReading[] = [];
-  try {
-    for (const name of names) {
-      const script = SCRIPTS[name];
-      const read: ReadingRow[] = [];
-      for (const row of rows) read.push(await runRow(script, row, home));
-      sessions.push({ ...sessionOf(script), rows: read, controlPerfect: read.some((row) => row.control && row.complete && row.probes.every((p) => p.right === p.asked)) });
-    }
-  } finally {
-    if (prev === undefined) delete process.env.HMH_HOME; else process.env.HMH_HOME = prev;
-    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  for (const name of names) {
+    const script = SCRIPTS[name]!;
+    const read: ReadingRow[] = [];
+    // a home of its own for every row: a run leaves an insight in its home, and the next run there
+    // is given it - which is what a home is for, and not what a reading is made of
+    for (const row of rows) read.push(await inOwnHome(script, row, opts.scratchDir));
+    sessions.push({ ...sessionOf(script), rows: read, controlPerfect: read.some((row) => row.control && row.complete && row.probes.every((p) => p.right === p.asked)) });
   }
   return {
     what: 'the scripted-session reading of context management: a fact is "right" when it is still in what the model is asked on; a stand-in model plays the agent and the summariser, and no real model is called',
     sessions,
     ...readingVerdict(sessions),
   };
+}
+
+/** The path of a reading's home, in chars: longer than any place a machine keeps its temporary files in, and with room under it for what a run writes (a limit of 260 on Windows). The prompt names the run's own paths, and a longer path is a longer request: at a length of its own, a reading is the same on every machine. */
+const HOME_PATH_CHARS = 160;
+/** A home's name under its parent: `hmh-reading-`, six hex signs of its own, and as many `p` as the path needs. */
+const HOME_NAME = 'hmh-reading-';
+const HOME_TAG_CHARS = 6;
+/** What the prompt is told the machine's home directory is, while a row is read: of a length of its own (as the home's path), and a directory that is not there - nothing of the machine is read. */
+const MACHINE_HOME = process.platform === 'win32' ? 'C:\\Users\\reading' : '/users/reading';
+/** How the machine says where its home directory is (what os.homedir() reads first). */
+const MACHINE_HOME_VAR = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+
+/** A new home under a parent: one directory of one name, as long as the path needs - the home's path is one component under its parent wherever that is. */
+async function newHome(parent: string): Promise<string> {
+  for (;;) {
+    const tag = randomBytes(HOME_TAG_CHARS / 2).toString('hex');
+    const home = join(parent, `${HOME_NAME}${tag}${'p'.repeat(Math.max(0, HOME_PATH_CHARS - parent.length - 1 - HOME_NAME.length - HOME_TAG_CHARS))}`);
+    try {
+      await mkdir(home);
+      return home;
+    } catch (err) {
+      // a name drawn before: drawn again
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+  }
+}
+
+/** One row of one session, in a home of its own that is gone when the row is read: nothing of any home reaches the prompt - not what a run leaves there, not an instruction file above it, not the machine's own home directory. The two paths the prompt names are at a length of their own, so that what is read is what would be read anywhere. */
+async function inOwnHome(script: Script, row: ReadingRowSpec, parent?: string): Promise<ReadingRow> {
+  const prev = process.env.HMH_HOME;
+  const prevMachine = process.env[MACHINE_HOME_VAR];
+  let home: string | undefined;
+  try {
+    home = await newHome(parent ?? tmpdir());
+    process.env.HMH_HOME = home;
+    process.env[MACHINE_HOME_VAR] = MACHINE_HOME;
+    return await runRow(script, row, home);
+  } finally {
+    if (prev === undefined) delete process.env.HMH_HOME; else process.env.HMH_HOME = prev;
+    if (prevMachine === undefined) delete process.env[MACHINE_HOME_VAR]; else process.env[MACHINE_HOME_VAR] = prevMachine;
+    if (home) await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+}
+
+/** One setting of the part, read on one session: what a search reads, a setting at a time. Not a reading that stands on its own - no control is read beside it; a search reads the session's control first (readPartControl), and what the control says of the instrument goes for every setting it reads after. */
+export async function readPartSetting(settings: HmhConfig['contextManager'] | undefined, session: ReadingSessionName): Promise<ReadingRow> {
+  const script = SCRIPTS[session];
+  if (!script) throw new Error(`no session named "${session}": the sessions are ${Object.keys(SCRIPTS).join(', ')}`);
+  return inOwnHome(script, { name: 'setting', contextManager: settings });
+}
+
+/** A session's control, read alone: perfect or the instrument is broken, and nothing a search reads on that session is a reading. */
+export async function readPartControl(session: ReadingSessionName): Promise<ReadingRow> {
+  const script = SCRIPTS[session];
+  if (!script) throw new Error(`no session named "${session}": the sessions are ${Object.keys(SCRIPTS).join(', ')}`);
+  return inOwnHome(script, { name: 'control', control: true });
 }
 
 /* --------------------------------------------------------------------- text */
@@ -487,8 +583,10 @@ export function readingText(report: ReadingReport, locale: Locale = 'zh'): strin
   const t = strings(locale);
   const group = (n: number): string => n.toLocaleString('en-US');
   const lines: string[] = [t.skeletonTitle(READING_PART), ''];
+  // the sessions a proposal may be tuned on: every session not held out, read in this report or not
+  const tuneOn = READING_SESSIONS.filter((s) => !s.heldOut).map((s) => s.name);
   for (const s of report.sessions) {
-    lines.push((s.heldOut ? t.skeletonSessionHeldOut : t.skeletonSessionTuning)(s.name, s.turns, s.facts, group(s.budgetChars)));
+    lines.push((s.heldOut ? t.skeletonSessionHeldOut(s.name, s.turns, s.facts, group(s.budgetChars), tuneOn) : t.skeletonSessionTuning(s.name, s.turns, s.facts, group(s.budgetChars))));
     for (const row of s.rows) {
       // said of the row: a summariser that answered nothing; a run a valve stopped before its last probe
       const note = [row.summariser === 'nothing' ? t.skeletonSummariserNothing : '', row.complete ? '' : t.skeletonStopped(row.reason)].join('');

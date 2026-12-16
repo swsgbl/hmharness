@@ -55,6 +55,7 @@ import {
   listSkills,
   listDrafts,
   promoteSkill,
+  registerPartReader,
   runBench,
   runEvolution,
   rollbackSkill,
@@ -65,7 +66,7 @@ import {
 } from '@hmharness/evolution';
 import { registerCarriedRunner } from './agentic-gate.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
-import { baseTools, buildRegistry, buildSystemPrompt, extendConversation, runAgentTask, strings, readContextManagement, readingText, READING_PART, READING_SESSIONS, type Locale, type ReadingSessionName } from '@hmharness/agent';
+import { baseTools, buildRegistry, buildSystemPrompt, extendConversation, runAgentTask, strings, readContextManagement, readPartControl, readPartSetting, readingText, READING_PART, READING_SESSIONS, type Locale, type ReadingSessionName } from '@hmharness/agent';
 
 const DIM = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const BOLD = (s: string) => `\x1b[1m${s}\x1b[0m`;
@@ -515,6 +516,9 @@ async function main(): Promise<void> {
   // in this process, the tasks proposals carry are run by the cli's driver:
   // the gate of a proposal's own task asks who can (agentic-gate.ts)
   registerCarriedRunner();
+  // and a part's setting is read by the cli's reading of context management
+  // (bench --skeleton=context.management reads the same sessions)
+  registerPartReader({ control: readPartControl, setting: readPartSetting });
 
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
     stdout.write(`hmh - self-evolving agent harness for HarmonyOS development
@@ -585,13 +589,15 @@ usage:
                              taken while the provider's endpoint does not
                              answer; it is waited for up to N seconds (30
                              minutes unless said; 0: not at all)
-  hmh bench --skeleton=context.management [--session=tuning|held-out] [--json]
+  hmh bench --skeleton=context.management [--session=tuning|workshop|held-out] [--json]
                            the reading of one part of the harness on a scripted
                              session: what it still remembers under its budget.
                              No model is called, nothing of the home is read.
-                             [--session=] reads one session; both otherwise (the
-                             held-out one only judges - nothing is tuned on it);
-                             [--json] prints the reading as JSON
+                             [--session=] reads one session; tuning and the
+                             held-out one otherwise (the held-out one only
+                             judges - nothing is tuned on it; the workshop is
+                             what a part's setting is tuned on); [--json]
+                             prints the reading as JSON
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
@@ -808,7 +814,7 @@ flags:
       }
       const named = rest.find((a) => a.startsWith('--session='))?.slice('--session='.length);
       if (named !== undefined && !READING_SESSIONS.some((s) => s.name === named)) {
-        process.stderr.write(`hmh: no session named "${named}" - the sessions are ${READING_SESSIONS.map((s) => s.name).join(' and ')}\n`);
+        process.stderr.write(`hmh: no session named "${named}" - the sessions are ${READING_SESSIONS.map((s) => s.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}\n`);
         process.exitCode = 2;
         return;
       }

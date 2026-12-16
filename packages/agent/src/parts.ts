@@ -8,10 +8,13 @@
  * what a run was started with: names and small numbers only, never the
  * configuration itself, so that a trajectory says which harness actually ran.
  * A part that was set with a prompt says so by a short hash of it: the setting
- * is the part's version, and the same setting is always the same name.
+ * is the part's version, and the same setting is always the same name. The
+ * second context manager, whose setting is more than a prompt, is named by a
+ * short hash of the settings it has beyond their defaults (the kernel's
+ * contextVersionOf); a part with a prompt names the prompt alone.
  */
 import { createHash } from 'node:crypto';
-import type { HmhConfig } from '@hmharness/kernel';
+import { contextVersionOf, type HmhConfig } from '@hmharness/kernel';
 
 export type PartRole = 'context' | 'summary' | 'verification' | 'limits';
 
@@ -57,12 +60,18 @@ function summaryOf(second: boolean, cfg: HmhConfig): HarnessPart {
   return prompt ? { role: 'summary', name: 'rolling-digest', source: 'config', detail: `digest prompt ${shortHash(prompt)}` } : { role: 'summary', name: 'rolling-digest', source: 'default' };
 }
 
+/** How the run's context is managed: the second version or the prune, and - on the second - the version of its settings when it has any beyond the defaults. */
+function contextOf(cm: HmhConfig['contextManager'] | undefined): HarnessPart {
+  const version = contextVersionOf(cm);
+  return { role: 'context', name: cm?.mode === 'v2' ? 'v2' : 'prune', source: cm?.mode !== undefined ? 'config' : 'default', ...(version ? { detail: `settings ${version}` } : {}) };
+}
+
 /** The parts of the harness, in a fixed order, as this run has them. */
 export function partsOf(input: PartsInput): HarnessPart[] {
   const { cfg } = input;
   const second = cfg.contextManager?.mode === 'v2';
   return [
-    { role: 'context', name: second ? 'v2' : 'prune', source: cfg.contextManager?.mode !== undefined ? 'config' : 'default' },
+    contextOf(cfg.contextManager),
     summaryOf(second, cfg),
     // the configuration's `auto` approves everything whoever else was asked; the caller's grant comes next
     cfg.approval === 'auto'
