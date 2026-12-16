@@ -164,3 +164,25 @@ test('every write is told as a fresh window hands the hook what is left, batch b
   assert.deepEqual(batches, [3, 3, 1]);
   assert.deepEqual(told, [{ promptTokens: 30, completionTokens: 1 }, { promptTokens: 30, completionTokens: 1 }, { promptTokens: 10, completionTokens: 1 }]);
 });
+
+test('a pass says what its writes cost - how many calls, how long, and what they spent - with the pass inside a fresh window included', async () => {
+  const batches: number[] = [];
+  const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => {
+    batches.push(evicted.length);
+    await new Promise((done) => setTimeout(done, 20));
+    return { text: 'HANDOFF ' + 'h'.repeat(5_000), usage: { promptTokens: 10 * evicted.length, completionTokens: 1 } };
+  });
+  const r = await m.step({ messages: transcript(6, 6_000), budgetChars: 20_000, turn: 1 });
+  // one write before the window, one inside it: a long handoff makes the new window over the budget
+  assert.deepEqual(batches, [3, 2]);
+  assert.deepEqual([r.event?.fresh, r.event?.writes, r.event?.writeUsage], [true, 2, { promptTokens: 50, completionTokens: 2 }]);
+  assert.ok(r.event!.writeMs >= 35, `two calls of twenty milliseconds are on the event: ${r.event!.writeMs}`);
+});
+
+test('a call of the hook that fails is counted, with its time, and spends nothing as far as the run knows', async () => {
+  const m = new ContextManager({}, async () => { await new Promise((done) => setTimeout(done, 20)); throw new Error('the writer is down'); });
+  const r = await m.step({ messages: transcript(6), budgetChars: 20_000, turn: 3 });
+  assert.deepEqual([r.event?.fresh, r.event?.writes, r.event?.writeUsage, r.event?.handoffChars], [false, 1, { promptTokens: 0, completionTokens: 0 }, null]);
+  assert.ok(r.event!.writeMs >= 15, `the time of the failed call is on the event: ${r.event!.writeMs}`);
+  assert.equal(m.held, 3, 'what was to be written is held still');
+});

@@ -35,7 +35,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ChatMessage, HmhConfig, Tool, ToolContext } from '@hmharness/kernel';
+import type { ChatMessage, CompactionEvent, HmhConfig, Tool, ToolContext } from '@hmharness/kernel';
 import type { RunTests } from '@hmharness/evaluation';
 
 /** Not inherited by a run: the kernel reads the first three as the provider
@@ -212,6 +212,8 @@ export interface DriverResult {
   envCleared: string[];
   /** how many compactions the run's context manager made: 0 on the legacy prune, and on any run too short to reach one */
   compactions: number;
+  /** how long those passes spent writing handoffs, in ms: the calls of the hook, summed. 0 on the legacy prune, and on any run that wrote none. Until 2026-12-16 a run's time said nothing of this: on a real run under a small window the turns that wrote a handoff took one to three minutes next to turns of five seconds, and which part of that was the write could not be read */
+  handoffWriteMs: number;
   /** the context management the run was under, as the catalogue of parts names it (@hmharness/agent, parts.ts) */
   context: string;
 }
@@ -258,6 +260,8 @@ async function main(): Promise<void> {
   let confined = 0;
   // how many compactions the run's context manager made: a gate that reads whether a part was in play counts these
   let compactions = 0;
+  // and how long those passes spent writing handoffs
+  let handoffWriteMs = 0;
   // until the home has been read for the credentials configured in it, nothing is removed
   let clean = (s: string): string => s;
   const t0 = Date.now();
@@ -322,7 +326,7 @@ async function main(): Promise<void> {
           onToolCall: (name: string, args: Record<string, unknown>) => trace({ kind: 'tool_call', name, args: deepClean(args, clean) }),
           onToolResult: (name: string, output: string, isError: boolean) => trace({ kind: 'tool_result', name, isError, output: clean(output).slice(0, 2000) }),
           onApproval: (name: string, _args: Record<string, unknown>, granted: boolean) => trace({ kind: 'approval', name, granted }),
-          onCompaction: () => { compactions++; },
+          onCompaction: (e: CompactionEvent) => { compactions++; handoffWriteMs += e.writeMs; },
         },
       });
     } catch (e) {
@@ -356,6 +360,7 @@ async function main(): Promise<void> {
       tools: registry.names(),
       envCleared,
       compactions,
+      handoffWriteMs,
       context: contextName,
     };
     if (result) writeFileSync(join(runDir, 'transcript.json'), JSON.stringify(deepClean(result.messages, clean), null, 1));

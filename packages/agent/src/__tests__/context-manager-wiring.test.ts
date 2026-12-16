@@ -99,6 +99,7 @@ const reg = (): Registry => { const r = new Registry(); for (const t of baseTool
 const reads = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ call: 'big', args: { n: i + 1 } }));
 const content = (m: ChatMessage): string => (typeof m.content === 'string' ? m.content : '');
 const handoffRequests = (side: ChatMessage[][]): ChatMessage[][] => side.filter((ms) => ms.some((m) => m.role === 'user' && content(m).includes('REMOVED FROM THE CONVERSATION')));
+const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0);
 
 async function withTempHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
   const home = await mkdtemp(join(tmpdir(), 'hmh-cm-'));
@@ -267,14 +268,15 @@ test("runner: the rolling digest is written by the prompt the configuration give
 });
 
 test("what the run spends on its context management is in its usage, and told apart - a handoff and a digest alike (until 2026-12-16 neither was in any run's usage)", async () => {
-  await withTempHome(async () => {
+  await withTempHome(async (home) => {
     // the scripted model reports no usage, so every call is estimated from its wire text, over four - the loop's own calls and the writes alike
     const chars = (ms: ChatMessage[]): number => ms.reduce((n, m) => n + content(m).length, 0);
     const over = (n: number): number => Math.ceil(n / 4);
     const handoff = 'HANDOFF: the first read is done';
     const model = await scriptedModel([...reads(5), { text: 'done' }]);
     try {
-      const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2' }), yes: true, events: {} });
+      const passes: CompactionEvent[] = [];
+      const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2' }), yes: true, events: { onCompaction: (e) => passes.push(e) } });
       const writes = handoffRequests(model.side);
       assert.ok(writes.length >= 1, 'a handoff was written');
       const written = { promptTokens: writes.reduce((n, ms) => n + over(chars(ms)), 0), completionTokens: writes.length * over(handoff.length) };
@@ -282,6 +284,12 @@ test("what the run spends on its context management is in its usage, and told ap
       const replies = model.seen.map((ms, i) => (i < 5 ? JSON.stringify({ n: i + 1 }) : 'done'));
       const own = { promptTokens: model.seen.reduce((n, ms) => n + over(chars(ms)), 0), completionTokens: replies.reduce((n, s) => n + over(s.length), 0) };
       assert.deepEqual(r.usage, { promptTokens: own.promptTokens + written.promptTokens, completionTokens: own.completionTokens + written.completionTokens }, "the run's usage is every call of it: the loop's own and the handoffs");
+      // each pass says what its writes cost, and the passes together say what the run says; the run's record keeps the same
+      assert.ok(passes.length >= 1 && passes.every((p) => p.writes >= 1 && Number.isInteger(p.writeMs) && p.writeMs >= 0), 'every pass wrote, and says how long it took');
+      assert.equal(sum(passes.map((p) => p.writes)), writes.length, 'a call of the hook a write, over all the passes');
+      assert.deepEqual(passes.reduce((n, p) => ({ promptTokens: n.promptTokens + p.writeUsage.promptTokens, completionTokens: n.completionTokens + p.writeUsage.completionTokens }), { promptTokens: 0, completionTokens: 0 }), written);
+      const recorded = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted');
+      assert.deepEqual(recorded.map((e) => [e.payload.turn, e.payload.writes, e.payload.writeMs, e.payload.writeUsage]), passes.map((p) => [p.turn, p.writes, p.writeMs, p.writeUsage]), "the record says of each pass what the pass said");
     } finally { await model.close(); }
     const plain = await scriptedModel([...reads(5), { text: 'done' }]);
     try {

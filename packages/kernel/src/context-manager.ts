@@ -144,7 +144,21 @@ export interface CompactionEvent {
   handoffChars: number | null;
   /** a fresh window was opened */
   fresh: boolean;
+  /** What the calls of the hook cost on this pass: how many were made, how long they took together, and what they spent as the hook said it (nothing, or a hook that said nothing: zero). A pass that wrote nothing reports zeros. On the pass that opens a fresh window the pass inside it is included. Until 2026-12-16 a pass said nothing of this, and a run under a small window - a handoff written on most turns, one to three minutes each - read as if the model were what was slow. */
+  writes: number;
+  writeMs: number;
+  writeUsage: TokenUsage;
 }
+
+/** What a pass's writes cost, as the event says it. */
+type WriteCost = Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'>;
+const noWrites = (): WriteCost => ({ writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
+const addUsage = (into: TokenUsage, spent: TokenUsage): void => {
+  into.promptTokens += spent.promptTokens;
+  into.completionTokens += spent.completionTokens;
+};
+/** The cost of a pass, with the cost of the pass inside a fresh window it opened. */
+const plus = (outer: WriteCost, inner: WriteCost | undefined): WriteCost => (inner ? { writes: outer.writes + inner.writes, writeMs: outer.writeMs + inner.writeMs, writeUsage: { promptTokens: outer.writeUsage.promptTokens + inner.writeUsage.promptTokens, completionTokens: outer.writeUsage.completionTokens + inner.writeUsage.completionTokens } } : outer);
 
 export interface StepResult {
   /** What the model is asked on: the transcript with its placeholders and the handoff */
@@ -316,6 +330,8 @@ export class ContextManager {
     if (before <= budget) return { messages: input.messages, event: null };
     const reason: CompactionEvent['reason'] = budget < input.budgetChars ? 'usage' : 'budget';
     const rebuildsBefore = this.rebuilds;
+    // what the writes of this pass cost, as far as this pass goes: a pass inside a fresh window has its own, added when the event is made
+    const cost = noWrites();
 
     const { messages } = input;
     const keep = protectedRange(messages);
@@ -349,7 +365,7 @@ export class ContextManager {
       evict(i);
     }
 
-    const handoffChars = await this.writeHandoff(input.onSpend);
+    const handoffChars = await this.writeHandoff(cost, input.onSpend);
     this.placeHandoff(out);
 
     // a fresh window: only on a handoff, only at the top of a pass, and never twice in one turn.
@@ -376,7 +392,7 @@ export class ContextManager {
       // and the handoff is written over everything that waits: the placeholders go with the window, so what is not written now would reach the handoff turns later, or never
       while (this.waiting.length) {
         const before = this.waiting.length;
-        await this.writeHandoff(input.onSpend);
+        await this.writeHandoff(cost, input.onSpend);
         if (this.waiting.length === before) break; // the hook failed: it waits still
       }
       const steering = messages.slice(headEnd + 1, tailStart).filter((m) => m.role === 'user');
@@ -396,7 +412,7 @@ export class ContextManager {
       return {
         messages: inner.messages,
         working,
-        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true },
+        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...plus(cost, inner.event ?? undefined) },
       };
     }
 
@@ -405,7 +421,7 @@ export class ContextManager {
     this.compactions++;
     return {
       messages: out,
-      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false },
+      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false, ...cost },
     };
   }
 
@@ -417,8 +433,8 @@ export class ContextManager {
     return `${content.slice(0, max - tail)}\n…[${content.length - max} chars left out]…\n${content.slice(content.length - tail)}`;
   }
 
-  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. What the hook says its call spent is told to `onSpend`, when the loop gave one. */
-  private async writeHandoff(onSpend?: (spent: TokenUsage) => void): Promise<number | null> {
+  /** Hands the hook what has been evicted and not yet written up, within what it is shown at once. A hook that fails puts it back. What the hook says its call spent is told to `onSpend`, when the loop gave one, and to `cost` with the call's time. */
+  private async writeHandoff(cost: WriteCost, onSpend?: (spent: TokenUsage) => void): Promise<number | null> {
     if (!this.hook || !this.waiting.length) return this.handoff?.length ?? null;
     const batch: EvictedOutput[] = [];
     let shown = 0;
@@ -428,8 +444,13 @@ export class ContextManager {
       shown += next.content.length;
     }
     try {
-      const written = await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) });
-      if (onSpend && typeof written !== 'string' && written.usage) onSpend(written.usage);
+      // every call counts, the failed ones too: their time was spent all the same
+      const started = Date.now();
+      const written = await this.hook({ previous: this.handoff, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })) }).finally(() => { cost.writes++; cost.writeMs += Date.now() - started; });
+      if (typeof written !== 'string' && written.usage) {
+        addUsage(cost.writeUsage, written.usage);
+        onSpend?.(written.usage);
+      }
       const body = textOf(written).trim().slice(0, this.settings.maxHandoffChars);
       if (body) {
         this.handoff = body;
