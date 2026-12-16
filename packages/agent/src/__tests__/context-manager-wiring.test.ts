@@ -93,7 +93,9 @@ async function scriptedModel(steps: Step[], handoff = 'HANDOFF: the first read i
   };
 }
 
-const cfgFor = (baseUrl: string, contextManager: HmhConfig['contextManager']): HmhConfig => ({ ...defaultConfig(), provider: { baseUrl, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig, maxContextChars: 30_000, contextManager });
+/** A second manager asked to write on every pass: these tests read the write itself and the wiring around it, not when a write comes. The default waits for 20,000 chars of evicted output (2026-12-17); the last test of the file reads it through the runner. */
+const everyPass = (contextManager: HmhConfig['contextManager']): HmhConfig['contextManager'] => (contextManager?.mode === 'v2' ? { handoffMinEvictedChars: 0, ...contextManager } : contextManager);
+const cfgFor = (baseUrl: string, contextManager: HmhConfig['contextManager']): HmhConfig => ({ ...defaultConfig(), provider: { baseUrl, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig, maxContextChars: 30_000, contextManager: everyPass(contextManager) });
 const reg = (): Registry => { const r = new Registry(); for (const t of baseTools) r.register(t); r.register(big); return r; };
 /** five large reads, one a turn: the first of them goes on the third request, one more on each after */
 const reads = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ call: 'big', args: { n: i + 1 } }));
@@ -167,7 +169,7 @@ const routedFor = (chatUrl: string, writerUrl: string, contextManager: HmhConfig
   providers: { quick: { baseUrl: writerUrl, apiKey: 'k', model: 'small', timeoutMs: 20_000 } as ProviderConfig },
   routing: { context: 'quick' },
   maxContextChars: 30_000,
-  contextManager,
+  contextManager: everyPass(contextManager),
 });
 
 test('the writes of the context manager - the handoff of the second manager, the digest of the prune - are made by the provider routed for `context` when the home named one, and the chat loop is asked nothing of them', async () => {
@@ -358,5 +360,24 @@ test("what the run spends on its context management is in its usage, and told ap
       assert.ok(digests.length >= 1, 'a digest was written');
       assert.deepEqual(r.contextUsage, { promptTokens: digests.reduce((n, ms) => n + over(chars(ms)), 0), completionTokens: digests.length * over('ok'.length) }, 'counted the same way');
     } finally { await plain.close(); }
+  });
+});
+
+test("runner with the second manager as a home gets it that names the mode only: a handoff is written once 20,000 chars of evicted output wait - a pass that evicted one read writes nothing, and the next writes over both", async () => {
+  await withTempHome(async () => {
+    const model = await scriptedModel([...reads(5), { text: 'done' }]);
+    try {
+      const cfg: HmhConfig = { ...defaultConfig(), provider: { baseUrl: model.url, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig, maxContextChars: 30_000, contextManager: { mode: 'v2' } };
+      const passes: CompactionEvent[] = [];
+      const r = await runAgentTask({ task: 'read the big things', registry: reg(), cfg, yes: true, events: { onCompaction: (e) => passes.push(e) } });
+      assert.equal(r.reason, 'final', 'the task finished; text=' + JSON.stringify(r.text));
+      assert.ok(passes.length >= 3, 'the manager passed over the transcript: ' + passes.length);
+      // the first pass takes one read of 12,000 out: under the 20,000 a write waits for, and the view is within its budget again
+      assert.deepEqual([passes[0]!.evicted.length, passes[0]!.writes], [1, 0], 'the first pass wrote nothing');
+      const writes = handoffRequests(model.side);
+      assert.ok(writes.length < passes.length && writes.length > 0, `fewer writes than passes: ${writes.length} against ${passes.length}`);
+      assert.ok(writes[0]!.some((m) => m.role === 'user' && content(m).includes('--- #1') && content(m).includes('--- #2')), 'the write that came was shown both the reads that had waited');
+      assert.equal(passes.reduce((n, p) => n + p.writes, 0), writes.length, 'a call of the hook a write');
+    } finally { await model.close(); }
   });
 });

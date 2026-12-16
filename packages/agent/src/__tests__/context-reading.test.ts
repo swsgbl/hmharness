@@ -45,7 +45,7 @@ const heldOut = await readContextManagement({ sessions: ['held-out'], rows: [...
 /** The workshop, read once: the four rows of the catalogue, the wider hook and the sections. */
 const workshop = await readContextManagement({ sessions: ['workshop'], rows: [...READING_ROWS, wider, sections] });
 
-test('the tuning session is the published reading: the control and v2 right on all fifty, the prune lowest, the digest between', async () => {
+test('the tuning session is the published reading: the control right on all fifty, v2 one short at its first probe since the handoff waits for enough (2026-12-17), the prune lowest, the digest between', async () => {
   const report = await readContextManagement({ sessions: ['tuning'] });
   assert.equal(report.sessions.length, 1);
   const s = report.sessions[0]!;
@@ -69,8 +69,11 @@ test('the tuning session is the published reading: the control and v2 right on a
   assert.ok(last(digest).right < 20 && last(digest).right >= 12, `some of the twenty are lost, not most: ${last(digest).right}`);
   assert.ok(digest.right >= 36, `the digest rolls: ${digest.right} of 50 (26 before it rolled, 42 after)`);
   assert.ok(digest.sideCalls.digest > 0 && digest.sideCalls.handoff === 0, 'the digest was asked for, and no handoff');
-  // the second context manager loses nothing on this session - which is why another session was written
-  assert.equal(v2.right, 50);
+  // the second context manager loses one fact on this session, and only for a probe: since 2026-12-17 a
+  // handoff is written once 20,000 chars of evicted output wait (on a real reading that halved the writes
+  // and shortened the runs); fact 2 was evicted shortly before the first probe and no handoff spoke of it
+  // yet - 4 of 5 there, and every one right after. Until that day it wrote on every pass and read 50
+  assert.deepEqual(v2.probes.map((p) => [p.asked, p.right]), [[5, 4], [10, 10], [15, 15], [20, 20]]);
   assert.ok(v2.sideCalls.handoff > 0 && v2.sideCalls.digest === 0);
   assert.ok(v2.largestRequestChars < digest.largestRequestChars, 'and asks on less');
   for (const r of s.rows) {
@@ -96,11 +99,13 @@ test('the held-out session: another embedding, length and budget, held out; its 
   // a fact's place in its output is by its number: 1, 5, 9, ... are buried deep in a row; 3, 7, 11, ... at its tail
   const buried = (k: number): boolean => k % 4 === 1;
   const tail = (k: number): boolean => k % 4 === 3;
-  // room below and above the defaults. v2 reads 52 or 53 of 71: its newest buried fact sits at an edge, and a
+  // room below and above the defaults. v2 reads 52 to 54 of 71: its newest buried fact sits at an edge, and a
   // prompt a few chars longer or shorter moves it (seen while the reading was made machine-independent) - so the
-  // reading is read here by its pattern, and not by that one fact
+  // reading is read here by its pattern, and not by that one fact. Since 2026-12-17 (a handoff written once
+  // 20,000 chars wait, not on every pass) it reads 54: the newest buried fact is kept, and one more at the
+  // second probe; before it read 52
   assert.deepEqual([prune.right, digest.right], [18, 35]);
-  assert.ok(v2.right >= 52 && v2.right <= 53, `v2 reads ${v2.right} of 71`);
+  assert.ok(v2.right >= 52 && v2.right <= 54, `v2 reads ${v2.right} of 71`);
   assert.ok(prune.probes.every((p, i) => p.right <= digest.probes[i]!.right && digest.probes[i]!.right <= v2.probes[i]!.right), `at every probe prune <= digest <= v2: ${[prune, digest, v2].map((r) => r.probes.map((p) => p.right).join('/')).join(' against ')}`);
   assert.ok(last(v2).right < 30, 'and room above: v2 loses some at the last probe');
   // the handoff's hook is shown the head and the tail of a long output: the buried facts are the ones it never
@@ -146,14 +151,17 @@ test('the workshop: a second session to tune on, not held out, with room above t
   assert.equal(workshop.valid, true);
 });
 
-test('a handoff written in sections keeps what the merged one keeps on the scripted sessions, and one fact more on the session held out; and every ask is still a handoff to the instrument', async () => {
+test('a handoff written in sections keeps what the merged one keeps on the scripted sessions, probe by probe; and every ask is still a handoff to the instrument', async () => {
+  // until 2026-12-17 the sections kept one fact more on the session held out (53 against 52): with a handoff
+  // written once enough waits, the merged one keeps that fact too, and the two read alike
   const v2 = row(heldOut, 'held-out', 'v2'), cut = row(heldOut, 'held-out', 'sections');
-  assert.deepEqual([cut.complete, cut.sideCalls.other, cut.sideCalls.handoff > 0, cut.right, cut.asked, cut.probes.map((p) => `${p.right}/${p.asked}`)], [true, 0, true, 53, 71, ['4/6', '10/13', '17/22', '22/30']]);
-  assert.equal(v2.right, 52, 'one fact more at the second probe than the handoff merged on every pass');
+  assert.deepEqual([cut.complete, cut.sideCalls.other, cut.sideCalls.handoff > 0, cut.right, cut.asked, cut.probes.map((p) => `${p.right}/${p.asked}`)], [true, 0, true, 54, 71, ['4/6', '10/13', '17/22', '23/30']]);
+  assert.equal(v2.right, 54, 'the same as the handoff merged');
+  assert.deepEqual(v2.probes.map((p) => `${p.right}/${p.asked}`), ['4/6', '10/13', '17/22', '23/30']);
   const shop = row(workshop, 'workshop', 'sections');
   assert.deepEqual([shop.right, shop.asked, shop.probes.map((p) => `${p.right}/${p.asked}`), shop.sideCalls.other], [44, 59, ['4/5', '9/12', '13/18', '18/24'], 0], 'the same as the merged one, probe by probe');
   const tuning = await readContextManagement({ sessions: ['tuning'], rows: [READING_ROWS[0]!, READING_ROWS[3]!, sections] });
-  assert.deepEqual([row(tuning, 'tuning', 'control').right, row(tuning, 'tuning', 'v2').right, row(tuning, 'tuning', 'sections').right, row(tuning, 'tuning', 'sections').sideCalls.other], [50, 50, 50, 0]);
+  assert.deepEqual([row(tuning, 'tuning', 'control').right, row(tuning, 'tuning', 'v2').right, row(tuning, 'tuning', 'sections').right, row(tuning, 'tuning', 'sections').sideCalls.other], [50, 49, 49, 0]);
   // what a section is asked: about what was removed now only - the handoff as it stands above it is not asked again
   const stands = handoffPrompt({ previous: 'EARLIER', evicted: [], mode: 'append', maxChars: 100 }).user.split('\n', 1)[0];
   const ask = 'REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n--- #3\nNOTE 3';

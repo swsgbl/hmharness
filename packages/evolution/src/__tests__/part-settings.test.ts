@@ -50,11 +50,12 @@ test('the neighbours of a setting: each numeric setting of the second context ma
   assert.deepEqual(neighbours(undefined), []);
   assert.deepEqual(neighbours({ mode: 'legacy', summarizeChunkChars: 12_000 }), [], 'the prune has no number of its own, whatever is written beside it');
   const near = neighbours({ mode: 'v2' });
-  // eight settings, twice and half each; the usage trigger at 0.75 has no double inside its range (1.5 is the default again), and a section twice the handoff's own cap is that cap again
-  assert.equal(near.length, 14);
+  // nine settings, twice and half each; the usage trigger at 0.75 has no double inside its range (1.5 is the default again), and a section twice the handoff's own cap is that cap again. The chars a write waits for joined on 2026-12-17, when its default left zero: at zero its double and its half were the value in force
+  assert.equal(near.length, 16);
   assert.deepEqual(Object.fromEntries(near.map((n) => [`${n.change.key}:${n.change.to}`, n.change.from])), {
     'maxHandoffChars:16000': 8_000, 'maxHandoffChars:4000': 8_000,
     'handoffSectionChars:4000': 8_000,
+    'handoffMinEvictedChars:40000': 20_000, 'handoffMinEvictedChars:10000': 20_000,
     'rebuildsBeforeFresh:8': 4, 'rebuildsBeforeFresh:2': 4,
     'usageTrigger:0.375': 0.75,
     'keepRecentMessages:16': 8, 'keepRecentMessages:4': 8,
@@ -71,7 +72,7 @@ test('the neighbours of a setting: each numeric setting of the second context ma
     assert.equal(n.version, contextVersionOf(n.settings));
     versions.add(n.version);
   }
-  assert.equal(versions.size, 14);
+  assert.equal(versions.size, 16);
   // around a setting already moved: the way back is a neighbour, and twice is out of range - which is the way back again, read once
   const around = neighbours({ mode: 'v2', summarizeChunkChars: 12_000 }).filter((n) => n.change.key === 'summarizeChunkChars');
   assert.deepEqual(around.map((n) => n.change), [{ key: 'summarizeChunkChars', from: 12_000, to: 6_000 }]);
@@ -106,15 +107,15 @@ test('a search that proposes: the workshop control first, the setting in force a
   assert.deepEqual(outcome.proposal?.change, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 });
   assert.equal(outcome.proposal?.settings.handoffPrompt, 'MY OWN RULES');
   assert.equal(outcome.proposal?.version, contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 }));
-  assert.equal(outcome.read, 14);
+  assert.equal(outcome.read, 16);
   assert.deepEqual([outcome.incumbent?.version, outcome.heldOut?.reading], [null, 'better']);
   assert.deepEqual([outcome.workshop?.probes.map((p) => p.right), outcome.heldOut?.candidate.probes.map((p) => p.right)], [[5, 14, 20, 26], [5, 13, 19, 25]]);
   assert.match(outcome.reason, /keeps more on the session held out: more at some probe and less at none.*a proposal; whether it is applied is for the gate that reads real tasks to say/);
   // the order of a search: the workshop in full before the session held out is touched
   assert.deepEqual(calls.slice(0, 2), ['control workshop', 'setting default workshop']);
-  assert.equal(calls.slice(0, 16).filter((c) => c.endsWith('workshop')).length, 16, 'a control, the setting in force and fourteen neighbours');
-  assert.deepEqual(calls.slice(16), ['control held-out', 'setting default held-out', 'setting 12000 held-out']);
-  assert.equal(said.filter((l) => l.includes(' on the workshop (')).length, 14, 'every neighbour read is said with how it read');
+  assert.equal(calls.slice(0, 18).filter((c) => c.endsWith('workshop')).length, 18, 'a control, the setting in force and sixteen neighbours');
+  assert.deepEqual(calls.slice(18), ['control held-out', 'setting default held-out', 'setting 12000 held-out']);
+  assert.equal(said.filter((l) => l.includes(' on the workshop (')).length, 16, 'every neighbour read is said with how it read');
   assert.ok(said.some((l) => l.includes('part candidate: summarizeChunkChars 6000 -> 12000')), said.join('\n'));
 });
 
@@ -144,8 +145,8 @@ test('none better on the workshop: the session held out is not read, and there i
   const outcome = await evolvePart(reader, { mode: 'v2' });
   assert.equal(outcome.status, 'none better on the workshop');
   assert.deepEqual([outcome.proposal, outcome.heldOut], [undefined, undefined]);
-  assert.equal(outcome.read, 14);
-  assert.match(outcome.reason, /14 neighbours read; none keeps more than the setting in force \(59\/59\)/);
+  assert.equal(outcome.read, 16);
+  assert.match(outcome.reason, /16 neighbours read; none keeps more than the setting in force \(59\/59\)/);
   assert.deepEqual(outcome.incumbent?.workshop?.probes.map((p) => p.right), ASKED);
   assert.ok(calls.every((c) => c.endsWith('workshop')), 'the held-out session is read only for a candidate');
 });
@@ -184,7 +185,7 @@ test('the instrument on itself: a control that did not read in full, or a run of
   const d = await evolvePart(neighbourStopped.reader, { mode: 'v2' });
   assert.equal(d.status, 'not better on the held-out session');
   assert.equal(d.proposal?.change.to, 3_000);
-  assert.equal(neighbourStopped.calls.filter((c) => c.endsWith('workshop')).length, 16, 'it was read once, as every neighbour');
+  assert.equal(neighbourStopped.calls.filter((c) => c.endsWith('workshop')).length, 18, 'it was read once, as every neighbour');
   // the control of the held-out session: the candidate is said with how it read on the workshop, and nothing on that session is a reading
   const heldControl = standIn({ 'workshop:12000': read([5, 14, 20, 26]) }, { 'held-out': stopped });
   const e = await evolvePart(heldControl.reader, { mode: 'v2' });
@@ -210,7 +211,7 @@ test('a search is recorded as one line in evolution/parts.jsonl - what was in fo
     assert.equal(lines.length, 1);
     const line = JSON.parse(lines[0]!) as Record<string, unknown>;
     assert.deepEqual(Object.keys(line).sort(), ['at', 'heldOut', 'incumbent', 'part', 'proposal', 'read', 'reason', 'status', 'workshop'].sort());
-    assert.deepEqual([line.part, line.status, line.read], ['context.management', 'proposed', 14]);
+    assert.deepEqual([line.part, line.status, line.read], ['context.management', 'proposed', 16]);
     assert.deepEqual(line.incumbent, { settings: {}, version: null });
     assert.deepEqual(line.proposal, { version: contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 }), change: { key: 'summarizeChunkChars', from: 6_000, to: 12_000 }, settings: { summarizeChunkChars: 12_000 } });
     assert.deepEqual(line.workshop, { inForce: brief(read(ASKED)), candidate: brief(read([5, 14, 20, 26])) });
@@ -295,7 +296,7 @@ test('in a cycle: asked for and readable, the search runs once, after the bench 
     assert.equal(report.partOutcome?.status, 'proposed');
     assert.deepEqual(report.partOutcome?.proposal?.change, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 });
     assert.deepEqual(calls.slice(0, 2), ['control workshop', 'setting default workshop']);
-    assert.equal(calls.filter((c) => c.endsWith('workshop')).length, 16, 'one search in a cycle');
+    assert.equal(calls.filter((c) => c.endsWith('workshop')).length, 18, 'one search in a cycle');
     assert.equal(config, before, 'a proposal is applied nowhere in this step');
     const lines = parts!.trim().split('\n');
     assert.equal(lines.length, 1);

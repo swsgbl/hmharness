@@ -65,7 +65,7 @@ test('the legacy prune: over the budget by an old call alone, the call is cut to
 test('the second manager: a pass over a transcript that an earlier turn made heavy by its call alone cuts that call, writes nothing, and says so; the latest turn is never cut', async () => {
   // an old short call first, to be passed over; then the heavy one, with a small result; then the latest turn
   const messages: ChatMessage[] = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'task' }, call('r0', 'read_file', { path: 'b' }), result('r0', 'ok'), call('w', 'write_file', { path: 'a.txt', content: LONG }), result('w', 'wrote a.txt'), call('r', 'read_file', { path: 'a.txt' }), result('r', 'the file')];
-  const step = await new ContextManager({}, async () => 'HANDOFF').step({ messages, budgetChars: 3_000 });
+  const step = await new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF').step({ messages, budgetChars: 3_000 });
   assert.deepEqual([step.event?.turn, step.event?.reason, step.event?.shortenedCalls, step.event?.evicted, step.event?.handoffChars, step.event?.fresh, step.event?.writes], [0, 'budget', 1, [], null, false, 0]);
   assert.ok(step.event!.charsAfter <= 3_000, `${step.event!.charsAfter}`);
   assert.equal(JSON.parse(argumentsOf(step.messages[4]!)).content, CUT_HEAD);
@@ -73,11 +73,11 @@ test('the second manager: a pass over a transcript that an earlier turn made hea
   assert.deepEqual([argumentsOf(step.messages[2]!), argumentsOf(step.messages[6]!), step.messages[7]!.content, step.messages[5]!.content], [argumentsOf(messages[2]!), argumentsOf(messages[6]!), 'the file', 'wrote a.txt'], 'the short old call, the latest turn - its call and its result - and the small output after the heavy call are as they were');
   // when the latest turn is heavy too, the old call is cut and the view stays over the budget: said as it is, and nothing is written for it
   const twoHeavy: ChatMessage[] = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'task' }, call('w', 'write_file', { path: 'a.txt', content: LONG }), result('w', 'wrote'), call('v', 'write_file', { path: 'b.txt', content: 'z'.repeat(5_000) }), result('v', 'wrote')];
-  const over = await new ContextManager({}, async () => 'HANDOFF').step({ messages: twoHeavy, budgetChars: 3_000 });
+  const over = await new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF').step({ messages: twoHeavy, budgetChars: 3_000 });
   assert.deepEqual([over.event?.shortenedCalls, over.event?.evicted, over.event?.writes, argumentsOf(over.messages[2]!) === argumentsOf(twoHeavy[2]!), argumentsOf(over.messages[4]!) === argumentsOf(twoHeavy[4]!)], [1, [], 0, false, true], 'the old call cut, the latest one whole');
   assert.ok(over.event!.charsAfter > 3_000, 'and over the budget still');
   // when the latest turn is the only heavy one there is nothing a pass can do, and it does nothing: no event, the transcript as it was
   const heavy: ChatMessage[] = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'task' }, call('w', 'write_file', { path: 'a.txt', content: LONG }), result('w', 'wrote')];
-  const stuck = await new ContextManager({}, async () => 'HANDOFF').step({ messages: heavy, budgetChars: 3_000 });
+  const stuck = await new ContextManager({ handoffMinEvictedChars: 0 }, async () => 'HANDOFF').step({ messages: heavy, budgetChars: 3_000 });
   assert.deepEqual([stuck.event, stuck.messages], [null, heavy]);
 });

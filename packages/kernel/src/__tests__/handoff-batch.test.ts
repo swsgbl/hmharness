@@ -1,8 +1,10 @@
 /**
  * A handoff written over what was evicted once enough of it waits (context-manager.ts,
- * `handoffMinEvictedChars`). Zero, the default: a write on every pass, as it was until 2026-12-17 -
- * on a real run under a small window a pass came on almost every turn (18 in 25), and writing the
- * handoffs took 21.5 of the run's 26.6 minutes (1,595,147 ms on its record).
+ * `handoffMinEvictedChars`). 20,000 by default since the third real reading (2026-12-17); 0, a write on
+ * every pass, as it was until then - on a real run under a small window a pass came on almost every
+ * turn (18 in 25), and writing the handoffs took 21.5 of the run's 26.6 minutes (1,595,147 ms on its
+ * record). On the reading with 20,000, 9 of 14 passes and 6 of 18 wrote a handoff, where every pass
+ * wrote before (18 of 18, 12 of 12).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,17 +34,17 @@ function hookThatCounts(): { calls: Array<{ previous: string | null; ids: number
   return { calls, hook };
 }
 
-test('the default is a write on every pass, and the setting is read as the others are', () => {
-  assert.equal(DEFAULT_MANAGER_SETTINGS.handoffMinEvictedChars, 0);
+test('the default is 20,000; the setting is read as the others are, and 0 is a write on every pass', () => {
+  assert.equal(DEFAULT_MANAGER_SETTINGS.handoffMinEvictedChars, 20_000);
   assert.deepEqual(
-    [{}, { handoffMinEvictedChars: 12_345.4 }, { handoffMinEvictedChars: -1 }, { handoffMinEvictedChars: 'x' as never }, { handoffMinEvictedChars: 10_000_000 }, { handoffMinEvictedChars: 0 }].map((over) => managerSettings(over).handoffMinEvictedChars),
-    [0, 12_345, 0, 0, 0, 0],
+    [{}, { handoffMinEvictedChars: 12_345.4 }, { handoffMinEvictedChars: -1 }, { handoffMinEvictedChars: 'x' as never }, { handoffMinEvictedChars: 10_000_000 }, { handoffMinEvictedChars: 0 }, { handoffMinEvictedChars: 500_000 }].map((over) => managerSettings(over).handoffMinEvictedChars),
+    [20_000, 12_345, 20_000, 20_000, 20_000, 0, 500_000],
   );
 });
 
-test('with a minimum, a pass that evicted less than it writes nothing - what waits is held, and can be fetched back - and the write that comes covers everything that waited', async () => {
+test('by default, a pass that evicted less than 20,000 chars writes nothing - what waits is held, and can be fetched back - and the write that comes covers everything that waited', async () => {
   const { calls, hook } = hookThatCounts();
-  const m = new ContextManager({ handoffMinEvictedChars: 20_000 }, hook as never);
+  const m = new ContextManager({}, hook as never);
   // the working transcript, as the loop keeps it: one array, a turn more after every pass
   const messages = transcript(6);
   // a first pass over six reads of 5,000 chars: three outputs go (15,030 chars), and that is under the minimum
@@ -60,6 +62,20 @@ test('with a minimum, a pass that evicted less than it writes nothing - what wai
   messages.push(...turn(7));
   const third = await m.step({ messages, budgetChars: BUDGET, turn: 3 });
   assert.deepEqual([third.event?.evicted, third.event?.writes, third.event?.handoffChars, calls.length], [[5], 0, 'HANDOFF 1 from 1+2+3+4'.length, 1]);
+});
+
+test('0 asked: a write on every pass, as it was until 2026-12-17 - each over what that pass evicted', async () => {
+  const { calls, hook } = hookThatCounts();
+  const m = new ContextManager({ handoffMinEvictedChars: 0 }, hook as never);
+  const messages = transcript(6);
+  const first = await m.step({ messages, budgetChars: BUDGET, turn: 1 });
+  assert.deepEqual([first.event?.evicted, first.event?.writes, first.event?.handoffChars], [[1, 2, 3], 1, 'HANDOFF 1 from 1+2+3'.length]);
+  messages.push(...turn(6));
+  const second = await m.step({ messages, budgetChars: BUDGET, turn: 2 });
+  assert.deepEqual([second.event?.evicted, second.event?.writes], [[4], 1]);
+  messages.push(...turn(7));
+  const third = await m.step({ messages, budgetChars: BUDGET, turn: 3 });
+  assert.deepEqual([third.event?.evicted, third.event?.writes, calls.map((c) => c.ids)], [[5], 1, [[1, 2, 3], [4], [5]]]);
 });
 
 test('exactly the minimum is enough', async () => {
