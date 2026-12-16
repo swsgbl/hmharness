@@ -9,7 +9,7 @@
  */
 import { compactMessages, compactWithDigest, createDigestState, transcriptChars, type ContextWrite } from './context.ts';
 import { ContextManager, isFreshNote, type CompactionEvent } from './context-manager.ts';
-import { adaptiveContextChars, adaptiveMaxTurns, contextWindowFor } from './window.ts';
+import { adaptiveContextChars, adaptiveMaxTurns, contextWindowFor, toolResultCap } from './window.ts';
 import type { ChatMessage, RegistryLike } from './loop-types.ts';
 import { chat, countModelCall, type DeltaKind, type TokenUsage } from './provider.ts';
 import type { ProviderConfig, ToolContext } from './types.ts';
@@ -255,6 +255,8 @@ export async function runLoop(opts: {
   const maxIdle = opts.maxIdleTurns ?? 15; // stuck detector
   const hardTokenLimit = opts.maxTotalTokens ?? 50_000_000;
   const budget = opts.maxContextChars ?? adaptiveContextChars(provider);
+  // what one tool result may put into the transcript (window.ts): at the legacy budget the 60,000 of before, under a small window half the budget
+  const resultCap = toolResultCap(budget);
   const working: ChatMessage[] = [...opts.messages];
   // what the rolling digest remembers between turns: the transcript above is
   // pruned afresh on every turn, so the digest cannot live in it
@@ -621,7 +623,7 @@ export async function runLoop(opts: {
         role: 'tool',
         tool_call_id: p.call.id,
         name: p.name,
-        content: p.output.length > 60_000 ? p.output.slice(0, 60_000) + '\n...[truncated]' : p.output,
+        content: p.output.length > resultCap ? p.output.slice(0, resultCap) + '\n...[truncated]' : p.output,
       });
     }
 
