@@ -15,7 +15,7 @@ import { readInsights, recordInsight, type Insight } from '../insights.ts';
 import { FAILURE_MODES, isFrameworkOwned, trajectorySignals } from '../session-audit.ts';
 import { describeTarget, impactReport, modeSide } from '../impact.ts';
 import { listCanary, listSkills, promoteSkill, skillTarget, writeDraft, writeSkillTarget } from '../skills.ts';
-import { proposalsFrom, runEvolution, type ProposalOutcome } from '../evolve.ts';
+import { declaredFailureMode, proposalsFrom, runEvolution, type ProposalOutcome } from '../evolve.ts';
 import type { BenchCase } from '../bench.ts';
 
 const rec = (task: string, extra: Partial<Insight> = {}): Insight => ({ time: '2026-12-13T00:00:00.000Z', session: 's', task, outcome: 'ok', turns: 1, toolUses: 1, toolsUsed: [], ...extra });
@@ -110,6 +110,81 @@ test('proposalsFrom: a proposal keeps the failure mode it names when a skill may
     { name: 'claim-check', failureMode: 'claimed-verified', reason: 'not-measured' },
   ]);
   assert.deepEqual(proposalsFrom('not json at all'), { kept: [], refused: [] });
+});
+
+test('proposalsFrom: a proposal that left the field out and names its failure mode on a line of its own is read as naming it - and nothing is inferred from what the text is about', () => {
+  // the shape of the one proposal of the first real cycle on agentic session records (2026-12-16): the mode on its third line, no field
+  const real = '# Locate before editing\n\nFailure mode: edit-target-miss.\n\n1. Never edit from memory or a stale read.\n';
+  const { kept, refused } = proposalsFrom(JSON.stringify([
+    { name: 'edit-target-locate-before-write', description: 'd', skill_md: real },
+    { name: 'bold-quoted-full-width', description: 'd', skill_md: '---\nname: x\n**Failure mode：** `unverified-edit`\n---\nsteps' },
+    { name: 'in-a-step', description: 'd', skill_md: '# do\n1. This keeps edit-target-miss from happening.\nFailure mode is what it is.\n' },
+    { name: 'a-line-that-says-more', description: 'd', skill_md: '# do\nFailure mode: edit-target-miss - and reread-loop besides.\n' },
+    { name: 'too-deep', description: 'd', skill_md: '# do\n' + 'filler line\n'.repeat(10) + 'Failure mode: edit-target-miss.\n' },
+    { name: 'declares-an-unknown-mode', description: 'd', skill_md: '# do\nFailure mode: some-new-mode.\nsteps' },
+    { name: 'the-field-wins', description: 'd', skill_md: real, failureMode: 'reread-loop' },
+    { name: 'names-none', description: 'd', skill_md: '# do\nsteps' },
+  ]));
+  assert.deepEqual(kept.map((p) => [p.name, p.failureMode, p.failureModeDeclaredIn]), [
+    ['edit-target-locate-before-write', 'edit-target-miss', 'text'],
+    ['in-a-step', undefined, undefined],
+    ['a-line-that-says-more', undefined, undefined],
+    ['too-deep', undefined, undefined],
+    ['names-none', undefined, undefined],
+  ]);
+  // a mode declared in the text is decided where every named mode is decided: refused on sight when no skill may be judged by it
+  assert.deepEqual(refused, [
+    { name: 'bold-quoted-full-width', failureMode: 'unverified-edit', reason: 'below-floor' },
+    { name: 'declares-an-unknown-mode', failureMode: 'some-new-mode', reason: 'not-measured' },
+    { name: 'the-field-wins', failureMode: 'reread-loop', reason: 'below-floor' },
+  ]);
+  assert.deepEqual(
+    [declaredFailureMode('Failure mode = Edit-Target-Miss'), declaredFailureMode('  **Failure mode:** `edit-target-miss`  '), declaredFailureMode('Failure mode: edit-target-miss. ')],
+    ['edit-target-miss', 'edit-target-miss', 'edit-target-miss'],
+    'the spelling of the line may vary: = or :, bold, quotes, a full stop, a capital',
+  );
+  assert.deepEqual([declaredFailureMode('# do\nsteps'), declaredFailureMode(''), declaredFailureMode('Failure mode: edit-target-miss (mostly)')], [undefined, undefined, undefined]);
+});
+
+test('one cycle, proposals from a model: a proposal that left the field out but names its mode on a line of its own goes to the bench - the first real cycle lost exactly this proposal (2026-12-16)', async () => {
+  await withHome(async (home) => {
+    await mkdir(join(home, 'bench', 'cases'), { recursive: true });
+    await writeFile(join(home, 'bench', 'cases', 't1.task'), 'say OK1\nexpect: OK1\n', 'utf8');
+    await writeFile(join(home, 'bench', 'cases', 't2.task'), 'say OK2\nexpect: OK2\n', 'utf8');
+    await mkdir(join(home, 'insights'), { recursive: true });
+    await writeFile(join(home, 'insights', 'insights.jsonl'), JSON.stringify({ ...base, session: 's0', task: 'task 0', failureModes: { 'edit-target-miss': 1 } }) + '\n', 'utf8');
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c: Buffer) => (body += c.toString()));
+      req.on('end', () => {
+        const system = String((JSON.parse(body) as { messages: Array<{ content: unknown }> }).messages[0]?.content ?? '');
+        const content = system.startsWith('You are the evolution module of hmharness')
+          ? JSON.stringify([{ name: 'edit-target-locate-before-write', description: 'Locate exact target lines with a grep before editing.', skill_md: '# Locate before editing\n\nFailure mode: edit-target-miss.\n\n1. Grep the symbol first.\n' }])
+          : 'NONE';
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const said: string[] = [];
+      const benchSaw: string[] = [];
+      const report = await runEvolution({
+        home, provider: { name: 'loopback', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model: 'm', apiKey: 'k' } as never,
+        log: (l: string) => said.push(l),
+        runCase: async (_c: BenchCase, injection?: string) => { benchSaw.push(injection ?? ''); return 'hdc hvigorw ohpm HMH-OK OK1 OK2'; },
+      });
+      assert.deepEqual(report.proposals.map((p) => [p.name, p.failureMode, p.failureModeDeclaredIn]), [['edit-target-locate-before-write', 'edit-target-miss', 'text']], 'the report says where the mode was read from');
+      assert.ok(said.includes('proposal "edit-target-locate-before-write": its failure mode read from a line of its own text, the field being left out (edit-target-miss)'), said.join('\n'));
+      assert.deepEqual(report.outcomes.map((o) => [o.name, o.action]), [['edit-target-locate-before-write', 'promoted']], 'benched and promoted to canary, not held');
+      assert.ok(benchSaw.some((s) => s.includes('Draft skill under evaluation: edit-target-locate-before-write')), 'the bench saw the draft');
+      const canary = (await listCanary(home)).find((s) => s.name === 'edit-target-locate-before-write');
+      assert.equal(canary ? await skillTarget(canary) : 'no canary', 'edit-target-miss', 'what the draft said it is for travelled with the skill');
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 
 test('a skill that names its failure mode is judged on that mode: how each side is counted, and what it prints (the rule itself is trial.test.ts)', () => {
