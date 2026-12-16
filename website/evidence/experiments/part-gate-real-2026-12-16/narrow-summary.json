@@ -1,0 +1,560 @@
+{
+ "startedAt": "2026-12-16T13:05:26.974Z",
+ "finishedAt": "2026-12-16T15:01:08.439Z",
+ "durationMs": 6941464,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "32000",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks",
+ "maxTokens": 6000000,
+ "repeats": 2,
+ "mode": "gate",
+ "probeRun": null,
+ "outcome": {
+  "status": "proposed",
+  "reason": "keeps more on the session held out: more at some probe and less at none: the candidate 6/6 13/13 22/22 30/30 against 4/6 9/13 17/22 22/30 - a proposal; whether it is applied is for the gate that reads real tasks to say",
+  "incumbent": {
+   "version": null,
+   "workshop": {
+    "name": "setting",
+    "contextManager": {
+     "mode": "v2"
+    },
+    "summariser": "ideal",
+    "control": false,
+    "complete": true,
+    "parts": {
+     "context": "v2 (config)",
+     "summary": "handoff (config)",
+     "verification": "yes (caller)",
+     "limits": "no-turn-cap"
+    },
+    "right": 44,
+    "asked": 59,
+    "probes": [
+     {
+      "turn": 61,
+      "asked": 5,
+      "right": 4,
+      "missing": [
+       1
+      ]
+     },
+     {
+      "turn": 127,
+      "asked": 12,
+      "right": 9,
+      "missing": [
+       1,
+       5,
+       9
+      ]
+     },
+     {
+      "turn": 191,
+      "asked": 18,
+      "right": 13,
+      "missing": [
+       1,
+       5,
+       9,
+       13,
+       17
+      ]
+     },
+     {
+      "turn": 240,
+      "asked": 24,
+      "right": 18,
+      "missing": [
+       1,
+       5,
+       9,
+       13,
+       17,
+       21
+      ]
+     }
+    ],
+    "turns": 245,
+    "reason": "final",
+    "mainRequests": 245,
+    "mainRequestChars": 16547415,
+    "largestRequestChars": 89249,
+    "firstRequestChars": 19249,
+    "sideCalls": {
+     "digest": 0,
+     "handoff": 57,
+     "other": 0
+    },
+    "sideRequestChars": 722519
+   },
+   "heldOut": {
+    "name": "setting",
+    "contextManager": {
+     "mode": "v2"
+    },
+    "summariser": "ideal",
+    "control": false,
+    "complete": true,
+    "parts": {
+     "context": "v2 (config)",
+     "summary": "handoff (config)",
+     "verification": "yes (caller)",
+     "limits": "no-turn-cap"
+    },
+    "right": 52,
+    "asked": 71,
+    "probes": [
+     {
+      "turn": 71,
+      "asked": 6,
+      "right": 4,
+      "missing": [
+       1,
+       5
+      ]
+     },
+     {
+      "turn": 149,
+      "asked": 13,
+      "right": 9,
+      "missing": [
+       1,
+       5,
+       9,
+       13
+      ]
+     },
+     {
+      "turn": 233,
+      "asked": 22,
+      "right": 17,
+      "missing": [
+       1,
+       5,
+       9,
+       13,
+       17
+      ]
+     },
+     {
+      "turn": 320,
+      "asked": 30,
+      "right": 22,
+      "missing": [
+       1,
+       5,
+       9,
+       13,
+       17,
+       21,
+       25,
+       29
+      ]
+     }
+    ],
+    "turns": 325,
+    "reason": "final",
+    "mainRequests": 325,
+    "mainRequestChars": 25655832,
+    "largestRequestChars": 103477,
+    "firstRequestChars": 19258,
+    "sideCalls": {
+     "digest": 0,
+     "handoff": 88,
+     "other": 0
+    },
+    "sideRequestChars": 1109019
+   }
+  },
+  "proposal": {
+   "part": "context.management",
+   "settings": {
+    "mode": "v2",
+    "summarizeChunkChars": 12000
+   },
+   "version": "a374440f",
+   "change": {
+    "key": "summarizeChunkChars",
+    "from": 6000,
+    "to": 12000
+   }
+  },
+  "workshop": {
+   "name": "setting",
+   "contextManager": {
+    "mode": "v2",
+    "summarizeChunkChars": 12000
+   },
+   "summariser": "ideal",
+   "control": false,
+   "complete": true,
+   "parts": {
+    "context": "v2 (config: settings a374440f)",
+    "summary": "handoff (config)",
+    "verification": "yes (caller)",
+    "limits": "no-turn-cap"
+   },
+   "right": 59,
+   "asked": 59,
+   "probes": [
+    {
+     "turn": 61,
+     "asked": 5,
+     "right": 5,
+     "missing": []
+    },
+    {
+     "turn": 127,
+     "asked": 12,
+     "right": 12,
+     "missing": []
+    },
+    {
+     "turn": 191,
+     "asked": 18,
+     "right": 18,
+     "missing": []
+    },
+    {
+     "turn": 240,
+     "asked": 24,
+     "right": 24,
+     "missing": []
+    }
+   ],
+   "turns": 245,
+   "reason": "final",
+   "mainRequests": 245,
+   "mainRequestChars": 16507013,
+   "largestRequestChars": 89249,
+   "firstRequestChars": 19249,
+   "sideCalls": {
+    "digest": 0,
+    "handoff": 57,
+    "other": 0
+   },
+   "sideRequestChars": 919936
+  },
+  "heldOut": {
+   "reading": "better",
+   "reason": "more at some probe and less at none: the candidate 6/6 13/13 22/22 30/30 against 4/6 9/13 17/22 22/30",
+   "candidate": {
+    "name": "setting",
+    "contextManager": {
+     "mode": "v2",
+     "summarizeChunkChars": 12000
+    },
+    "summariser": "ideal",
+    "control": false,
+    "complete": true,
+    "parts": {
+     "context": "v2 (config: settings a374440f)",
+     "summary": "handoff (config)",
+     "verification": "yes (caller)",
+     "limits": "no-turn-cap"
+    },
+    "right": 71,
+    "asked": 71,
+    "probes": [
+     {
+      "turn": 71,
+      "asked": 6,
+      "right": 6,
+      "missing": []
+     },
+     {
+      "turn": 149,
+      "asked": 13,
+      "right": 13,
+      "missing": []
+     },
+     {
+      "turn": 233,
+      "asked": 22,
+      "right": 22,
+      "missing": []
+     },
+     {
+      "turn": 320,
+      "asked": 30,
+      "right": 30,
+      "missing": []
+     }
+    ],
+    "turns": 325,
+    "reason": "final",
+    "mainRequests": 325,
+    "mainRequestChars": 25889792,
+    "largestRequestChars": 103445,
+    "firstRequestChars": 19258,
+    "sideCalls": {
+     "digest": 0,
+     "handoff": 87,
+     "other": 0
+    },
+    "sideRequestChars": 1633634
+   }
+  },
+  "read": 13,
+  "gate": {
+   "tasks": "G:\\hmh-eval\\part-gate\\tasks",
+   "each": [
+    {
+     "task": "one-evidence-source",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 0,
+      "better": 0,
+      "p": 1,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 658824,
+     "tokensByArm": {
+      "evolved": 312127,
+      "control": 346697
+     },
+     "compactions": {
+      "evolved": 11,
+      "control": 18
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    },
+    {
+     "task": "regex-delimiter",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "0 pairs worse against 1 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 0,
+      "better": 1,
+      "p": 1,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 895954,
+     "tokensByArm": {
+      "evolved": 455788,
+      "control": 440166
+     },
+     "compactions": {
+      "evolved": 0,
+      "control": 0
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    }
+   ],
+   "reading": "kept",
+   "reason": "not worse on 2 task(s); the candidate 767915 tokens against 786863, 11 compactions against 18; 0.98 times the tokens",
+   "tokens": 1554778,
+   "costRatio": 0.975919569226155,
+   "compactions": {
+    "evolved": 11,
+    "control": 18
+   }
+  },
+  "applied": {
+   "at": "2026-12-16T15:01:08.435Z",
+   "part": "context.management",
+   "change": {
+    "key": "summarizeChunkChars",
+    "from": 6000,
+    "to": 12000
+   },
+   "before": {
+    "settings": {},
+    "version": null
+   },
+   "after": {
+    "settings": {
+     "summarizeChunkChars": 12000
+    },
+    "version": "a374440f"
+   },
+   "gate": {
+    "tasks": "G:\\hmh-eval\\part-gate\\tasks",
+    "reading": "kept",
+    "reason": "not worse on 2 task(s); the candidate 767915 tokens against 786863, 11 compactions against 18; 0.98 times the tokens"
+   }
+  }
+ },
+ "said": [
+  "  part maxHandoffChars 8000 -> 16000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part maxHandoffChars 8000 -> 4000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part rebuildsBeforeFresh 4 -> 8: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part rebuildsBeforeFresh 4 -> 2: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part usageTrigger 0.75 -> 0.375: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part keepRecentMessages 8 -> 16: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part keepRecentMessages 8 -> 4: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part storeMaxChars 2000000 -> 4000000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part storeMaxChars 2000000 -> 1000000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part summarizeChunkChars 6000 -> 12000: better on the workshop (more at some probe and less at none: the candidate 5/5 12/12 18/18 24/24 against 4/5 9/12 13/18 18/24)",
+  "  part summarizeChunkChars 6000 -> 3000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part summarizeMaxChars 48000 -> 96000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part summarizeMaxChars 48000 -> 24000: no worse on the workshop (the same at every probe: 4/5 9/12 13/18 18/24)",
+  "  part candidate: summarizeChunkChars 6000 -> 12000 (version a374440f); read on the session held out",
+  "  agentic gate, \"one-evidence-source\": no verdict - 0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 658824 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  agentic gate, \"regex-delimiter\": no verdict - 0 pairs worse against 1 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 895954 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  the gate of the part: kept - not worse on 2 task(s); the candidate 767915 tokens against 786863, 11 compactions against 18; 0.98 times the tokens",
+  "  part-evolution applied: summarizeChunkChars 6000 -> 12000 (settings the defaults -> settings a374440f); hmh evolve --undo-part takes it back",
+  "  part-evolution proposed: keeps more on the session held out: more at some probe and less at none: the candidate 6/6 13/13 22/22 30/30 against 4/6 9/13 17/22 22/30 - a proposal; whether it is applied is for the gate that reads real tasks to say - applied",
+  "  taken back: {\"change\":{\"key\":\"summarizeChunkChars\",\"from\":6000,\"to\":12000},\"now\":{\"settings\":{},\"version\":null}}"
+ ],
+ "runs": [
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": false,
+   "reason": "timeout",
+   "compactions": 11,
+   "context": "v2 (config)",
+   "turns": 17,
+   "maxTurns": 25,
+   "timedOut": true,
+   "promptTokens": 192475,
+   "completionTokens": 3755,
+   "durationMs": 1802635
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 2,
+   "attempt": 0,
+   "passed": false,
+   "reason": "final",
+   "compactions": 6,
+   "context": "v2 (config: settings a374440f)",
+   "turns": 12,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 136531,
+   "completionTokens": 4049,
+   "durationMs": 1083077
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 3,
+   "attempt": 0,
+   "passed": true,
+   "reason": "final",
+   "compactions": 7,
+   "context": "v2 (config)",
+   "turns": 13,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 145245,
+   "completionTokens": 5222,
+   "durationMs": 1443223
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 4,
+   "attempt": 0,
+   "passed": true,
+   "reason": "final",
+   "compactions": 5,
+   "context": "v2 (config: settings a374440f)",
+   "turns": 14,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 166684,
+   "completionTokens": 4863,
+   "durationMs": 1054907
+  },
+  {
+   "task": "regex-delimiter",
+   "arm": "control",
+   "run": 5,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 0,
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 218608,
+   "completionTokens": 4204,
+   "durationMs": 495057
+  },
+  {
+   "task": "regex-delimiter",
+   "arm": "evolved",
+   "run": 6,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 0,
+   "context": "v2 (config: settings a374440f)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 222558,
+   "completionTokens": 4905,
+   "durationMs": 345752
+  },
+  {
+   "task": "regex-delimiter",
+   "arm": "control",
+   "run": 7,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 0,
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 214299,
+   "completionTokens": 3055,
+   "durationMs": 315694
+  },
+  {
+   "task": "regex-delimiter",
+   "arm": "evolved",
+   "run": 8,
+   "attempt": 0,
+   "passed": true,
+   "reason": "turn-valve",
+   "compactions": 0,
+   "context": "v2 (config: settings a374440f)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 223670,
+   "completionTokens": 4655,
+   "durationMs": 371562
+  }
+ ],
+ "contextManager": {
+  "mode": "v2",
+  "summarizeChunkChars": 12000
+ },
+ "takenBack": {
+  "change": {
+   "key": "summarizeChunkChars",
+   "from": 6000,
+   "to": 12000
+  },
+  "now": {
+   "settings": {},
+   "version": null
+  }
+ }
+}

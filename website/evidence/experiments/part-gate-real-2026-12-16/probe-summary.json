@@ -1,0 +1,43 @@
+{
+ "startedAt": "2026-12-16T12:59:42.414Z",
+ "finishedAt": "2026-12-16T13:04:33.273Z",
+ "durationMs": 290858,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "default",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks-probe",
+ "maxTokens": 2000000,
+ "repeats": 1,
+ "mode": "probe",
+ "probeRun": {
+  "passed": true,
+  "tokens": 247903,
+  "fault": null,
+  "reason": "turn-valve",
+  "compactions": 0
+ },
+ "outcome": null,
+ "said": [],
+ "runs": [
+  {
+   "task": "regex-delimiter",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": true,
+   "reason": "turn-valve",
+   "compactions": 0,
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 242764,
+   "completionTokens": 5139,
+   "durationMs": 289471
+  }
+ ],
+ "contextManager": {
+  "mode": "v2"
+ },
+ "takenBack": null
+}
