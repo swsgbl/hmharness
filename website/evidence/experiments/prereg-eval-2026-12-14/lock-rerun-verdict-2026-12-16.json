@@ -1,0 +1,219 @@
+{
+ "tasks": [
+  {
+   "task": "archive-readers",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "baseline-outage-stop",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "canary-trial",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "config-bom",
+   "runs": 5,
+   "passes": 4,
+   "rate": 0.8,
+   "shrunk": 0.7142857142857143,
+   "class": "middle"
+  },
+  {
+   "task": "console-code-page",
+   "runs": 5,
+   "passes": 2,
+   "rate": 0.4,
+   "shrunk": 0.42857142857142855,
+   "class": "middle"
+  },
+  {
+   "task": "extension-icons",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "finetune-gate-decisions",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "first-provider-route",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "fossil-provider",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "lock-being-rewritten",
+   "runs": 5,
+   "passes": 3,
+   "rate": 0.6,
+   "shrunk": 0.5714285714285714,
+   "class": "middle"
+  },
+  {
+   "task": "object-arguments-only",
+   "runs": 4,
+   "passes": 3,
+   "rate": 0.75,
+   "shrunk": 0.6666666666666666,
+   "class": "middle"
+  },
+  {
+   "task": "one-evidence-source",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "paired-exact-tail",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "redact-before-cut",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "refuse-missing-argument",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "regex-delimiter",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "report-second-count",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "rollback-reaches-canary",
+   "runs": 5,
+   "passes": 2,
+   "rate": 0.4,
+   "shrunk": 0.42857142857142855,
+   "class": "middle"
+  },
+  {
+   "task": "sanitize-username",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  },
+  {
+   "task": "session-order",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "skill-list-location",
+   "runs": 5,
+   "passes": 3,
+   "rate": 0.6,
+   "shrunk": 0.5714285714285714,
+   "class": "middle"
+  },
+  {
+   "task": "stale-dedup",
+   "runs": 5,
+   "passes": 1,
+   "rate": 0.2,
+   "shrunk": 0.2857142857142857,
+   "class": "middle"
+  },
+  {
+   "task": "tunnel-retry-policy",
+   "runs": 5,
+   "passes": 0,
+   "rate": 0,
+   "shrunk": 0.14285714285714285,
+   "class": "floor"
+  },
+  {
+   "task": "unfinished-run",
+   "runs": 5,
+   "passes": 5,
+   "rate": 1,
+   "shrunk": 0.8571428571428571,
+   "class": "ceiling"
+  }
+ ],
+ "headroom": {
+  "passRate": 0.6554621848739496,
+  "upperBound": 0.6950227546317436,
+  "headroom": 0.30497724536825643,
+  "enough": true
+ },
+ "kept": [
+  "canary-trial",
+  "config-bom",
+  "console-code-page",
+  "lock-being-rewritten",
+  "object-arguments-only",
+  "one-evidence-source",
+  "paired-exact-tail",
+  "redact-before-cut",
+  "rollback-reaches-canary",
+  "session-order",
+  "skill-list-location",
+  "stale-dedup"
+ ],
+ "runs": 4,
+ "verdict": "run",
+ "reason": "12 tasks enter stage 1 with 4 runs each arm"
+}
