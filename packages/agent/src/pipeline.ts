@@ -150,10 +150,11 @@ export async function runPipeline(opts: PipelineOptions): Promise<PipelineReport
   const startedAt = new Date().toISOString();
 
   const runStage = async (stage: StageRole, attempt: number, directive: string): Promise<StageRecord> => {
-    // maxTurns is only a soft checkpoint in the kernel loop - the HARD caps
-    // are maxTotalTurns (clamped to this stage's remaining budget share) and
-    // a tightened idle detector, so one rambling stage cannot eat the whole
-    // pipeline budget (real smoke: review burned 47 turns without them).
+    // Both are caps in the kernel loop (maxTurns since 2026-12-16; until then
+    // only maxTotalTurns was): the smaller of the stage's own number and its
+    // remaining budget share, with a tightened idle detector, so one rambling
+    // stage cannot eat the whole pipeline budget (real smoke: review burned 47
+    // turns without them).
     const remaining = Math.max(1, totalBudget - spent);
     const r = await run({
       provider: opts.provider,

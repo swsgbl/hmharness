@@ -15,8 +15,9 @@ import { readNotes, sessionGetsCanary } from '@hmharness/evolution';
  *  despite a 300 ms timeout), and three tests here used to spend that long
  *  EACH - which is what set the wall-clock time of the whole suite.
  *    fail:  every request gets HTTP 401 - not retried, the task fails at once
- *    call:  the first request that carries tools gets one call to it, then 'done' */
-async function standInModel(opts: { fail?: boolean; call?: Tool } = {}): Promise<{ url: string; close(): Promise<void> }> {
+ *    call:  each request that carries tools gets one call to it until it has
+ *           been answered `times` times (1 unless given), then 'done' */
+async function standInModel(opts: { fail?: boolean; call?: Tool; times?: number } = {}): Promise<{ url: string; close(): Promise<void> }> {
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => { void handle(req, res); });
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let body = '';
@@ -26,8 +27,8 @@ async function standInModel(opts: { fail?: boolean; call?: Tool } = {}): Promise
     const parsed = JSON.parse(body) as { messages?: ChatMessage[]; tools?: unknown[]; stream?: boolean };
     const messages = parsed.messages ?? [];
     const withTools = (parsed.tools ?? []).length > 0;
-    const answered = messages.slice(messages.map((m) => m.role).lastIndexOf('user') + 1).some((m) => m.role === 'tool');
-    const call = opts.call && withTools && !answered ? [{ id: 'call_1', type: 'function' as const, function: { name: opts.call.name, arguments: '{}' } }] : undefined;
+    const answered = messages.slice(messages.map((m) => m.role).lastIndexOf('user') + 1).filter((m) => m.role === 'tool').length;
+    const call = opts.call && withTools && answered < (opts.times ?? 1) ? [{ id: `call_${answered + 1}`, type: 'function' as const, function: { name: opts.call.name, arguments: '{}' } }] : undefined;
     const text = call ? null : 'done';
     // the runner streams; answer in whichever form the request asked for
     if (parsed.stream) {
@@ -140,6 +141,27 @@ test('trajectory wiring: runAgentTask leaves a typed, replayable trajectory even
     process.env.HMH_HOME = prevHome;
     await model.close();
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('a session is not capped by the config\'s maxTurns; a caller that names a cap for its own run is stopped there (the loop read no cap until 2026-12-16)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hmh-turncap-'));
+  const prevHome = process.env.HMH_HOME;
+  process.env.HMH_HOME = home;
+  const tick: Tool = { name: 'tick', description: 'a tool that does nothing', parameters: { type: 'object', properties: {} }, async execute() { return { output: 'ok' }; } };
+  // a model that calls the tool forty times, then answers
+  const model = await standInModel({ call: tick, times: 40 });
+  try {
+    const cfg = { ...defaultConfig(), provider: providerFor(model.url), maxTurns: 2 };
+    const free = await runAgentTask({ task: 'keep working', registry: registryWith(tick), cfg, yes: true, events: {} } as never);
+    assert.deepEqual([free.reason, free.turns], ['final', 41], 'forty tool calls and the answer: the config\'s number (2 here) is not a cap on a session');
+    const capped = await runAgentTask({ task: 'keep working', registry: registryWith(tick), cfg, yes: true, events: {}, maxTurns: 3 } as never);
+    assert.deepEqual([capped.reason, capped.turns], ['turn-valve', 3], 'the caller named three: the run stopped there');
+    assert.match(capped.text, /Turn limit reached \(3 turns\)/);
+  } finally {
+    process.env.HMH_HOME = prevHome;
+    await model.close();
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 });
 

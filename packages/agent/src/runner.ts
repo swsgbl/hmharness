@@ -414,6 +414,14 @@ export interface AgentTaskOptions {
    *  are not part of what is being measured, and they were ending up in the
    *  transcript. Default: inherit, as every interactive surface does. */
   inheritInstructions?: boolean;
+  /** A hard cap on this run's turns, for a caller that runs a task on its
+   *  own behalf and has bounded it itself - the agentic bench's driver, for a
+   *  task that declares one: the run ends with reason "turn-valve" when it is
+   *  reached. Absent: no cap. A session a person drives is not capped, and
+   *  the config's `maxTurns` is not a cap on a session: since the hard cap
+   *  became a checkpoint (kernel window.ts) it was passed here and read by
+   *  nobody (2026-12-16). */
+  maxTurns?: number;
 }
 
 /** The conversation after a task: what was there before, the user's line, and
@@ -599,7 +607,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     messages,
     ctx,
     signal: opts.signal,
-    maxTurns: cfg.maxTurns,
+    // the cap is the caller's when it named one (AgentTaskOptions.maxTurns); the config's number is not a cap on a session
+    maxTurns: opts.maxTurns,
     maxContextChars: cfg.maxContextChars,
     summarizeContext,
     contextManager,

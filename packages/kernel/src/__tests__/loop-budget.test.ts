@@ -112,6 +112,41 @@ test('hard turn valve: safety cap stops even if the model keeps calling tools', 
   assert.match(result.text, /Turn limit reached/);
 });
 
+test('maxTurns is the cap it always said it was: a caller that names it is stopped there, one that names nothing is not (until 2026-12-16 nobody read it)', async () => {
+  const ok = { name: 'ok', description: 'ok', parameters: { type: 'object' as const, properties: {} },
+    async execute() { return { output: 'ok' }; },
+  };
+  const broken = { name: 'broken', description: 'always fails', parameters: { type: 'object' as const, properties: {} },
+    async execute() { return { output: 'error: something broke', isError: true }; },
+  };
+  const call = (id: string, name: string) => ({ message: { role: 'assistant' as const, content: null, tool_calls: [{ id, type: 'function' as const, function: { name, arguments: '{}' } }] }, usage: { prompt_tokens: 10, completion_tokens: 5 } });
+  let calls = 0;
+  // a model that never stops calling tools: only a cap or idle detection ends it
+  const runaway = async () => call(`c${++calls}`, 'broken');
+  const run = (extra: Record<string, unknown>) => runLoop({ provider: glmWindow, registry: { toOpenAITools: () => [], get: () => broken } as never, messages: [{ role: 'user', content: 'go' }], ctx: { cwd: '.', home: '.' }, chatImpl: runaway, maxIdleTurns: 6, ...extra });
+  calls = 0;
+  const capped = await run({ maxTurns: 3 });
+  assert.deepEqual([capped.reason, capped.turns, calls], ['turn-valve', 3, 3], 'three turns, then the valve: the fourth model call is never made');
+  assert.match(capped.text, /Turn limit reached \(3 turns\)/);
+  calls = 0;
+  const both = await run({ maxTurns: 5, maxTotalTurns: 2 });
+  assert.deepEqual([both.reason, both.turns, calls], ['turn-valve', 2, 2], 'the cap under its two names: the smaller is the cap');
+  calls = 0;
+  assert.deepEqual([(await run({ maxTurns: 2.9 })).turns, calls], [2, 2], 'a fraction is a whole number of turns, rounded down');
+  for (const notACap of [0, -3, NaN, Infinity, undefined]) {
+    calls = 0;
+    const free = await run({ maxTurns: notACap });
+    assert.deepEqual([free.reason, free.turns, calls], ['idle', 6, 6], `maxTurns ${String(notACap)} is no cap: the run goes on until idle detection stops it`);
+  }
+  // the turn checkpoint, met while a cap is in force, no longer tells the model there is no turn limit
+  calls = 0;
+  const seen: string[] = [];
+  const toTheCap = await runLoop({ provider: glmWindow, registry: { toOpenAITools: () => [], get: () => ok } as never, messages: [{ role: 'user', content: 'go' }], ctx: { cwd: '.', home: '.' }, chatImpl: async (_cfg: unknown, msgs: ChatMessage[]) => { seen.push(msgs.map((m) => String(m.content ?? '')).join('\n')); return call(`c${++calls}`, 'ok'); }, maxTurns: 41 });
+  assert.deepEqual([toTheCap.reason, toTheCap.turns], ['turn-valve', 41]);
+  const note = seen.find((t) => t.includes('turn checkpoint'));
+  assert.ok(note && note.includes('You have been working for 40 turns of the 41 this run may take') && !note.includes('there is no turn limit'), 'said at the checkpoint (40 for this window): ' + String(note));
+});
+
 test('idle detection: 15 consecutive all-fail turns stops the loop (stuck agent)', async () => {
   // A tool that ALWAYS fails → idle detector should stop after 15 turns
   const brokenTool = { name: 'broken', description: 'always fails', parameters: { type: 'object' as const, properties: {} },

@@ -177,7 +177,19 @@ export async function runLoop(opts: {
   registry: RegistryLike;
   messages: ChatMessage[];
   ctx: ToolContext;
+  /** A hard cap on this run's turns, for a caller that runs the loop on its
+   *  own behalf - a bench case, a sub-agent, a timed task: when it is
+   *  reached the loop stops with reason "turn-valve", and what was built is
+   *  kept. Absent: no cap. A session ends on a final answer, on idle
+   *  detection or at the token valve, and the turn checkpoints only nudge.
+   *  Until 2026-12-16 this was declared and read by nobody: every caller
+   *  that passed it got an uncapped run, and the agentic bench's records
+   *  said a limit that was not in force (31 of 74 runs of its first round
+   *  went over the limit they were recorded with, the longest at 110 turns). */
   maxTurns?: number;
+  /** The same cap under its older name (the pipeline passes both): the
+   *  smaller of the two is the cap. */
+  maxTotalTurns?: number;
   /** AbortSignal: when fired, the loop stops and returns with reason
    *  "interrupted" - at the next turn boundary, or right away if the model
    *  call is in flight (the call is cut and the stop is honoured at once).
@@ -208,10 +220,6 @@ export async function runLoop(opts: {
    *  reported on `events.onCompaction`. Absent -> the legacy prune, and the
    *  digest hook above when there is one. */
   contextManager?: ContextManager;
-  /** Hard total turn cap — override for testing (default: unlimited; the
-   *  loop stops on idle detection, not turn count — Codex-style
-   *  fire-and-forget for long-running development tasks). */
-  maxTotalTurns?: number;
   /** Idle detection: consecutive turns with zero successful tool calls
    *  before the loop concludes the agent is stuck (default: 15). */
   maxIdleTurns?: number;
@@ -238,7 +246,9 @@ export async function runLoop(opts: {
   // answer, goes idle (no successful tool calls for N turns), or hits a
   // very generous token valve. Soft checkpoint nudges remain as guidance.
   const softTurnLimit = adaptiveMaxTurns(provider);
-  const hardTurnLimit = opts.maxTotalTurns ?? Infinity; // no cap by default
+  // the cap, when the caller named one for its own run: a whole number of turns above 0; anything else is no cap
+  const capOf = (n: number | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity);
+  const hardTurnLimit = Math.min(capOf(opts.maxTurns), capOf(opts.maxTotalTurns)); // no cap unless a caller named one
   const maxIdle = opts.maxIdleTurns ?? 15; // stuck detector
   const hardTokenLimit = opts.maxTotalTokens ?? 50_000_000;
   const budget = opts.maxContextChars ?? adaptiveContextChars(provider);
@@ -350,12 +360,15 @@ export async function runLoop(opts: {
       }
     }
 
-    // Soft turn checkpoint: at the adaptive limit, nudge to conclude — but
-    // the model can keep working if it's mid-task (no cap, fire-and-forget).
+    // Soft turn checkpoint: at the adaptive limit, nudge to conclude - but
+    // the model can keep working if it's mid-task when no cap was named;
+    // with one in force the note says how many turns the run may take.
     if (turn === softTurnLimit || (turn > softTurnLimit && turn % softTurnLimit === 0)) {
       say({
         role: 'system',
-        content: `[turn checkpoint] You have been working for ${turn} turns. If the task is substantially complete, give your final answer. If not, continue — there is no turn limit; work until done.`,
+        content: Number.isFinite(hardTurnLimit)
+          ? `[turn checkpoint] You have been working for ${turn} turns of the ${hardTurnLimit} this run may take. If the task is substantially complete, give your final answer; if not, finish what is under way and answer with what was done and what remains.`
+          : `[turn checkpoint] You have been working for ${turn} turns. If the task is substantially complete, give your final answer. If not, continue — there is no turn limit; work until done.`,
       });
     }
 
