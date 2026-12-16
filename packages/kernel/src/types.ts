@@ -137,10 +137,12 @@ export interface HmhConfig {
      *  the legacy path writes whenever its context is compacted. The default asks for at
      *  most 120 words of kept facts. */
     digestPrompt?: string;
-    /** The system prompt of the handoff hook. The default asks for fixed sections. */
+    /** The system prompt of the handoff hook. The default asks for fixed sections - for the handoff written again whole, and for one section more when a section fits beside the handoff that stands. */
     handoffPrompt?: string;
     /** The most a handoff may be, in chars (default 8,000). */
     maxHandoffChars?: number;
+    /** The most one appended section of the handoff is, in chars (default 8,000 - the handoff's own cap, so every write after the first writes the handoff again whole). Lower, a write adds one section about what was evicted since while a section fits beside the handoff that stands. */
+    handoffSectionChars?: number;
     /** A fresh window opens after the handoff has been rebuilt this many times (default 4). */
     rebuildsBeforeFresh?: number;
     /** The share of the model's window at which the usage the provider reports starts a compaction (default 0.75). */

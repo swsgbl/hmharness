@@ -90,7 +90,7 @@ test('hmh evolve with evolution.parts set, on the second context manager: the se
   assert.deepEqual(line.proposal.settings, { summarizeChunkChars: 12_000 });
   assert.equal(line.proposal.version, contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 }));
   assert.deepEqual([line.incumbent.settings, line.incumbent.version], [{}, null]);
-  assert.equal(line.read, 13, 'every neighbour of the setting in force');
+  assert.equal(line.read, 14, 'every neighbour of the setting in force');
   assert.deepEqual([line.workshop.inForce.right, line.workshop.inForce.asked, line.workshop.candidate.right], [44, 59, 59]);
   assert.deepEqual([line.heldOut.reading, line.heldOut.inForce.right, line.heldOut.inForce.asked, line.heldOut.candidate.right], ['better', 52, 71, 71]);
   // the cycle's own log keeps it too, and the configuration is as it was: this step proposes
