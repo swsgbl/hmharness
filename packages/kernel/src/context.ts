@@ -23,8 +23,49 @@ export const textOf = (written: ContextWrite): string => (typeof written === 'st
 
 export const DEFAULT_CONTEXT_CHARS = 160_000;
 
+/** What a message costs a transcript, in chars: its content, and each of its tool calls as the model made it - its name and its arguments - with a fixed allowance for the call's own scaffolding. Until 2026-12-17 a call was 80 chars whatever it held: on the first real reading the arguments were 29 to 49 percent of all that the tools put into a transcript (edit_file and write_file), 6,000 to 16,000 chars a run, and no pass saw any of it. */
+export const TOOL_CALL_OVERHEAD_CHARS = 80;
 export function transcriptChars(messages: ChatMessage[]): number {
-  return messages.reduce((n, m) => n + (m.content?.length ?? 0) + (m.tool_calls?.length ?? 0) * 80, 0);
+  return messages.reduce((n, m) => n + (m.content?.length ?? 0) + (m.tool_calls ?? []).reduce((k, c) => k + TOOL_CALL_OVERHEAD_CHARS + (c.function.name?.length ?? 0) + (c.function.arguments?.length ?? 0), 0), 0);
+}
+
+/** The most of any one string argument that an old call keeps in the view. */
+export const CALL_ARGUMENT_KEEP_CHARS = 400;
+
+/** A tool call's arguments as an old call keeps them in the view: every string value longer than CALL_ARGUMENT_KEEP_CHARS is its head and a note of how much went. Only arguments that parse as an object are cut, and what comes back is a whole object still; anything else comes back as it went in. */
+export function shortArguments(args: string, keep = CALL_ARGUMENT_KEEP_CHARS): string {
+  let parsed: unknown;
+  try { parsed = JSON.parse(args); } catch { return args; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return args;
+  let cut = false;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof value === 'string' && value.length > keep) {
+      out[key] = `${value.slice(0, keep)}…[${value.length - keep} chars left out]`;
+      cut = true;
+    } else out[key] = value;
+  }
+  return cut ? JSON.stringify(out) : args;
+}
+
+/** The calls of the messages that may be shortened, oldest first, until the view is within its budget. Returns how many calls were cut - what a pass has to show for itself. What a pass could not move until 2026-12-17: a call's arguments are no tool output, and a large one, counted as it is, is weight that stays in the tail until the turn is over. */
+export function shortenCalls(out: ChatMessage[], may: (i: number) => boolean, over: () => boolean): number {
+  let shortened = 0;
+  for (let i = 0; i < out.length && over(); i++) {
+    const m = out[i];
+    if (m.role !== 'assistant' || !m.tool_calls?.length || !may(i)) continue;
+    out[i] = {
+      ...m,
+      tool_calls: m.tool_calls.map((c) => {
+        if (typeof c.function.arguments !== 'string') return c;
+        const args = shortArguments(c.function.arguments);
+        if (args === c.function.arguments) return c;
+        shortened++;
+        return { ...c, function: { ...c.function, arguments: args } };
+      }),
+    };
+  }
+  return shortened;
 }
 
 /** Messages too old to prune - keep the opening (system+task) and the tail. */
@@ -70,6 +111,8 @@ export function compactMessages(messages: ChatMessage[], budget = DEFAULT_CONTEX
     if (keep.has(i) || out[i].role !== 'tool') continue;
     out[i] = { ...out[i], content: headstone(String(out[i].content ?? '')) };
   }
+  // still over: what the old calls asked for
+  shortenCalls(out, (i) => !keep.has(i), () => transcriptChars(out) > budget);
   return out;
 }
 
@@ -91,6 +134,8 @@ export function compactWithEvictions(messages: ChatMessage[], budget = DEFAULT_C
     evicted += out[i].content?.length ?? 0;
     out[i] = { ...out[i], content: headstone(String(out[i].content ?? '')) };
   }
+  // still over: what the old calls asked for - nothing of it is evicted output, and the summariser is shown none of it
+  shortenCalls(out, (i) => !keep.has(i), () => transcriptChars(out) > budget);
   return { messages: out, evictedChars: evicted };
 }
 
