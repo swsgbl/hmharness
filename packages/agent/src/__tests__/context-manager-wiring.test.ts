@@ -58,7 +58,8 @@ async function scriptedModel(steps: Step[], handoff = 'HANDOFF: the first read i
     const messages = parsed.messages ?? [];
     if (!(parsed.tools ?? []).length) {
       side.push(messages);
-      const askedForHandoff = messages.some((m) => m.role === 'user' && String(m.content ?? '').startsWith('REMOVED FROM THE CONVERSATION'));
+      // a handoff is asked for in the kernel's words; a merge - one stands already - is asked with the one before on top, so the words are not at the start
+      const askedForHandoff = messages.some((m) => m.role === 'user' && String(m.content ?? '').includes('REMOVED FROM THE CONVERSATION'));
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: askedForHandoff ? handoff : 'ok' }, finish_reason: 'stop' }] }));
       return;
@@ -94,10 +95,10 @@ async function scriptedModel(steps: Step[], handoff = 'HANDOFF: the first read i
 
 const cfgFor = (baseUrl: string, contextManager: HmhConfig['contextManager']): HmhConfig => ({ ...defaultConfig(), provider: { baseUrl, apiKey: 'k', model: 'm', timeoutMs: 20_000 } as ProviderConfig, maxContextChars: 30_000, contextManager });
 const reg = (): Registry => { const r = new Registry(); for (const t of baseTools) r.register(t); r.register(big); return r; };
-/** five large reads, one a turn: by the sixth request the first of them is old enough to be evicted */
+/** five large reads, one a turn: the first of them goes on the third request, one more on each after */
 const reads = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ call: 'big', args: { n: i + 1 } }));
 const content = (m: ChatMessage): string => (typeof m.content === 'string' ? m.content : '');
-const handoffRequests = (side: ChatMessage[][]): ChatMessage[][] => side.filter((ms) => ms.some((m) => m.role === 'user' && content(m).startsWith('REMOVED FROM THE CONVERSATION')));
+const handoffRequests = (side: ChatMessage[][]): ChatMessage[][] => side.filter((ms) => ms.some((m) => m.role === 'user' && content(m).includes('REMOVED FROM THE CONVERSATION')));
 
 async function withTempHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
   const home = await mkdtemp(join(tmpdir(), 'hmh-cm-'));
@@ -134,20 +135,20 @@ test('runner with contextManager v2: the handoff is written by the chat route, r
       assert.match(content(asked[0]![1]!), /^REMOVED FROM THE CONVERSATION, oldest first/);
       // the store keeps the whole output; the hook is shown its head and its tail - the error at the end of a long output is what a handoff must not miss
       assert.ok(asked[0]![1]!.content!.endsWith('--- #1\n' + first.slice(0, 4_500) + '\n…[6006 chars left out]…\n' + first.slice(-1_500)), 'the first output, head and tail, not only a head of it');
-      // the sixth request is asked on a fresh window: the handoff, the list of what can be fetched back, the recent reads - and no placeholder
+      // from the third request on, one read goes a turn - the tail gives up its oldest now that it is over the budget by itself (2026-12-16) - and the fourth rebuild opens a fresh window: the sixth request is asked on the handoff, the list of what can be fetched back, and the last eight messages, the placeholders in them included
       const sixth = model.seen[5]!;
       assert.ok(sixth.some((m) => content(m) === `${HANDOFF_MARK}\nHANDOFF: the first read is done`), 'the handoff the model wrote is in the view');
       assert.ok(sixth.some((m) => content(m).startsWith(FRESH_NOTE_MARK)), 'with the instruction to read again and go on - a message of its own, so the pass inside the window leaves it standing');
-      assert.ok(sixth.some((m) => content(m) === `${INDEX_MARK}\n#1 big {"n":1}: ${first.slice(0, 100)}`), 'the one output that can be fetched back, by its number, with what asked for it and its first line');
-      assert.ok(!sixth.some((m) => content(m).startsWith('[earlier tool output')), 'the placeholders went with the window');
+      const index = sixth.find((m) => content(m).startsWith(INDEX_MARK))!;
+      assert.ok(content(index).includes(`#1 big {"n":1}: ${first.slice(0, 100)}`), 'the first output, by its number, with what asked for it and its first line');
+      assert.match(content(index).split('\n').filter(Boolean).at(-1)!, /^#4 big /, 'the newest of the four that went is listed last');
+      assert.deepEqual(sixth.filter((m) => content(m).startsWith('[earlier tool output')).length, 3, 'the three placeholders inside the last eight messages stay; the first went with the window');
+      assert.ok(content(sixth.at(-1)!).startsWith('BIG 5 '), 'and the latest read is whole');
       // the seventh request carries what the recall returned: the whole first output, back next to the reads kept
       assert.ok(model.seen[6]!.some((m) => m.role === 'tool' && content(m) === first), 'the first output is back in full');
-      // the run's record says what happened
+      // the run's record says what happened: four passes, a read each, the view within the budget after every one - the window on the fourth - and one more pass on the seventh request, where the recalled text is over the budget again
       const events = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted');
-      assert.ok(events.length >= 1, 'the compaction is on the record');
-      assert.equal(events[0]!.payload.reason, 'budget');
-      assert.equal(events[0]!.payload.evicted, 1);
-      assert.equal(events[0]!.payload.fresh, true);
+      assert.deepEqual(events.map((e) => [e.payload.turn, e.payload.reason, e.payload.evicted, e.payload.fresh]), [[3, 'budget', 1, false], [4, 'budget', 1, false], [5, 'budget', 1, false], [6, 'budget', 1, true], [7, 'budget', 1, false]]);
       assert.equal(events[0]!.payload.handoffChars, 'HANDOFF: the first read is done'.length);
       // the thread a follow-up continues from: the head, the handoff, and the recalled text
       assert.ok(r.messages[0]!.role === 'system');
@@ -188,8 +189,11 @@ test('runner: the handoff hook is asked in the user\'s own words when the config
     try {
       await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2', handoffPrompt: 'MY OWN HANDOFF RULES', rebuildsBeforeFresh: 50 }), yes: true, events: {} });
       const asked = handoffRequests(model.side);
-      assert.equal(asked.length, 1);
-      assert.equal(content(asked[0]![0]!), 'MY OWN HANDOFF RULES', 'the system prompt is the one from the config, nothing added');
+      // a read goes on each of four turns now that the tail gives up its oldest, and each is written up in the user's words
+      assert.equal(asked.length, 4);
+      for (const a of asked) assert.equal(content(a[0]!), 'MY OWN HANDOFF RULES', 'the system prompt is the one from the config, nothing added');
+      assert.match(content(asked[0]![1]!), /^REMOVED FROM THE CONVERSATION/);
+      assert.match(content(asked[1]![1]!), /^PREVIOUS HANDOFF:\nHANDOFF: the first read is done\n\nREMOVED FROM THE CONVERSATION/, 'the second is asked to merge with the one before');
     } finally { await model.close(); }
   });
 });

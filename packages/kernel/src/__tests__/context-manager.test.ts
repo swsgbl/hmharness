@@ -12,7 +12,11 @@ import type { ChatMessage } from '../types.ts';
 // What the numbers below rest on: the head (system + task) is 90 chars; a
 // turn of `chars` counts chars + 90 on the wire (80 for its call); a
 // placeholder is 304; what is protected is every system message before the
-// first user message, that user message, and the last eight messages.
+// first user message, that user message, and the last eight messages - until
+// those eight are over the budget by themselves: then their oldest outputs go
+// too, and only the latest turn's results stay whole (2026-12-16; before it
+// the eight stayed whatever their size, and the model was asked on more than
+// the budget).
 const BUDGET = 20_000;
 const WIDE = 30_000;
 const OUTPUT = 5_000;
@@ -63,21 +67,25 @@ test('under the budget the same array comes back, and nothing is reported', asyn
   assert.equal(r.working, undefined);
 });
 
-test('over the budget the oldest unprotected outputs are replaced, each with a number, and the whole text is held', async () => {
+test('over the budget the oldest outputs are replaced, each with a number, the whole text is held - and a tail that is over the budget by itself gives up its oldest, the latest turn kept whole', async () => {
   const m = new ContextManager();
   const messages = transcript(6);
   const r = await m.step({ messages, budgetChars: BUDGET, turn: 3 });
-  assert.deepEqual(placeholdersOf(r.messages), [1, 2]);
+  // two go from outside the tail; the last eight messages still hold four outputs and their calls, more than the budget: the oldest of them goes too, and then it fits
+  assert.deepEqual(placeholdersOf(r.messages), [1, 2, 3]);
   assert.equal(r.messages[0]!.content, SYSTEM);
   assert.equal(r.messages[1]!.content, TASK);
   // the head is kept, after a line that says how to fetch the rest
   assert.match(String(r.messages[3]!.content), /^\[earlier tool output #1, [^\n]*recall_context[^\n]*\nresult 0: x{20}/);
-  assert.equal(m.held, 2);
+  assert.equal(m.held, 3);
   assert.equal(m.answer({ id: 1 }), messages[3]!.content);
   assert.equal(m.answer({ id: 2 }), messages[5]!.content);
-  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_630, charsAfter: 21_218, evicted: [1, 2], handoffChars: null, fresh: false });
+  assert.equal(m.answer({ id: 3 }), messages[7]!.content);
+  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_630, charsAfter: 16_512, evicted: [1, 2, 3], handoffChars: null, fresh: false });
   assert.equal(r.working, undefined);
-  assert.ok(transcriptChars(r.messages) > BUDGET, 'pruning ran out of what it may take: the last eight messages stay');
+  assert.equal(transcriptChars(r.messages), r.event!.charsAfter, 'within the budget: the model is not asked on more than it');
+  // and what the last turn asked for is whole
+  assert.equal(r.messages[13]!.content, messages[13]!.content);
   pairsHold(r.messages);
 });
 
@@ -90,8 +98,26 @@ test('a second pass over the same transcript evicts nothing new and keeps the nu
   assert.equal(again.messages, working, 'and the transcript comes back as it is');
   working.push(...turn(6), ...turn(7), ...turn(8), ...turn(9));
   const grown = await m.step({ messages: working, budgetChars: BUDGET });
-  assert.deepEqual(placeholdersOf(grown.messages), [1, 2, 3, 4, 5, 6]);
-  assert.equal(m.held, 6);
+  // six from outside the tail, and the oldest of the tail: the latest turn is kept whole
+  assert.deepEqual(placeholdersOf(grown.messages), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(m.held, 7);
+});
+
+test('a tail over the budget by itself gives up its oldest outputs until the view is within the budget; the latest turn is asked on whole, and the hook hears of everything that went', async () => {
+  const { calls, hook } = hookThatCounts();
+  const m = new ContextManager({}, hook);
+  const messages = transcript(8, 7_000);
+  // 56,810 chars under a budget of 20,000: four go from outside the tail, and the tail - four outputs and their calls - is over the budget by itself: two more go from inside it
+  const r = await m.step({ messages, budgetChars: BUDGET, turn: 9 });
+  assert.deepEqual(r.event, { turn: 9, reason: 'budget', charsBefore: 56_810, charsAfter: 16_627, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false });
+  // 16,574 of transcript and the handoff's note on top (53): within the budget
+  assert.equal(transcriptChars(r.messages), 16_627);
+  assert.deepEqual(calls, [{ previous: null, ids: [1, 2, 3, 4, 5, 6] }], 'the hook is shown the tail\u2019s two with the other four');
+  // the latest turn: whole, and the one before it too (a line up: the handoff's note was placed after the task)
+  assert.equal(r.messages.at(-1)!.content, messages[17]!.content);
+  assert.equal(r.messages.at(-3)!.content, messages[15]!.content);
+  for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(m.answer({ id }), messages[1 + id * 2]!.content);
+  pairsHold(r.messages);
 });
 
 test('the handoff is written from what was evicted, placed after the first user message, and merged on the next pass', async () => {
@@ -301,27 +327,30 @@ test('the kept tail begins at a turn boundary: never with a result whose call wa
   pairsHold(r.working!);
 });
 
-test('no handoff, no fresh window: without a hook the manager only prunes, however little that does', async () => {
+test('no handoff, no fresh window: without a hook the manager only prunes - and brings the view within the budget, the tail included', async () => {
   const m = new ContextManager({ rebuildsBeforeFresh: 1 });
   const working = transcript(6);
   for (let i = 6; i < 18; i += 4) {
     const r = await m.step({ messages: working, budgetChars: BUDGET });
     assert.equal(r.working, undefined);
-    assert.ok(transcriptChars(r.messages) > BUDGET, 'the last eight messages are more than the budget');
+    assert.equal(transcriptChars(r.messages), r.event?.charsAfter ?? transcriptChars(r.messages));
+    assert.ok(transcriptChars(r.messages) <= BUDGET, `within the budget (${transcriptChars(r.messages)}), the last eight messages included`);
     working.push(...turn(i), ...turn(i + 1), ...turn(i + 2), ...turn(i + 3));
   }
   assert.equal(m.freshWindows, 0);
   assert.equal(m.handoff, null);
 });
 
-test('a tail that is large by itself: the window opens because pruning cannot bring the transcript down, once a turn, never twice', async () => {
+test('a turn whose own results are over the budget: everything older goes, the tail included, and the window opens because pruning still cannot bring the transcript down - once a turn, never twice', async () => {
   // the hook is shown everything at once here: what is left for the passes after has its own test
   const m = new ContextManager({ summarizeMaxChars: 200_000 }, async () => 'HANDOFF');
   const working = transcript(10, 20_000);
   const r = await m.step({ messages: working, budgetChars: BUDGET });
-  assert.equal(r.event?.fresh, true, 'the first rebuild already: nothing more could be evicted');
-  assert.deepEqual(r.event?.evicted, [1, 2, 3, 4, 5, 6]);
-  assert.ok(r.event!.charsAfter >= 80_484 && r.event!.charsAfter > BUDGET, `and still over the budget: said as it is (${r.event!.charsAfter})`);
+  // nine outputs of 20,000 under a budget of 20,000: the six outside the tail, then three inside it; the tenth is the latest turn's, and stays whole
+  assert.deepEqual(r.event?.evicted, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.ok(r.event!.charsAfter >= 22_000 && r.event!.charsAfter > BUDGET, `and still over the budget after the window - one output is a budget by itself - said as it is (${r.event!.charsAfter})`);
+  // that is the one case left where pruning cannot bring the transcript down
+  assert.equal(r.event?.fresh, true, 'the window opens');
   assert.equal(m.freshWindows, 1);
   assert.equal(r.working?.length, 13);
   // the same transcript again: still over the budget, nothing more to take - nothing reported
@@ -330,13 +359,15 @@ test('a tail that is large by itself: the window opens because pruning cannot br
   assert.equal(m.freshWindows, 1);
   // the pass inside the window rewrote nothing: the instruction that goes with the window is still there, once
   assert.equal(r.messages!.filter(isFreshNote).length, 1, 'what the model was asked on after the window');
-  // the turn after: one more output goes, and the window opens again from the new transcript
+  // the turn after: the output that was the latest turn's goes now, and the window opens again from the new transcript
   const w2 = [...r.working!, ...turn(10, 20_000)];
   const r2 = await m.step({ messages: w2, budgetChars: BUDGET });
-  assert.deepEqual(r2.event?.evicted, [7]);
+  assert.deepEqual(r2.event?.evicted, [10]);
   assert.equal(r2.event?.fresh, true);
   assert.equal(m.freshWindows, 2);
+  // the window keeps the last eight messages from a turn boundary: the turn before's placeholder, and the latest turn whole
   assert.deepEqual(r2.working!.map((x) => x.tool_calls?.[0]?.id ?? x.tool_call_id), [undefined, undefined, undefined, undefined, undefined, 'c7', 'c7', 'c8', 'c8', 'c9', 'c9', 'c10', 'c10']);
+  assert.equal(r2.working!.at(-1)!.content, 'result 10: ' + 'x'.repeat(20_000));
   // one list of what can be fetched back, not one per window
   assert.equal(r2.working!.filter((x) => String(x.content ?? '').startsWith(INDEX_MARK)).length, 1);
 });
@@ -345,8 +376,8 @@ test('never twice in one turn: what is still waiting for the hook is written up 
   const seen: number[][] = [];
   const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async ({ evicted }) => { seen.push(evicted.map((e) => e.id)); return 'HANDOFF'; });
   const r = await m.step({ messages: transcript(10, 20_000), budgetChars: BUDGET });
-  // 120,000 chars went out at once: the hook is shown two outputs a time - and before the window opens it is shown all of them, three batches in this turn, never under a second window
-  assert.deepEqual(seen, [[1, 2], [3, 4], [5, 6]]);
+  // 180,000 chars went out at once - nine outputs, the latest turn's kept whole: the hook is shown two outputs a time - and before the window opens it is shown all of them, five batches in this turn, never under a second window
+  assert.deepEqual(seen, [[1, 2], [3, 4], [5, 6], [7, 8], [9]]);
   assert.equal(m.freshWindows, 1);
   assert.equal(r.event?.fresh, true);
   assert.equal(r.working?.length, 13);
@@ -359,16 +390,18 @@ test('the list of what can be fetched back shows the newest as far as it fits, a
   const m = new ContextManager({ rebuildsBeforeFresh: 1 }, async () => 'HANDOFF');
   const r = await m.step({ messages: transcript(120, 1_000), budgetChars: BUDGET });
   assert.equal(r.event?.fresh, true);
-  assert.equal(m.held, 116);
+  // everything but the latest turn's output: the placeholders and the calls alone are still over the budget, and the window opens
+  const gone = 119;
+  assert.equal(m.held, gone);
   const index = r.working!.find((x) => String(x.content ?? '').startsWith(INDEX_MARK))!;
   const lines = String(index.content).split('\n');
   const listed = lines.slice(1, -1);
   assert.ok(listed.length >= 10 && listed.length <= 25, `${listed.length} lines`);
   // newest last, in order, ending with the last output evicted
-  assert.equal(listed.at(-1)!.slice(0, 4), '#116');
+  assert.equal(listed.at(-1)!.slice(0, 4), `#${gone}`);
   assert.match(listed[0]!, /^#\d+ read_file /);
   for (let i = 1; i < listed.length; i++) assert.equal(Number(listed[i]!.slice(1).split(' ')[0]), Number(listed[i - 1]!.slice(1).split(' ')[0]) + 1);
-  assert.equal(lines.at(-1), `… and ${116 - listed.length} earlier one(s): search them with a query.`);
+  assert.equal(lines.at(-1), `… and ${gone - listed.length} earlier one(s): search them with a query.`);
   assert.ok(index.content!.length <= INDEX_MARK.length + 1 + 2_000 + 80);
 });
 
@@ -405,29 +438,31 @@ test('the store lets the oldest go past its size and says so; recall_context rea
   const working: ChatMessage[] = [{ role: 'system', content: SYSTEM }, { role: 'user', content: TASK }];
   for (let i = 0; i < 8; i++) working.push(...turn(i, 60_000, i === 1 ? 'needle' : 'result'));
   const r = await m.step({ messages: working, budgetChars: BUDGET });
-  assert.deepEqual(r.event?.evicted, [1, 2, 3, 4]);
-  assert.equal(m.held, 1, 'three outputs of 60,000 chars do not fit a store of 100,000');
-  assert.equal(m.answer({ id: 1 }), 'no removed output #1 is held: it was never removed, or it was let go to keep the store small (3 removed output(s) were). The session transcript on disk still has it.');
+  // all but the latest turn's output: four from outside the tail, three inside it
+  assert.deepEqual(r.event?.evicted, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(m.held, 1, 'outputs of 60,000 chars do not fit a store of 100,000 two at a time');
+  assert.equal(m.answer({ id: 1 }), 'no removed output #1 is held: it was never removed, or it was let go to keep the store small (6 removed output(s) were). The session transcript on disk still has it.');
   assert.equal(m.answer({ query: 'needle' }), 'none of the 1 removed output(s) held contains "needle".');
   // an output over 20,000 chars comes in parts, and each part names the offset of the next
-  const head = m.answer({ id: 4 });
-  assert.ok(head.startsWith('result 3: ' + 'x'.repeat(100)));
-  assert.equal(head, 'result 3: ' + 'x'.repeat(19_990) + '\n…[chars 0-20000 of 60010: ask again with offset 20000 for the rest]');
-  assert.equal(m.answer({ id: 4, offset: 20_000 }), 'x'.repeat(20_000) + '\n…[chars 20000-40000 of 60010: ask again with offset 40000 for the rest]');
-  assert.equal(m.answer({ id: 4, offset: 40_000 }), 'x'.repeat(20_000) + '\n…[chars 40000-60000 of 60010: ask again with offset 60000 for the rest]');
-  assert.equal(m.answer({ id: 4, offset: 60_000 }), 'x'.repeat(10) + '\n[chars 60000-60010 of 60010: the end of it]');
-  assert.equal(m.answer({ id: 4, offset: 10_000_000 }), '\n[chars 60010-60010 of 60010: the end of it]');
+  const head = m.answer({ id: 7 });
+  assert.ok(head.startsWith('result 6: ' + 'x'.repeat(100)));
+  assert.equal(head, 'result 6: ' + 'x'.repeat(19_990) + '\n…[chars 0-20000 of 60010: ask again with offset 20000 for the rest]');
+  assert.equal(m.answer({ id: 7, offset: 20_000 }), 'x'.repeat(20_000) + '\n…[chars 20000-40000 of 60010: ask again with offset 40000 for the rest]');
+  assert.equal(m.answer({ id: 7, offset: 40_000 }), 'x'.repeat(20_000) + '\n…[chars 40000-60000 of 60010: ask again with offset 60000 for the rest]');
+  assert.equal(m.answer({ id: 7, offset: 60_000 }), 'x'.repeat(10) + '\n[chars 60000-60010 of 60010: the end of it]');
+  assert.equal(m.answer({ id: 7, offset: 10_000_000 }), '\n[chars 60010-60010 of 60010: the end of it]');
 
   const fresh = new ContextManager();
   const small: ChatMessage[] = [{ role: 'system', content: SYSTEM }, { role: 'user', content: TASK }];
   for (let i = 0; i < 8; i++) small.push(...turn(i, 2_000, i === 1 ? 'needle' : 'result'));
   await fresh.step({ messages: small, budgetChars: 8_000 });
-  assert.equal(fresh.held, 4);
+  // four from outside the tail, then two inside it: 6,752 chars is the first stop under the budget
+  assert.equal(fresh.held, 6);
   assert.equal(fresh.answer({ id: 2 }), small[5]!.content, 'the whole of it, as it was');
   // the hit runs from the needle to 240 chars after it: the 10 of "needle 1: " and 236 of the text
   assert.equal(fresh.answer({ query: 'needle' }), '1 removed output(s) contain "needle":\n#2 (char 0): …needle 1: ' + 'x'.repeat(236) + '…\nRead one in full with its number.');
   assert.equal(fresh.answer({ query: '  NEEDLE ' }), '1 removed output(s) contain "NEEDLE":\n#2 (char 0): …needle 1: ' + 'x'.repeat(236) + '…\nRead one in full with its number.');
-  assert.equal(fresh.answer({ query: 'zzz' }), 'none of the 4 removed output(s) held contains "zzz".');
+  assert.equal(fresh.answer({ query: 'zzz' }), 'none of the 6 removed output(s) held contains "zzz".');
   assert.equal(fresh.answer({ query: 'a' }), 'give at least two characters to search for.');
   assert.equal(fresh.answer({ id: 99 }), 'no removed output #99 is held: it was never removed. The session transcript on disk has every output of the run.');
   assert.equal(fresh.answer({}), 'give `id` - the number on a placeholder - to read one removed output in full, or `query` to search them.');
@@ -657,8 +692,8 @@ test('the loop hands the manager what the last call measured: a prompt near the 
   });
   assert.equal(result.reason, 'final');
   assert.equal(model.calls(), 5);
-  // 9,882 chars is far under the budget of 20,000 - and the turn before carried 1,755 prompt tokens of a 1,000-token window
-  assert.deepEqual(events[0], { evicted: [1, 2, 3], fresh: false, reason: 'usage' });
+  // 9,882 chars is far under the budget of 20,000 - and the turn before carried 1,755 prompt tokens of a 1,000-token window. Under the budget that narrows to, the tail is over by itself too: the first turn's three reads go from outside it, the second turn's three from inside, and the latest turn's three stay whole
+  assert.deepEqual(events[0], { evicted: [1, 2, 3, 4, 5, 6], fresh: false, reason: 'usage' });
   // and the recalled text coming back is over that narrowed budget again: usage, every time
   assert.ok(events.length >= 2 && events.every((e) => e.reason === 'usage' && !e.fresh), JSON.stringify(events));
   // the first three reads were still far under the budget while nothing could be evicted: nothing was reported for those turns
