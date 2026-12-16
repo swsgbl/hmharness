@@ -81,7 +81,7 @@ test('over the budget the oldest outputs are replaced, each with a number, the w
   assert.equal(m.answer({ id: 1 }), messages[3]!.content);
   assert.equal(m.answer({ id: 2 }), messages[5]!.content);
   assert.equal(m.answer({ id: 3 }), messages[7]!.content);
-  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_630, charsAfter: 16_512, evicted: [1, 2, 3], handoffChars: null, fresh: false });
+  assert.deepEqual(r.event, { turn: 3, reason: 'budget', charsBefore: 30_630, charsAfter: 16_512, evicted: [1, 2, 3], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
   assert.equal(r.working, undefined);
   assert.equal(transcriptChars(r.messages), r.event!.charsAfter, 'within the budget: the model is not asked on more than it');
   // and what the last turn asked for is whole
@@ -109,7 +109,9 @@ test('a tail over the budget by itself gives up its oldest outputs until the vie
   const messages = transcript(8, 7_000);
   // 56,810 chars under a budget of 20,000: four go from outside the tail, and the tail - four outputs and their calls - is over the budget by itself: two more go from inside it
   const r = await m.step({ messages, budgetChars: BUDGET, turn: 9 });
-  assert.deepEqual(r.event, { turn: 9, reason: 'budget', charsBefore: 56_810, charsAfter: 16_627, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false });
+  // one call of the hook, which said nothing of what it spent; its time is a count of milliseconds, not a number to pin
+  assert.deepEqual({ ...r.event, writeMs: 'ms' }, { turn: 9, reason: 'budget', charsBefore: 56_810, charsAfter: 16_627, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false, writes: 1, writeMs: 'ms', writeUsage: { promptTokens: 0, completionTokens: 0 } });
+  assert.ok(Number.isInteger(r.event!.writeMs) && r.event!.writeMs >= 0, 'the time of the call is on the event');
   // 16,574 of transcript and the handoff's note on top (53): within the budget
   assert.equal(transcriptChars(r.messages), 16_627);
   assert.deepEqual(calls, [{ previous: null, ids: [1, 2, 3, 4, 5, 6] }], 'the hook is shown the tail\u2019s two with the other four');
@@ -427,7 +429,7 @@ test('what the last call measured narrows the budget for a text denser in tokens
   assert.equal(transcriptChars(working), 13_172);
   const r = await m.step({ messages: working, budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 1000, viewChars: 13_172 } });
   // as everywhere: evicted only until it fits
-  assert.deepEqual(r.event, { turn: 0, reason: 'usage', charsBefore: 13_172, charsAfter: 9_642, evicted: [1, 2, 3, 4, 5], handoffChars: null, fresh: false });
+  assert.deepEqual(r.event, { turn: 0, reason: 'usage', charsBefore: 13_172, charsAfter: 9_642, evicted: [1, 2, 3, 4, 5], handoffChars: null, fresh: false, writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
   // the same transcript with nothing measured, or with a prompt that is large for other reasons
   assert.equal((await m.step({ messages: transcript(12, 1_000), budgetChars: BUDGET, windowTokens: 1000, last: null })).event, null);
   assert.equal((await m.step({ messages: transcript(12, 1_000), budgetChars: BUDGET, windowTokens: 1000, last: { promptTokens: 100, viewChars: 13_172 } })).event, null);

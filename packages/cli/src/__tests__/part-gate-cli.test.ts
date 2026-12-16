@@ -86,8 +86,8 @@ test('a directory of tasks is checked without a model: what clears its controls 
 }));
 
 test('each arm through the real driver: it runs under the setting the gate named for it, with no skill to either, and the compactions of a long run are counted', () => withRoot(async (root, home) => {
-  // three runs, one script each: the evolved arm, the control arm, and one with no arms named
-  const model = await scriptedWorker([...RUN, ...RUN, ...RUN]);
+  // three runs, one script each: the evolved arm, the control arm, and one with no arms named; every side call is held fifteen milliseconds, so the handoffs have a time of their own
+  const model = await scriptedWorker([...RUN, ...RUN, ...RUN], { sideDelayMs: 15 });
   try {
     const provider = { baseUrl: model.url, apiKey: KEY, model: 'scripted', contextWindow: SMALL_WINDOW } as ProviderConfig;
     const executor = carriedTaskExecutor(home, provider, ARMS);
@@ -107,10 +107,11 @@ test('each arm through the real driver: it runs under the setting the gate named
     assert.deepEqual([resultOf(join(runs, evolvedDir)).compactions, resultOf(join(runs, controlDir)).compactions], [evolved.compactions, control.compactions]);
     // what each run spent on its context management is in its usage and told apart (2026-12-16: until then a handoff was in no run's usage), and the tokens the gate reads are the whole of that usage
     for (const [d, outcome] of [[evolvedDir, evolved], [controlDir, control]] as const) {
-      const { usage, contextUsage } = resultOf(join(runs, d));
+      const { usage, contextUsage, handoffWriteMs, durationMs } = resultOf(join(runs, d));
       assert.ok((contextUsage?.promptTokens ?? 0) + (contextUsage?.completionTokens ?? 0) > 0, 'the call that wrote the handoffs is counted');
       assert.ok(contextUsage!.promptTokens <= usage!.promptTokens && contextUsage!.completionTokens <= usage!.completionTokens, 'a part of the usage, never more than it');
       assert.equal(outcome.tokens, usage!.promptTokens + usage!.completionTokens, 'the gate is given what the run spent, the handoffs included');
+      assert.ok(Number.isInteger(handoffWriteMs) && handoffWriteMs >= 10 && handoffWriteMs <= durationMs!, 'how long the passes spent writing handoffs is on the record: at least the fifteen milliseconds of one held call, within the run\'s own time');
     }
     for (const d of [evolvedDir, controlDir]) {
       assert.deepEqual([readdirSync(join(runs, d, 'home', 'skills')), existsSync(join(runs, d, 'home', 'config.json'))], [[], false], 'no skill to either arm, and the instrument\'s file is gone');

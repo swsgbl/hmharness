@@ -25,7 +25,8 @@ export interface Worker { url: string; seen: Seen[]; close(): Promise<void> }
 
 const sse = (delta: object, finish: string | null = null): string => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}\n\n`;
 
-export async function scriptedWorker(steps: readonly Step[]): Promise<Worker> {
+/** `sideDelayMs`: how long a side call (no tools on offer - a handoff, a digest) is held before it is answered; a test that reads how long the writes took gives them a time of their own. */
+export async function scriptedWorker(steps: readonly Step[], opts: { sideDelayMs?: number } = {}): Promise<Worker> {
   const seen: Seen[] = [];
   const held: ServerResponse[] = [];
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => { void handle(req, res); });
@@ -42,7 +43,10 @@ export async function scriptedWorker(steps: readonly Step[]): Promise<Worker> {
     const tools = parsed.tools ?? [];
     const stream = Boolean(parsed.stream);
     seen.push({ messages, tools: tools.length, stream });
-    if (tools.length === 0) return answer(res, stream, 'NONE');
+    if (tools.length === 0) {
+      if (opts.sideDelayMs) await new Promise((done) => setTimeout(done, opts.sideDelayMs));
+      return answer(res, stream, 'NONE');
+    }
     const step = steps[seen.filter((s) => s.tools > 0).length - 1] ?? { text: 'DONE' };
     if ('hang' in step) {
       if (stream) res.writeHead(200, { 'content-type': 'text/event-stream' });
