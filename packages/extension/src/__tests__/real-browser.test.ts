@@ -497,9 +497,15 @@ test('real browser: extension installs, pairs via popup, serves agent tools', { 
           }, 10_000), 'status page never committed on the read tab');
           await sleep(500);
           let read = await byName('extension_page_read').execute({}, ctx);
-          if (read.isError && read.output.includes('Cannot access')) {
-            // activate raced the commit once — settle and retry the
-            // idempotent read-only tool once before declaring failure
+          // Two refusals are a matter of timing, and the read is asked again
+          // until one is answered: "Cannot access" — activate raced the
+          // commit; "No SW" — the browser put the extension's service worker
+          // away between two calls (Edge under load, CI 2026-12-16: it
+          // refused the worker's own storage write with "No SW"), and the
+          // worker comes back on its alarm, as the command path is waited for
+          // to heal above. The tool is read-only and idempotent; a worker is
+          // waited for here for twenty seconds at the most.
+          for (let again = 0; read.isError && /Cannot access|No SW/.test(read.output) && again < 20; again++) {
             await sleep(1_000);
             read = await byName('extension_page_read').execute({}, ctx);
           }

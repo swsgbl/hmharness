@@ -450,13 +450,21 @@ test('an endpoint that does not answer is waited for: no attempt is taken meanwh
   await endpoint.close();
   const began = Date.now();
   let listening = 0;
-  // it answers again 700 ms after the evaluation began, and not before. The timer is cleared when the test ends before it has fired: an endpoint opened behind a failed test would keep the test process alive.
-  const reopening = setTimeout(() => { void endpoint.open().then(() => { listening = Date.now(); }); }, 700);
+  // It answers again 700 ms after the wait for it began, and not before - counted from the line
+  // that says the wait began, not from the start of the evaluation: the controls run first, and
+  // on a loaded machine they can take longer than the 700 ms, and the wait then finds the
+  // endpoint up at once (CI, 2026-12-16: two asks, 0 ms). The timer is cleared when the test
+  // ends before it has fired: an endpoint opened behind a failed test would keep the test
+  // process alive.
+  let reopening: NodeJS.Timeout | undefined;
   try {
     const out = join(root, 'out'), logged: string[] = [];
     const driver = fakeDriver();
     const taken: number[] = [];
-    const report = await runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: async (req) => { taken.push(Date.now()); return driver.execute(req); }, endpoint: endpoint.url, providerWaitS: 5, log: (l) => { logged.push(l); } });
+    const report = await runAgentic({ tasks: join(root, 'tasks'), out, config: configOf(root, PROVIDER), seed: 11, check: oneTask(root), execute: async (req) => { taken.push(Date.now()); return driver.execute(req); }, endpoint: endpoint.url, providerWaitS: 5, log: (l) => {
+      logged.push(l);
+      if (!reopening && l.includes('the provider\'s endpoint does not answer')) reopening = setTimeout(() => { void endpoint.open().then(() => { listening = Date.now(); }); }, 700);
+    } });
     assert.ok(listening > 0, 'the endpoint came back');
     assert.ok(taken[0]! >= listening, `the first attempt waits for the endpoint: taken ${taken[0]! - began} ms after the start, the endpoint answered ${listening - began} ms after it`);
     assert.deepEqual([driver.calls.length, lines(out).length, report.waited?.times], [5, 5, 1], 'every run was taken and none lost; one wait');

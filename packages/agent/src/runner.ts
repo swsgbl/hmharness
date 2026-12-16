@@ -423,6 +423,11 @@ export interface AgentTaskOptions {
    *  became a checkpoint (kernel window.ts) it was passed here and read by
    *  nobody (2026-12-16). */
   maxTurns?: number;
+  /** The run's token valve, for a caller that measures on its own behalf with a
+   *  model of its own and must have no valve in reach (the reading of context
+   *  management, its control row). Absent: the kernel's. A caller that runs a
+   *  task for a person leaves it - the valve is what stops a runaway spend. */
+  maxTotalTokens?: number;
 }
 
 /** The conversation after a task: what was there before, the user's line, and
@@ -440,6 +445,9 @@ export function extendConversation(
 ): ChatMessage[] {
   return [...previous, { role: 'user', content: task }, ...replayableConversation(result.messages.slice(1 + prefix.length + 1))];
 }
+
+/** The words the rolling digest is asked in. The reading of context management (context-reading.ts) knows a digest request by them, never by the prompt: the prompt is a setting. */
+export const DIGEST_ASK = 'NEWLY EVICTED CONTENT';
 
 /** Run one full agent task end-to-end; audit + insight recording included. */
 export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult & { sessionId: string; toolsUsed: string[] }> {
@@ -581,7 +589,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
   const summarizeContext = async (input: { previousDigest: string | null; evicted: string[] }) => {
     const r = await chatFn(chatProvider, [
       { role: 'system', content: digestPromptOf(cfg) },
-      { role: 'user', content: (input.previousDigest ? `PREVIOUS DIGEST (merge, keep still-relevant facts):\n${input.previousDigest}\n\n` : '') + `NEWLY EVICTED CONTENT:\n${input.evicted.join('\n---\n').slice(0, 24_000)}` },
+      { role: 'user', content: (input.previousDigest ? `PREVIOUS DIGEST (merge, keep still-relevant facts):\n${input.previousDigest}\n\n` : '') + `${DIGEST_ASK}:\n${input.evicted.join('\n---\n').slice(0, 24_000)}` },
     ], undefined, { signal: opts.signal });
     return r.message.content ?? '';
   };
@@ -611,6 +619,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
     signal: opts.signal,
     // the cap is the caller's when it named one (AgentTaskOptions.maxTurns); the config's number is not a cap on a session
     maxTurns: opts.maxTurns,
+    // the token valve is the caller's when it named one (AgentTaskOptions.maxTotalTokens); absent: the kernel's
+    maxTotalTokens: opts.maxTotalTokens,
     maxContextChars: cfg.maxContextChars,
     summarizeContext,
     contextManager,

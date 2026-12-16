@@ -65,7 +65,7 @@ import {
 } from '@hmharness/evolution';
 import { registerCarriedRunner } from './agentic-gate.ts';
 import { harmonyTools } from '@hmharness/domain-harmony';
-import { baseTools, buildRegistry, buildSystemPrompt, extendConversation, runAgentTask, strings, type Locale } from '@hmharness/agent';
+import { baseTools, buildRegistry, buildSystemPrompt, extendConversation, runAgentTask, strings, readContextManagement, readingText, READING_PART, READING_SESSIONS, type Locale, type ReadingSessionName } from '@hmharness/agent';
 
 const DIM = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const BOLD = (s: string) => `\x1b[1m${s}\x1b[0m`;
@@ -585,6 +585,13 @@ usage:
                              taken while the provider's endpoint does not
                              answer; it is waited for up to N seconds (30
                              minutes unless said; 0: not at all)
+  hmh bench --skeleton=context.management [--session=tuning|held-out] [--json]
+                           the reading of one part of the harness on a scripted
+                             session: what it still remembers under its budget.
+                             No model is called, nothing of the home is read.
+                             [--session=] reads one session; both otherwise (the
+                             held-out one only judges - nothing is tuned on it);
+                             [--json] prints the reading as JSON
   hmh session audit [--since YYYY-MM-DD] [--shapes] [--json]
                            failure modes of past sessions, counted from their
                              transcripts (reads the home, writes nothing)
@@ -785,6 +792,37 @@ flags:
   }
   if (cmd === 'bench') {
     await initHome();
+    // `hmh bench --skeleton=<part>`: the reading of one part of the harness on a scripted
+    // session - what it still remembers under its budget, read with a stand-in model; no
+    // real model is called and nothing of the home is read. The reading checks itself: a
+    // control that did not read in full is no reading, and is said so with the exit code.
+    if (rest.some((a) => a === '--skeleton' || a.startsWith('--skeleton='))) {
+      const given = rest.find((a) => a.startsWith('--skeleton='));
+      const part = given ? given.slice('--skeleton='.length) : READING_PART;
+      const cfg = await loadConfig();
+      const locale = (cfg.locale ?? 'zh') as Locale;
+      if (part !== READING_PART) {
+        process.stderr.write(`hmh: ${strings(locale).skeletonUnknownPart(part)}\n`);
+        process.exitCode = 2;
+        return;
+      }
+      const named = rest.find((a) => a.startsWith('--session='))?.slice('--session='.length);
+      if (named !== undefined && !READING_SESSIONS.some((s) => s.name === named)) {
+        process.stderr.write(`hmh: no session named "${named}" - the sessions are ${READING_SESSIONS.map((s) => s.name).join(' and ')}\n`);
+        process.exitCode = 2;
+        return;
+      }
+      try {
+        const report = await readContextManagement(named ? { sessions: [named as ReadingSessionName] } : {});
+        if (rest.includes('--json')) stdout.write(JSON.stringify(report, null, 2) + '\n');
+        else stdout.write(readingText(report, locale));
+        if (!report.valid) process.exitCode = 1;
+      } catch (e) {
+        process.stderr.write(`hmh: ${String((e as Error)?.message ?? e)}\n`);
+        process.exitCode = 2;
+      }
+      return;
+    }
     // `hmh bench --agentic=<dir>`: are the tasks in a directory valid? The three
     // controls that need no model - the reference passes, the start fails the
     // truth, the alternate passes - so nothing is spent on a task that cannot
