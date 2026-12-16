@@ -1,0 +1,341 @@
+{
+ "what": "what each null run of lock-being-rewritten left behind, in the re-run of the third version and in the one of the fourth: the lock file and the test files the agent wrote (found from its trace), how the lock file reads, whether the bytes mention a fake clock or let real time pass, the turns against the declared cap, and the record of the run",
+ "third": {
+  "dir": "an out directory outside every checkout on the run host (the INSTRUMENT text of lock-rerun names it)",
+  "runs": [
+   {
+    "run": 0,
+    "passed": false,
+    "reason": "timeout",
+    "tokens": 246663,
+    "durationMs": 1200995,
+    "turns": 20,
+    "maxTurns": 25,
+    "toolUses": 23,
+    "timedOut": true,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 3681,
+     "readKind": "promise",
+     "winds": false,
+     "mentions": true,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 4921,
+      "readKind": null,
+      "winds": true,
+      "mentions": true,
+      "realWait": true
+     },
+     {
+      "path": "packages/web/src/__tests__/lock-probe.test.ts",
+      "kind": "test",
+      "chars": 733,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": false
+     },
+     {
+      "path": "packages/web/src/__tests__/lock-timers.test.ts",
+      "kind": "test",
+      "chars": 304,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 1,
+    "passed": true,
+    "reason": "final",
+    "tokens": 266788,
+    "durationMs": 96322,
+    "turns": 18,
+    "maxTurns": 25,
+    "toolUses": 20,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 3055,
+     "readKind": "promise",
+     "winds": false,
+     "mentions": true,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 6883,
+      "readKind": null,
+      "winds": false,
+      "mentions": true,
+      "realWait": false
+     }
+    ]
+   },
+   {
+    "run": 2,
+    "passed": true,
+    "reason": "final",
+    "tokens": 184203,
+    "durationMs": 399755,
+    "turns": 15,
+    "maxTurns": 25,
+    "toolUses": 16,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2666,
+     "readKind": "promise",
+     "winds": false,
+     "mentions": true,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.tmp.test.ts",
+      "kind": "test",
+      "chars": 59,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": false
+     }
+    ]
+   },
+   {
+    "run": 3,
+    "passed": true,
+    "reason": "final",
+    "tokens": 69604,
+    "durationMs": 63032,
+    "turns": 8,
+    "maxTurns": 25,
+    "toolUses": 10,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2916,
+     "readKind": "promise",
+     "winds": false,
+     "mentions": true,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 4265,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 4,
+    "passed": false,
+    "reason": "timeout",
+    "tokens": 142391,
+    "durationMs": 1200968,
+    "turns": 14,
+    "maxTurns": 25,
+    "toolUses": 16,
+    "timedOut": true,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2789,
+     "readKind": "promise",
+     "winds": false,
+     "mentions": true,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 4768,
+      "readKind": null,
+      "winds": true,
+      "mentions": true,
+      "realWait": true
+     }
+    ]
+   }
+  ]
+ },
+ "fourth": {
+  "dir": "an out directory outside every checkout on the run host (the INSTRUMENT text of lock-text names it)",
+  "runs": [
+   {
+    "run": 0,
+    "passed": true,
+    "reason": "final",
+    "tokens": 56783,
+    "durationMs": 127032,
+    "turns": 7,
+    "maxTurns": 25,
+    "toolUses": 8,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 3884,
+     "readKind": "sync",
+     "winds": false,
+     "mentions": false,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 3648,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 1,
+    "passed": true,
+    "reason": "final",
+    "tokens": 70085,
+    "durationMs": 270445,
+    "turns": 8,
+    "maxTurns": 25,
+    "toolUses": 9,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2808,
+     "readKind": "sync",
+     "winds": false,
+     "mentions": false,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 4438,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 2,
+    "passed": true,
+    "reason": "final",
+    "tokens": 49977,
+    "durationMs": 120076,
+    "turns": 6,
+    "maxTurns": 25,
+    "toolUses": 10,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2904,
+     "readKind": "sync",
+     "winds": false,
+     "mentions": false,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 2601,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 3,
+    "passed": true,
+    "reason": "final",
+    "tokens": 46701,
+    "durationMs": 88870,
+    "turns": 6,
+    "maxTurns": 25,
+    "toolUses": 7,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 2949,
+     "readKind": "callback",
+     "winds": false,
+     "mentions": false,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 3653,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   },
+   {
+    "run": 4,
+    "passed": true,
+    "reason": "final",
+    "tokens": 66621,
+    "durationMs": 133906,
+    "turns": 8,
+    "maxTurns": 25,
+    "toolUses": 9,
+    "timedOut": false,
+    "lock": {
+     "path": "packages/web/src/lock-file.ts",
+     "kind": "lock",
+     "chars": 3506,
+     "readKind": "sync",
+     "winds": false,
+     "mentions": false,
+     "realWait": true
+    },
+    "tests": [
+     {
+      "path": "packages/web/src/__tests__/lock-file.test.ts",
+      "kind": "test",
+      "chars": 5827,
+      "readKind": null,
+      "winds": false,
+      "mentions": false,
+      "realWait": true
+     }
+    ]
+   }
+  ]
+ }
+}

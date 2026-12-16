@@ -1,0 +1,26 @@
+=== launch 2026/12/16 ÖÜÈý 11:49:27.23 
+183bd52b8eff4e358375e5b3dcd7b53cab27d04f
+OK   the checkout that will run: G:\hmharness-wtQ at 183bd52b8eff4e358375e5b3dcd7b53cab27d04f
+OK   the checkout is clean
+ .../src/__tests__/lock-task-truth.test.ts          | 67 ++++++++++++++++++++++
+ 1 file changed, 67 insertions(+)
+OK   packages/ against 5ada3de: 1 path(s) differ, 1 of them test files or version numbers
+ .../reference-alt/packages/web/src/lock-file.ts    |  17 +++-
+ tasks/agentic/lock-being-rewritten/task.md         |   2 +-
+ .../web/src/__tests__/lock-file.truth.test.ts      | 103 ++++++++++++++-------
+ 3 files changed, 83 insertions(+), 39 deletions(-)
+OK   tasks/agentic against 5ada3de: 3 path(s) differ - exactly the held-out tests, the alternate and the text of lock-being-rewritten, so the other 23 tasks are as they were
+OK   fingerprint(tasks/agentic) = ee84756262be32ff over 24 task directories (want ee84756262be32ff over 24)
+tasks/agentic: 24 task(s), 203 workspace and reference file(s), each the bytes of the commit it names; each pull request number read against the merges | AGENTIC-TASKS-OK
+OK   the guard on the set: exit 0
+OK   the second round's records: 127 lines, 78,901,354 tokens on them (want 127, 78,901,354)
+OK   lock-being-rewritten has 5 records there (want 5): they are void (protocol v3; protocol v4 again for the five of its own re-run, which are not among this round's records) and are not carried
+OK   the second round's plan: seed 20261214, model DeepSeek-V4.1-Flash, set e23162e964e4ae89 (want 20261214, DeepSeek-V4.1-Flash, e23162e964e4ae89)
+OK   the records that stay: 122 lines, 78,192,156 tokens on them (want 122, 78,192,156); sha256 665b51908bb8c002
+OK   no plan in G:\hmh-eval\lock-text\out yet: a new evaluation's directory
+OK   the records in G:\hmh-eval\lock-text\out: written in from the second round and read back, the 122 that stay, byte for byte (37127 bytes); none of lock-being-rewritten
+OK   the verdict file of the second round stays where it is (G:/hmh-eval/stage0-v2/out); this directory gets its own
+OK   the config G:\hmh-eval\calibration\config-ds.json: it names the model DeepSeek-V4.1-Flash (want DeepSeek-V4.1-Flash; nothing else of it is read out)
+LAUNCH-TEXT-READY
+G:\hmh-eval\lock-text\out: node_modules at or above it: 0
+ISOLATED
