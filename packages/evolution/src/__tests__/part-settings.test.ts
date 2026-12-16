@@ -360,6 +360,8 @@ const saidOf = (said: string[]): string => said.filter((l) => l.includes('part-e
 const SET = ['t1', 't2'].map((id) => ({ id, dir: join('/nowhere', id), expect: { truth: 1, visible: 1 } }));
 const PASS: AgenticRunOutcome = { passed: true, tokens: 100, fault: null, reason: 'final', compactions: 1 };
 const GATE = { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000, repeats: 2 } };
+/** The same gate, asked to apply on few pairs: two tasks of two pairs are four, and the gate is registered for sixty. */
+const GATE_APPLYING_FEW = { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000, repeats: 2, applyOnFewPairs: true } };
 const WIDE = contextVersionOf({ mode: 'v2', summarizeChunkChars: 12_000 });
 
 /** A runner for the gate of a part: two tasks, ready, every run answered as said; what it was asked - the home and the arms - is kept. */
@@ -372,8 +374,8 @@ function runnerOf(answer: (task: string, arm: 'evolved' | 'control') => AgenticR
   return { runner, asked };
 }
 
-test('in a cycle with the gate of the part given: a kept proposal is read on real tasks and applied - the one number in the configuration, a record of before and after - and the gate was asked with both settings', { timeout: 60_000 }, async () => {
-  const dir = await home(GATE, { mode: 'v2' });
+test('in a cycle with the gate of the part given, and asked to apply on few pairs: a kept proposal is read on real tasks and applied - the one number in the configuration, a record of before and after - and the gate was asked with both settings', { timeout: 60_000 }, async () => {
+  const dir = await home(GATE_APPLYING_FEW, { mode: 'v2' });
   try {
     const before = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')) as Record<string, unknown>;
     const { reader } = standIn({ 'workshop:12000': read([5, 14, 20, 26]), 'held-out:12000': read([5, 13, 19, 25]) });
@@ -395,6 +397,9 @@ test('in a cycle with the gate of the part given: a kept proposal is read on rea
     assert.deepEqual([lines.length, lines[0]!.change, lines[0]!.before, lines[0]!.after, lines[0]!.gate.reading], [1, { key: 'summarizeChunkChars', from: 6_000, to: 12_000 }, { settings: {}, version: null }, { settings: { summarizeChunkChars: 12_000 }, version: WIDE }, 'kept']);
     const line = JSON.parse(parts!.trim()) as Record<string, any>;
     assert.deepEqual([line.status, line.gate.reading, line.gate.compactions, line.applied.before, line.applied.after, line.notApplied], ['proposed', 'kept', { evolved: 4, control: 4 }, null, WIDE, undefined]);
+    // the record says how few the pairs were, and that the home asked
+    assert.deepEqual([line.gate.inPlay, line.gate.notInPlay, line.gate.pairs], [['t1', 't2'], [], 4]);
+    assert.match(String(lines[0]!.gate.reason), /; kept on 4 pairs, under the 60 the gate is registered for, as the home asked$/);
     // said: the gate's reading, the application, and the end of the step
     assert.ok(said.some((l) => l.startsWith('  the gate of the part: kept - ')), saidOf(said));
     assert.ok(said.some((l) => l.startsWith('  part-evolution applied: summarizeChunkChars 6000 -> 12000 (settings the defaults -> settings ') && l.endsWith('); hmh evolve --undo-part takes it back')), saidOf(said));
@@ -402,7 +407,7 @@ test('in a cycle with the gate of the part given: a kept proposal is read on rea
   } finally { await cleanup(dir); }
 });
 
-test('in a cycle: a proposal the gate reads worse, or not in play, or too dear, is not applied - and the configuration is as it was', { timeout: 90_000 }, async () => {
+test('in a cycle: a proposal the gate reads worse, or not in play, or too dear, or not read on enough pairs, is not applied - and the configuration is as it was', { timeout: 90_000 }, async () => {
   const dir = await home(GATE, { mode: 'v2' });
   try {
     const asItWas = await readFile(join(dir, 'config.json'), 'utf8');
@@ -413,9 +418,15 @@ test('in a cycle: a proposal the gate reads worse, or not in play, or too dear, 
     assert.deepEqual([idle.report.partOutcome?.notApplied, idle.applied], ['the gate of the part did not keep it: not exercised', null]);
     const dear = await cycle(dir, reader, runnerOf((_task, arm) => (arm === 'evolved' ? { ...PASS, tokens: 400 } : PASS)).runner);
     assert.deepEqual([dear.report.partOutcome?.notApplied, dear.applied, dear.config === asItWas], ['the gate of the part did not keep it: cost regression', null, true]);
+    // level on both tasks - what a kept proposal looks like - on four pairs: read, and not applied, the gate being registered for sixty
+    const few = await cycle(dir, reader, runnerOf(() => PASS).runner);
+    const onFew = few.report.partOutcome?.gate && 'reading' in few.report.partOutcome.gate ? few.report.partOutcome.gate : null;
+    assert.deepEqual([onFew?.reading, onFew?.pairs, few.report.partOutcome?.notApplied, few.applied, few.config === asItWas], ['too few pairs', 4, 'the gate of the part did not keep it: too few pairs', null, true]);
+    assert.ok(few.said.some((l) => l.startsWith('  the gate of the part: too few pairs - not worse on 2 task(s) in play, but only 4 pairs over them: ')), few.said.filter((l) => l.includes('the gate of the part')).join('\n'));
     // each is on the cycle's own record
-    const kept = (await readFile(join(dir, 'evolution', 'parts.jsonl'), 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { gate: { reading: string } }).gate.reading);
-    assert.deepEqual(kept, ['worse', 'not exercised', 'cost regression']);
+    const lines = (await readFile(join(dir, 'evolution', 'parts.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { gate: { reading: string; inPlay?: string[]; notInPlay?: string[]; pairs?: number } });
+    assert.deepEqual(lines.map((l) => l.gate.reading), ['worse', 'not exercised', 'cost regression', 'too few pairs']);
+    assert.deepEqual([lines[3]!.gate.inPlay, lines[3]!.gate.notInPlay, lines[3]!.gate.pairs], [['t1', 't2'], [], 4], 'the record says what was in play and how many pairs it was read on');
   } finally { await cleanup(dir); }
 });
 

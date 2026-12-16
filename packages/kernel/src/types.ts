@@ -202,15 +202,21 @@ export interface HmhConfig {
      *  proposal is read on real tasks before it is applied - every task of the
      *  directory under both settings, paired - and is applied only if it is not
      *  worse there, the part was in play (a compaction happened), and its cost
-     *  is within `maxCostRatio` of the setting in force's. What was in force
-     *  is recorded (evolution/parts-applied.jsonl) and comes back with
+     *  is within `maxCostRatio` of the setting in force's. A task under which
+     *  no run compacted says nothing about a context setting and is not
+     *  counted, for the candidate or against it; and `kept` on fewer pairs
+     *  than the gate is registered for (60, over the tasks under which the
+     *  part was in play) is read `too few pairs` and nothing is applied,
+     *  unless `applyOnFewPairs` is set - a directory too small to make that
+     *  many pairs can then never have a proposal applied without it. What was
+     *  in force is recorded (evolution/parts-applied.jsonl) and comes back with
      *  `hmh evolve --undo-part`. Know what it means to give the gate: real
      *  model calls - `maxTokens` is read before every run, and no further run
      *  starts in a cycle once that many were spent - and the tasks' tests run
      *  as real processes on this machine. It needs a process that can read a
      *  part and run a task (the cli's), and a run on the second context
      *  manager: the prune has no setting a scripted session can read. */
-    parts?: boolean | { gate: { tasks: string; maxTokens: number; repeats?: number; maxCostRatio?: number } };
+    parts?: boolean | { gate: { tasks: string; maxTokens: number; repeats?: number; maxCostRatio?: number; applyOnFewPairs?: boolean } };
     /** The gate of a proposal's own task (stage 3.4, fifth part). Off unless
      *  this is set. On, a proposal of the evolution loop may carry a task
      *  that reproduces the failure mode it names, and the candidate is run on

@@ -29,9 +29,16 @@
  * differ. It is applied only if it is not worse on any task, the part was in
  * play (a compaction happened: tasks too short for one say nothing about a
  * context setting), and what it cost is within what the home allows.
+ *
+ * What the first real reading found (2026-12-16, DEVLOG 146), and this says
+ * since: a task under which neither setting compacted says nothing about the
+ * setting - its pairs are not counted, for the candidate or against it. And
+ * `kept` on fewer pairs than the gate is registered for is not a reading that
+ * anything was for the candidate: it is `too few pairs`, and nothing is
+ * applied, unless the home asks for it (applyOnFewPairs).
  */
 import type { HmhConfig, ProviderConfig } from '@hmharness/kernel';
-import { MAX_REPEATS, MIN_REPEATS, REGRESSION_ALPHA, describePaired, pairedVerdict, worseTail, type PairedVerdict } from './paired.ts';
+import { MAX_REPEATS, MIN_PAIRED_TRIALS, MIN_REPEATS, REGRESSION_ALPHA, describePaired, pairedVerdict, weakNote, worseTail, type PairedVerdict } from './paired.ts';
 
 /** A context manager's setting, as the part's gate gives one to each arm. */
 export type GateContextManager = NonNullable<HmhConfig['contextManager']>;
@@ -240,6 +247,11 @@ export interface PartGateOptions {
   repeats?: number;
   /** the candidate's tokens, over all its runs, as a multiple of the setting in force's; DEFAULT_PART_COST_RATIO unless given */
   maxCostRatio?: number;
+  /** apply a proposal that was not read worse although the tasks under which
+   *  the part was in play made fewer pairs than the gate is registered for
+   *  (MIN_PAIRED_TRIALS). Off unless asked: with 2 pairs a candidate 20 pass
+   *  points worse on every task gets through almost always (simulated) */
+  applyOnFewPairs?: boolean;
 }
 
 /** The candidate may cost this multiple of the setting in force's tokens, over the gate's runs. */
@@ -263,13 +275,14 @@ export function partTaskGateOf(cfg: Pick<HmhConfig, 'evolution'>, home: string, 
   if (!Number.isSafeInteger(g.maxTokens) || g.maxTokens <= 0) throw new Error('evolution.parts.gate.maxTokens must be a whole number of tokens above 0');
   if (g.repeats !== undefined && !Number.isSafeInteger(g.repeats)) throw new Error('evolution.parts.gate.repeats must be a whole number');
   if (g.maxCostRatio !== undefined && !(typeof g.maxCostRatio === 'number' && g.maxCostRatio >= 1)) throw new Error('evolution.parts.gate.maxCostRatio must be a number of 1 or more');
+  if (g.applyOnFewPairs !== undefined && typeof g.applyOnFewPairs !== 'boolean') throw new Error('evolution.parts.gate.applyOnFewPairs must be true or false');
   const executor = runner?.(home, provider, arms) ?? null;
   if (!executor || !executor.tasks) return { off: PART_GATE_NO_RUNNER };
-  return { executor: executor as PartGate['executor'], opts: { tasks: g.tasks, maxTokens: g.maxTokens, ...(g.repeats !== undefined ? { repeats: g.repeats } : {}), ...(g.maxCostRatio !== undefined ? { maxCostRatio: g.maxCostRatio } : {}) } };
+  return { executor: executor as PartGate['executor'], opts: { tasks: g.tasks, maxTokens: g.maxTokens, ...(g.repeats !== undefined ? { repeats: g.repeats } : {}), ...(g.maxCostRatio !== undefined ? { maxCostRatio: g.maxCostRatio } : {}), ...(g.applyOnFewPairs !== undefined ? { applyOnFewPairs: g.applyOnFewPairs } : {}) } };
 }
 
-/** How a part's gate read a proposal on real tasks. `kept`: not worse anywhere, the part was in play, and the cost within what was allowed - the one reading a proposal is applied on. */
-export type PartGateReading = 'kept' | 'worse' | 'not exercised' | 'cost regression' | 'stopped' | 'not measured';
+/** How a part's gate read a proposal on real tasks. `kept`: not worse on any task under which the part was in play, the part in play, the cost within what was allowed, and enough pairs to read it - the one reading a proposal is applied on. `too few pairs`: nothing against it, but fewer pairs than the gate is registered for; nothing is applied unless the home asked. */
+export type PartGateReading = 'kept' | 'worse' | 'not exercised' | 'cost regression' | 'too few pairs' | 'stopped' | 'not measured';
 
 export interface PartGateVerdict {
   tasks: string;
@@ -277,13 +290,34 @@ export interface PartGateVerdict {
   each: AgenticGateVerdict[];
   reading: PartGateReading;
   reason: string;
+  /** what the gate spent, over every task */
   tokens: number;
   /** the candidate's tokens over all its runs, as a multiple of the setting in force's; 1 when neither reported any */
   costRatio: number;
   compactions: { evolved: number; control: number };
+  /** the tasks that ran and under which a run compacted, under either setting: the ones that say something about a context setting */
+  inPlay: string[];
+  /** the tasks that ran and under which none did: they say nothing about the setting, and their pairs are not counted - for the candidate or against it */
+  notInPlay: string[];
+  /** the pairs over the tasks in play; the gate is registered for MIN_PAIRED_TRIALS of them */
+  pairs: number;
 }
 
-/** A part's proposal read on real tasks: every task of the directory under both settings, paired, as a carried task is; then the whole of it - not worse on any task, the part in play in at least one run, and the cost within what was allowed. The set is checked without a model first, and one bad task means nothing is spent on any. */
+/** Which of the tasks that ran say something about a context setting: those under which a run compacted, under either setting. The others say nothing, and their pairs are not counted; a task that did not run at all is in neither list. */
+const byPlay = (each: readonly AgenticGateVerdict[]): { inPlay: string[]; notInPlay: string[]; pairs: number; counted: (v: AgenticGateVerdict) => boolean } => {
+  const inPlay: string[] = [];
+  const notInPlay: string[] = [];
+  for (const v of each) {
+    if (v.reading === 'not measured') continue;
+    (v.compactions.evolved + v.compactions.control > 0 ? inPlay : notInPlay).push(v.task);
+  }
+  const counted = (v: AgenticGateVerdict): boolean => inPlay.includes(v.task);
+  return { inPlay, notInPlay, pairs: each.reduce((n, v) => n + (counted(v) ? v.paired.trials : 0), 0), counted };
+};
+
+const pairWord = (n: number): string => `${n} pair${n === 1 ? '' : 's'}`;
+
+/** A part's proposal read on real tasks: every task of the directory under both settings, paired, as a carried task is; then the whole of it - not worse on any task under which the part was in play, the part in play in at least one run, the cost within what was allowed, and enough pairs over the tasks in play for the reading to be one. The set is checked without a model first, and one bad task means nothing is spent on any. */
 export async function judgePartSetting(gate: PartGate, say: (line: string) => void = () => undefined): Promise<PartGateVerdict | { refused: string }> {
   const set = await gate.executor.tasks(gate.opts.tasks);
   if ('problem' in set) {
@@ -298,35 +332,49 @@ export async function judgePartSetting(gate: PartGate, say: (line: string) => vo
     each.push(verdict);
     if (verdict.reading === 'not measured') break;
   }
+  return readPartGate(gate.opts.tasks, each, gate.opts, say);
+}
+
+/** The whole of the reading, over the tasks that ran: not worse on any task the part was in play under, the part in play in at least one run, the cost within what was allowed, and enough pairs over the tasks in play - in that order, for the first that fails says the reading. */
+function readPartGate(tasks: string, each: AgenticGateVerdict[], opts: PartGateOptions, say: (line: string) => void): PartGateVerdict {
   const tokens = each.reduce((n, v) => n + v.tokens, 0);
   const byArm = { evolved: each.reduce((n, v) => n + v.tokensByArm.evolved, 0), control: each.reduce((n, v) => n + v.tokensByArm.control, 0) };
   const compactions = { evolved: each.reduce((n, v) => n + v.compactions.evolved, 0), control: each.reduce((n, v) => n + v.compactions.control, 0) };
   // what the candidate cost, as a multiple of the setting in force; neither reporting any is a cost alike
   const costRatio = byArm.control > 0 ? byArm.evolved / byArm.control : 1;
-  const out: PartGateVerdict = { tasks: gate.opts.tasks, each, reading: 'not measured', reason: '', tokens, costRatio, compactions };
+  const play = byPlay(each);
+  const out: PartGateVerdict = { tasks, each, reading: 'not measured', reason: '', tokens, costRatio, compactions, inPlay: play.inPlay, notInPlay: play.notInPlay, pairs: play.pairs };
   const stopped = each.find((v) => v.reading === 'not measured');
-  // behind on a task - more pairs against the candidate than for it, judged with enough pairs or not: a person's
-  // configuration is not changed on a candidate that lost anywhere, and "too few pairs to call it worse" is no
-  // recommendation either
-  const behind = each.filter((v) => v.paired.worse > v.paired.better);
-  const allowed = gate.opts.maxCostRatio ?? DEFAULT_PART_COST_RATIO;
+  // behind on a task the part was in play under - more pairs against the candidate than for it, judged with enough
+  // pairs or not: a person's configuration is not changed on a candidate that lost anywhere it was read, and "too
+  // few pairs to call it worse" is no recommendation either
+  const behind = each.filter((v) => play.counted(v) && v.paired.worse > v.paired.better);
+  const allowed = opts.maxCostRatio ?? DEFAULT_PART_COST_RATIO;
   const tally = (): string => `the candidate ${byArm.evolved} tokens against ${byArm.control}, ${compactions.evolved} compactions against ${compactions.control}`;
+  // the tasks that said nothing about the setting, by name and by what their pairs were
+  const apart = (): string => (out.notInPlay.length ? `; ${out.notInPlay.length} task(s) under which no run compacted, not counted: ${each.filter((v) => out.notInPlay.includes(v.task)).map((v) => `"${v.task}" ${v.paired.worse} worse against ${v.paired.better} better`).join(', ')}` : '');
   if (stopped) {
     out.reading = 'stopped';
     out.reason = `${stopped.task}: ${stopped.reason}`;
   } else if (behind.length) {
     out.reading = 'worse';
     out.reason = `behind on ${behind.map((v) => `"${v.task}"`).join(', ')}: ${behind.map((v) => v.reason).join('; ')} (${tally()})`;
-  } else if (compactions.evolved + compactions.control === 0) {
+  } else if (!out.inPlay.length) {
     out.reading = 'not exercised';
     out.reason = `no run of ${each.length} task(s) reached a compaction under either setting: the part was not in play, and the tasks say nothing about it`;
   } else if (costRatio > allowed) {
     out.reading = 'cost regression';
     out.reason = `${tally()}: ${costRatio.toFixed(2)} times the setting in force's, and ${allowed} is the most allowed`;
+  } else if (out.pairs < MIN_PAIRED_TRIALS && !opts.applyOnFewPairs) {
+    // not worse is not "for": the gate is registered for MIN_PAIRED_TRIALS pairs, and on fewer it says
+    // how weak it is - a person's configuration is not changed on that
+    out.reading = 'too few pairs';
+    out.reason = `not worse on ${out.inPlay.length} task(s) in play, but only ${pairWord(out.pairs)} over them: ${weakNote(out.pairs)}; nothing is applied (${tally()})${apart()}`;
   } else {
     out.reading = 'kept';
-    const better = each.filter((v) => v.reading === 'better').length;
-    out.reason = `not worse on ${each.length} task(s)${better ? `, better on ${better}` : ''}; ${tally()}; ${costRatio.toFixed(2)} times the tokens`;
+    const better = each.filter((v) => play.counted(v) && v.reading === 'better').length;
+    const few = out.pairs < MIN_PAIRED_TRIALS ? `; kept on ${pairWord(out.pairs)}, under the ${MIN_PAIRED_TRIALS} the gate is registered for, as the home asked` : '';
+    out.reason = `not worse on ${out.inPlay.length} task(s) in play${better ? `, better on ${better}` : ''}; ${pairWord(out.pairs)}${apart()}; ${tally()}; ${costRatio.toFixed(2)} times the tokens${few}`;
   }
   say(`  the gate of the part: ${out.reading} - ${out.reason}`);
   return out;

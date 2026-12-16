@@ -18,30 +18,33 @@ import { applyPartSetting, gatePartProposal, undoPartSetting, type PartApplied, 
 const TASKS = ['t1', 't2'].map((id) => ({ id, dir: `/nowhere/${id}`, expect: { truth: 1, visible: 1 } }));
 const PROVIDER = { baseUrl: 'http://127.0.0.1:1/v1', apiKey: 'k', model: 'm' } as ProviderConfig;
 
-/** An executor for the gate of a part: the set is ready as given, and every run is answered by what it is asked. What it was asked is kept, in order. */
-function partStandIn(answer: (task: string, arm: 'evolved' | 'control') => AgenticRunOutcome, opts: { ready?: typeof TASKS; problem?: string } = {}) {
+/** An executor for the gate of a part: the set is ready as given, and every run is answered by what it is asked - the task, the arm, and which attempt of its pair it is. What it was asked is kept, in order. */
+function partStandIn(answer: (task: string, arm: 'evolved' | 'control', attempt: number) => AgenticRunOutcome, opts: { ready?: typeof TASKS; problem?: string } = {}) {
   const calls: Array<[string, string, number]> = [];
   const executor: AgenticExecutor = {
     prepare: async () => ({ problem: 'a carried task is not made ready here' }),
     tasks: async () => (opts.problem ? { problem: opts.problem } : { ready: opts.ready ?? TASKS }),
-    run: async ({ task, arm, attempt }) => { calls.push([task.id, arm, attempt]); return answer(task.id, arm); },
+    run: async ({ task, arm, attempt }) => { calls.push([task.id, arm, attempt]); return answer(task.id, arm, attempt); },
   };
   return { calls, executor };
 }
 const pass = (tokens = 100, compactions = 1): AgenticRunOutcome => ({ passed: true, tokens, fault: null, reason: 'final', compactions });
 const fail = (tokens = 100, compactions = 1): AgenticRunOutcome => ({ passed: false, tokens, fault: null, reason: 'final', compactions });
 const broken = (): AgenticRunOutcome => ({ passed: null, tokens: 5, fault: 'instrument', reason: 'the judge could not read the run' });
+const cutOff = (): AgenticRunOutcome => ({ passed: null, tokens: 50, fault: 'provider', reason: 'cut off' });
 const gateOf = (executor: AgenticExecutor, opts: Partial<PartGate['opts']> = {}): PartGate => ({ executor: executor as PartGate['executor'], opts: { tasks: '/nowhere/set', maxTokens: 1_000_000, ...opts } });
+/** The gate as a home asks it to apply on few pairs: every `kept` below is a kept on 12 pairs or fewer unless said. */
+const asAsked = (executor: AgenticExecutor, opts: Partial<PartGate['opts']> = {}): PartGate => gateOf(executor, { applyOnFewPairs: true, ...opts });
 const keptOr = (v: PartGateVerdict | { refused: string }): PartGateVerdict => { if ('refused' in v) assert.fail(`refused: ${v.refused}`); return v as PartGateVerdict; };
 
 test('a proposal that is not worse on any task, with the part in play and a cost alike: kept - and every task is read under both arms, pair by pair', async () => {
   const s = partStandIn(() => pass());
   const lines: string[] = [];
-  const v = keptOr(await judgePartSetting(gateOf(s.executor), (l) => lines.push(l)));
+  const v = keptOr(await judgePartSetting(asAsked(s.executor), (l) => lines.push(l)));
   assert.equal(v.reading, 'kept');
   assert.deepEqual(v.each.map((x) => [x.task, x.reading, x.repeats]), [['t1', 'no verdict', 6], ['t2', 'no verdict', 6]], 'both arms pass every pair: no verdict on a task, which is not worse');
-  assert.deepEqual([v.tasks, v.tokens, v.costRatio, v.compactions], ['/nowhere/set', 2_400, 1, { evolved: 12, control: 12 }]);
-  assert.match(v.reason, /^not worse on 2 task\(s\); the candidate 1200 tokens against 1200, 12 compactions against 12; 1\.00 times the tokens$/);
+  assert.deepEqual([v.tasks, v.tokens, v.costRatio, v.compactions, v.inPlay, v.notInPlay, v.pairs], ['/nowhere/set', 2_400, 1, { evolved: 12, control: 12 }, ['t1', 't2'], [], 12]);
+  assert.match(v.reason, /^not worse on 2 task\(s\) in play; 12 pairs; the candidate 1200 tokens against 1200, 12 compactions against 12; 1\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked$/, 'few pairs are applied only because the home asked, and the reading says so');
   // every task, every pair, the control side first
   assert.deepEqual(s.calls.slice(0, 4), [['t1', 'control', 0], ['t1', 'evolved', 0], ['t1', 'control', 0], ['t1', 'evolved', 0]]);
   assert.equal(s.calls.length, 24, 'two tasks, six pairs, two sides');
@@ -58,18 +61,41 @@ test('behind on one task is worse - with pairs enough to call it so, and with to
   const few = keptOr(await judgePartSetting(gateOf(partStandIn((_task, arm) => (arm === 'evolved' ? fail() : pass())).executor, { repeats: 2 })));
   assert.deepEqual([few.reading, few.each.map((x) => x.reading)], ['worse', ['no verdict', 'no verdict']]);
   assert.match(few.reason, /^behind on "t1", "t2": 2 pairs worse against 0 better.* - too few pairs to judge either way; 2 pairs worse against 0 better/);
-  // ahead on one task and level on the other is kept; level everywhere is kept
-  assert.equal(keptOr(await judgePartSetting(gateOf(partStandIn((task, arm) => (task === 't2' && arm === 'control' ? fail() : pass())).executor))).reading, 'kept');
+  // ahead on one task and level on the other is kept, and says ahead on one; level everywhere is kept
+  const ahead = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' && arm === 'control' ? fail() : pass())).executor)));
+  assert.deepEqual([ahead.reading, ahead.pairs], ['kept', 12]);
+  assert.match(ahead.reason, /^not worse on 2 task\(s\) in play, better on 1; 12 pairs; /);
+  // by default those 12 pairs are too few, and the reading is not kept
+  assert.equal(keptOr(await judgePartSetting(gateOf(partStandIn((task, arm) => (task === 't2' && arm === 'control' ? fail() : pass())).executor))).reading, 'too few pairs');
 });
 
 test('tasks too short for a compaction: the part was not in play, and nothing is kept on what they say', async () => {
   const s = partStandIn(() => pass(100, 0));
   const v = keptOr(await judgePartSetting(gateOf(s.executor)));
-  assert.deepEqual([v.reading, v.compactions], ['not exercised', { evolved: 0, control: 0 }]);
+  assert.deepEqual([v.reading, v.compactions, v.inPlay, v.notInPlay, v.pairs], ['not exercised', { evolved: 0, control: 0 }, [], ['t1', 't2'], 0]);
   assert.match(v.reason, /^no run of 2 task\(s\) reached a compaction under either setting/);
-  // in play under one arm is in play
+  // in play under one arm is in play; and with the part in play on both tasks the reading is of the pairs
   const one = keptOr(await judgePartSetting(gateOf(partStandIn((_task, arm) => (arm === 'evolved' ? pass(100, 1) : pass(100, 0))).executor)));
-  assert.equal(one.reading, 'kept');
+  assert.deepEqual([one.reading, one.inPlay, one.notInPlay, one.pairs, one.compactions], ['too few pairs', ['t1', 't2'], [], 12, { evolved: 12, control: 0 }]);
+  assert.equal(keptOr(await judgePartSetting(asAsked(partStandIn((_task, arm) => (arm === 'evolved' ? pass(100, 1) : pass(100, 0))).executor))).reading, 'kept');
+  // and in play under the setting in force's arm only is in play too
+  const other = keptOr(await judgePartSetting(gateOf(partStandIn((_task, arm) => (arm === 'evolved' ? pass(100, 0) : pass(100, 1))).executor)));
+  assert.deepEqual([other.reading, other.inPlay, other.notInPlay, other.pairs, other.compactions], ['too few pairs', ['t1', 't2'], [], 12, { evolved: 0, control: 12 }]);
+});
+
+test('a task under which no run compacted says nothing about the setting: it is named apart, and its pairs are not counted - for the candidate or against it', async () => {
+  // lost on the task that said nothing, level on the one that was read: not worse, and the loss is not kept against it
+  const lost = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' ? (arm === 'evolved' ? fail(100, 0) : pass(100, 0)) : pass())).executor)));
+  assert.deepEqual([lost.reading, lost.inPlay, lost.notInPlay, lost.pairs], ['kept', ['t1'], ['t2'], 6]);
+  assert.deepEqual(lost.each.map((x) => [x.task, x.reading]), [['t1', 'no verdict'], ['t2', 'worse']], 'the task itself is read as it was: its own line says it was lost');
+  assert.match(lost.reason, /^not worse on 1 task\(s\) in play; 6 pairs; 1 task\(s\) under which no run compacted, not counted: "t2" 6 worse against 0 better; the candidate 1200 tokens against 1200, 6 compactions against 6; 1\.00 times the tokens; kept on 6 pairs, under the 60 the gate is registered for, as the home asked$/);
+  // ahead on the task that said nothing is not "better on 1"
+  const ahead = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' ? (arm === 'control' ? fail(100, 0) : pass(100, 0)) : pass())).executor)));
+  assert.deepEqual([ahead.reading, ahead.pairs], ['kept', 6]);
+  assert.match(ahead.reason, /^not worse on 1 task\(s\) in play; 6 pairs; 1 task\(s\) under which no run compacted, not counted: "t2" 0 worse against 6 better; /);
+  // what it cost is read over every task, those that said nothing included: dear on one of them is dear
+  const dear = keptOr(await judgePartSetting(asAsked(partStandIn((task, arm) => (task === 't2' && arm === 'evolved' ? pass(400, 0) : pass(100, task === 't1' ? 1 : 0))).executor)));
+  assert.deepEqual([dear.reading, dear.costRatio, dear.tokens, dear.inPlay, dear.notInPlay], ['cost regression', 2.5, 4_200, ['t1'], ['t2']]);
 });
 
 test('a candidate that costs more than the home allows is a cost regression; allowed, it is kept - and the default allowance is three halves', async () => {
@@ -80,12 +106,40 @@ test('a candidate that costs more than the home allows is a cost regression; all
   assert.match(v.reason, /^the candidate 2400 tokens against 1200, 12 compactions against 12: 2\.00 times the setting in force's, and 1\.5 is the most allowed$/);
   // worse is read before cost, and not being in play before both: their reasons stand first
   assert.equal(keptOr(await judgePartSetting(gateOf(partStandIn((_task, arm) => (arm === 'evolved' ? pass(200, 0) : pass(100, 0))).executor))).reading, 'not exercised');
-  const allowed = keptOr(await judgePartSetting(gateOf(dear().executor, { maxCostRatio: 2.5 })));
+  // and cost before the count of pairs: dear is dear on 12 pairs, asked or not
+  assert.equal(keptOr(await judgePartSetting(dear())).reading, 'cost regression');
+  const allowed = keptOr(await judgePartSetting(asAsked(dear().executor, { maxCostRatio: 2.5 })));
   assert.equal(allowed.reading, 'kept');
-  assert.match(allowed.reason, /2\.00 times the tokens$/);
+  assert.match(allowed.reason, /2\.00 times the tokens; kept on 12 pairs, under the 60 the gate is registered for, as the home asked$/);
   // a fifth dearer is within the allowance nobody named: the default is what stands
-  const near = keptOr(await judgePartSetting(gateOf(partStandIn((_task, arm) => (arm === 'evolved' ? pass(120) : pass(100))).executor)));
+  const near = keptOr(await judgePartSetting(asAsked(partStandIn((_task, arm) => (arm === 'evolved' ? pass(120) : pass(100))).executor)));
   assert.deepEqual([near.reading, near.costRatio], ['kept', 1.2]);
+});
+
+const DOZEN = Array.from({ length: 12 }, (_, i) => ({ id: `t${i + 1}`, dir: `/nowhere/t${i + 1}`, expect: { truth: 1, visible: 1 } }));
+
+test('the gate is registered for 60 pairs: with them, over the tasks in play, not worse is kept; one short is too few pairs, and nothing is applied - unless the home asks', async () => {
+  // 12 tasks of 5 pairs, the last of them too short for a compaction: 55 pairs are what was read
+  const short = partStandIn((task) => (task === 't12' ? pass(100, 0) : pass()), { ready: DOZEN });
+  const few = keptOr(await judgePartSetting(gateOf(short.executor, { repeats: 5 })));
+  assert.deepEqual([few.reading, few.inPlay.length, few.notInPlay, few.pairs, few.tokens], ['too few pairs', 11, ['t12'], 55, 12_000]);
+  assert.match(few.reason, /^not worse on 11 task\(s\) in play, but only 55 pairs over them: only 55 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through about 1 time in 8 \(simulated\); nothing is applied \(the candidate 6000 tokens against 6000, 55 compactions against 55\); 1 task\(s\) under which no run compacted, not counted: "t12" 0 worse against 0 better$/);
+  // 60 on the tasks in play is the reading the gate is registered for: kept, and nothing said of few
+  const full = keptOr(await judgePartSetting(gateOf(partStandIn(() => pass(), { ready: DOZEN }).executor, { repeats: 5 })));
+  assert.deepEqual([full.reading, full.pairs, full.inPlay.length, full.notInPlay], ['kept', 60, 12, []]);
+  assert.match(full.reason, /^not worse on 12 task\(s\) in play; 60 pairs; the candidate 6000 tokens against 6000, 60 compactions against 60; 1\.00 times the tokens$/);
+  // 59 is one short: a pair lost to the provider is not a pair
+  let cut = 3;
+  const oneLost = partStandIn((task, arm) => (task === 't12' && arm === 'control' && cut-- > 0 ? cutOff() : pass()), { ready: DOZEN });
+  const ninth = keptOr(await judgePartSetting(gateOf(oneLost.executor, { repeats: 5 })));
+  assert.deepEqual([ninth.reading, ninth.pairs, ninth.inPlay.length, ninth.notInPlay, ninth.each[11]!.faults], ['too few pairs', 59, 12, [], { provider: 3, instrument: 0 }]);
+  // as the home asks, the 55 are applied - and the reading says how few they were
+  const asked = keptOr(await judgePartSetting(gateOf(short.executor, { repeats: 5, applyOnFewPairs: true })));
+  assert.deepEqual([asked.reading, asked.pairs], ['kept', 55]);
+  assert.match(asked.reason, /; kept on 55 pairs, under the 60 the gate is registered for, as the home asked$/);
+  // and asking does not get past what was read against it: a task in play that lost is worse on any count of pairs
+  const lost = keptOr(await judgePartSetting(gateOf(partStandIn((task, arm) => (task === 't1' && arm === 'evolved' ? fail() : pass(100, task === 't12' ? 0 : 1)), { ready: DOZEN }).executor, { repeats: 5, applyOnFewPairs: true })));
+  assert.equal(lost.reading, 'worse');
 });
 
 test('a set the controls refuse is not run, and neither is a set with nothing that cleared them', async () => {
@@ -116,6 +170,8 @@ test('a task the budget or a fault of the instrument stops reading: stopped ther
   const shared = keptOr(await judgePartSetting(gateOf(across.executor, { maxTokens: 2_300 })));
   assert.deepEqual([shared.reading, shared.tokens, across.calls.length, shared.each.map((x) => x.reading)], ['stopped', 2_300, 23, ['no verdict', 'not measured']]);
   assert.match(shared.reason, /^t2: the token budget \(2300\) was reached before evolved run 6 of "t2"$/);
+  // a task the gate did not finish reading is in neither list: what it would have said is not known
+  assert.deepEqual([shared.inPlay, shared.notInPlay, shared.pairs], [['t1'], [], 6]);
 });
 
 test('the gate as the config asks for it: off without evolution.parts.gate, off and said without a runner, on with one - and the two settings reach the runner', () => {
@@ -134,6 +190,9 @@ test('the gate as the config asks for it: off without evolution.parts.gate, off 
     assert.deepEqual([on.opts, 'repeats' in on.opts, 'maxCostRatio' in on.opts], [{ tasks: '/tasks', maxTokens: 5_000 }, false, false]);
     assert.deepEqual(onOf({ gate: { tasks: '/tasks', maxTokens: 5_000, repeats: 3, maxCostRatio: 2 } }, arms).opts, { tasks: '/tasks', maxTokens: 5_000, repeats: 3, maxCostRatio: 2 });
     assert.deepEqual(asked, [['/h', PROVIDER, arms], ['/h', PROVIDER, arms]], 'the runner is asked with the home, the provider and both settings');
+    // applying on few pairs is asked for as true, and said as false: absent, it is not a setting of the gate's
+    assert.deepEqual(onOf({ gate: { tasks: '/tasks', maxTokens: 5_000, applyOnFewPairs: true } }, arms).opts, { tasks: '/tasks', maxTokens: 5_000, applyOnFewPairs: true });
+    assert.deepEqual(onOf({ gate: { tasks: '/tasks', maxTokens: 5_000, applyOnFewPairs: false } }, arms).opts, { tasks: '/tasks', maxTokens: 5_000, applyOnFewPairs: false });
     // a wrong setting is an error, said where the setting is
     const bad: Array<[unknown, RegExp]> = [
       [{ tasks: '', maxTokens: 5_000 }, /evolution\.parts\.gate\.tasks must be a directory of tasks/],
@@ -142,6 +201,8 @@ test('the gate as the config asks for it: off without evolution.parts.gate, off 
       [{ tasks: '/t', maxTokens: 1.5 }, /evolution\.parts\.gate\.maxTokens must be a whole number of tokens above 0/],
       [{ tasks: '/t', maxTokens: 500, repeats: 1.5 }, /evolution\.parts\.gate\.repeats must be a whole number/],
       [{ tasks: '/t', maxTokens: 500, maxCostRatio: 0.5 }, /evolution\.parts\.gate\.maxCostRatio must be a number of 1 or more/],
+      [{ tasks: '/t', maxTokens: 500, applyOnFewPairs: 'yes' }, /evolution\.parts\.gate\.applyOnFewPairs must be true or false/],
+      [{ tasks: '/t', maxTokens: 500, applyOnFewPairs: 1 }, /evolution\.parts\.gate\.applyOnFewPairs must be true or false/],
     ];
     for (const [gate, words] of bad) {
       assert.throws(() => partTaskGateOf({ evolution: { parts: { gate: gate as never } } }, '/h', PROVIDER, arms), words);
@@ -165,7 +226,7 @@ async function withHome(fn: (home: string) => Promise<void>): Promise<void> {
 const config = async (home: string): Promise<Record<string, any>> => JSON.parse(await readFile(join(home, 'config.json'), 'utf8'));
 const appliedLines = async (home: string): Promise<Array<Record<string, any>>> => (await readFile(join(home, 'evolution', 'parts-applied.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
 const proposal = (key: string, to: number): PartProposal => { const settings = { mode: 'v2', [key]: to } as PartProposal['settings']; return { part: 'context.management', settings, version: contextVersionOf(settings) ?? '', change: { key, from: 6_000, to } as PartProposal['change'] }; };
-const verdict = (over: Partial<PartGateVerdict> = {}): PartGateVerdict => ({ tasks: '/tasks', each: [], reading: 'kept', reason: 'not worse on 1 task(s)', tokens: 1_200, costRatio: 1, compactions: { evolved: 2, control: 2 }, ...over });
+const verdict = (over: Partial<PartGateVerdict> = {}): PartGateVerdict => ({ tasks: '/tasks', each: [], reading: 'kept', reason: 'not worse on 1 task(s)', tokens: 1_200, costRatio: 1, compactions: { evolved: 2, control: 2 }, inPlay: ['t1'], notInPlay: [], pairs: 6, ...over });
 const HOME_CONFIG = { provider: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: 'k', model: 'm' }, evolution: { parts: true }, contextManager: { mode: 'v2', handoffPrompt: 'MY OWN RULES', keepRecentMessages: 8 } };
 
 test('applied: the one number moves and everything else in the file stands; the record says what was in force before and is after', () => withHome(async (home) => {
@@ -238,9 +299,16 @@ test('after a search: a kept proposal is applied by the gate\'s reading, and one
   const s = partStandIn(() => pass());
   registerAgenticRunner(() => s.executor);
   try {
-    const asked = { parts: { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000 } } } as HmhConfig['evolution'];
+    const asked = { parts: { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000, applyOnFewPairs: true } } } as HmhConfig['evolution'];
     const proposed = (): PartOutcome => ({ status: 'proposed', reason: 'kept more on the session held out', proposal: proposal('summarizeChunkChars', 12_000), incumbent: { version: null } });
     const lines: string[] = [];
+    // by default two tasks of six pairs are too few: read, said - twice, as the task is and as the whole is - and nothing written
+    const few = await gatePartProposal(home, PROVIDER, { parts: { gate: { tasks: '/nowhere/set', maxTokens: 1_000_000 } } } as HmhConfig['evolution'], { mode: 'v2' }, proposed(), (l) => lines.push(l));
+    const read = few.gate && 'reading' in few.gate ? few.gate : null;
+    assert.deepEqual([read?.reading, read?.pairs, read?.inPlay, few.applied, few.notApplied], ['too few pairs', 12, ['t1', 't2'], undefined, 'the gate of the part did not keep it: too few pairs']);
+    assert.match(lines.filter((l) => l.startsWith('  the gate of the part: '))[0]!, /^  the gate of the part: too few pairs - not worse on 2 task\(s\) in play, but only 12 pairs over them: /);
+    await assert.rejects(readFile(join(home, 'config.json')), 'nothing was written to a configuration that does not exist yet');
+    assert.ok(!lines.some((l) => l.includes('part-evolution')), 'nothing of the step\'s line is said here: why is said once, at the end of the step');
     // moved by hand between the search and the gate: the gate reads it, and nothing is written
     const moved = { ...HOME_CONFIG, contextManager: { mode: 'v2', maxHandoffChars: 500 } };
     await writeFile(join(home, 'config.json'), JSON.stringify(moved, null, 2) + '\n', 'utf8');
