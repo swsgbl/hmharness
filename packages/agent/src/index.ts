@@ -44,3 +44,7 @@ export * from './skills-conformance.ts';
 export * from './acp.ts';
 export * from './topology.ts';
 export * from './parts.ts';
+export {
+  readContextManagement, readingText, READING_PART, READING_ROWS, READING_SESSIONS,
+  type ProbeReading, type ReadingOptions, type ReadingReport, type ReadingRow, type ReadingRowSpec, type ReadingSession, type ReadingSessionName,
+} from './context-reading.ts';

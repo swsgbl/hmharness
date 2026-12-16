@@ -29,6 +29,26 @@ export interface Strings {
   deferred: string;
   evolveCycle: (model: string, n: number) => string;
   nextCycleIn: (min: number) => string;
+  // the reading of a harness part on a scripted session (hmh bench --skeleton=…)
+  /** the title of a reading: the part, and that no real model was called */
+  skeletonTitle: (part: string) => string;
+  /** a session a proposal may be tuned on */
+  skeletonSessionTuning: (name: string, turns: number, facts: number, budget: string) => string;
+  /** a session that only judges */
+  skeletonSessionHeldOut: (name: string, turns: number, facts: number, budget: string) => string;
+  /** one row: its name, what each probe found, the totals, what the run cost and what summaries it asked for */
+  skeletonRow: (name: string, probes: string, right: number, asked: number, requests: number, largest: string, digests: number, handoffs: number, note: string) => string;
+  /** said of the row whose summariser answers nothing */
+  skeletonSummariserNothing: string;
+  /** said of a row whose run a valve stopped before its last probe */
+  skeletonStopped: (reason: string) => string;
+  /** the control did not read in full: the instrument is broken */
+  skeletonControlBroken: string;
+  skeletonNotExercised: (row: string) => string;
+  skeletonMisread: (calls: number) => string;
+  skeletonValid: string;
+  skeletonInvalid: string;
+  skeletonUnknownPart: (part: string) => string;
   // web page
   webTitle: string;
   idle: string;
@@ -236,6 +256,18 @@ const zh: Strings = {
   deferred: '候位',
   evolveCycle: (model, n) => `evolve · 模型 ${model} · 第 ${n} 轮`,
   nextCycleIn: (min) => `下一轮将在 ${min} 分钟后( Ctrl-C 停止)`,
+  skeletonTitle: (part) => `骨架读数 · ${part} —— 没有调用真实模型;读的是代码与这一件的设置`,
+  skeletonSessionTuning: (name, turns, facts, budget) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 调参可以用它`,
+  skeletonSessionHeldOut: (name, turns, facts, budget) => `会话 ${name}:${turns} 轮、${facts} 条要记住的事实、预算 ${budget} 字 —— 留出:只用来验收,调参只用 tuning`,
+  skeletonRow: (name, probes, right, asked, requests, largest, digests, handoffs, note) => `  ${name.padEnd(8)} 对 ${right} / 被问 ${asked}(${probes});请求 ${requests} 次,最大 ${largest} 字;摘要 ${digests} 次、交接 ${handoffs} 次${note}`,
+  skeletonSummariserNothing: '(摘要器答空,只剩裁剪)',
+  skeletonStopped: (reason) => `(运行停在 ${reason},没到最后一个探针 —— 不是一整段的读数)`,
+  skeletonControlBroken: '  对照没有读满 —— 仪器自己坏了,这一段不算读数',
+  skeletonNotExercised: (row) => `${row}:预算一次都没够着,裁剪没有发生 —— 这段会话量不到它`,
+  skeletonMisread: (calls) => `有 ${calls} 次旁路调用既不是交接也不是摘要 —— 仪器认不出它看到了什么`,
+  skeletonValid: '读数成立:每一段的对照都读满,没有认不出的请求,每一行都被量到。',
+  skeletonInvalid: '读数不成立(见上面几行)。',
+  skeletonUnknownPart: (part) => `没有叫 ${part} 的件;现在能读的是 context.management`,
   webTitle: 'hmh web',
   idle: '空闲',
   running: '运行中…',
@@ -413,6 +445,18 @@ const en: Strings = {
   deferred: 'DEFERRED',
   evolveCycle: (model, n) => `evolve · model ${model} · cycle ${n}`,
   nextCycleIn: (min) => `next cycle in ${min} min (Ctrl-C to stop)`,
+  skeletonTitle: (part) => `skeleton reading · ${part} - no real model was called; what is read is the code and this part's settings`,
+  skeletonSessionTuning: (name, turns, facts, budget) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - a proposal may be tuned on it`,
+  skeletonSessionHeldOut: (name, turns, facts, budget) => `session ${name}: ${turns} turns, ${facts} facts to keep, budget ${budget} chars - HELD OUT: it only judges; tune on tuning`,
+  skeletonRow: (name, probes, right, asked, requests, largest, digests, handoffs, note) => `  ${name.padEnd(8)} right ${right} of ${asked} asked (${probes}); ${requests} requests, the largest ${largest} chars; ${digests} digest calls, ${handoffs} handoff calls${note}`,
+  skeletonSummariserNothing: ' (the summariser answers nothing: the prune alone)',
+  skeletonStopped: (reason) => ` (the run stopped at ${reason}, before its last probe - not the reading of a whole session)`,
+  skeletonControlBroken: '  the control did not read in full - the instrument itself is broken, and this session is no reading',
+  skeletonNotExercised: (row) => `${row}: the budget was never reached, nothing was pruned - this session cannot read it`,
+  skeletonMisread: (calls) => `${calls} side call(s) that were neither a handoff nor a digest - the instrument could not name what it was shown`,
+  skeletonValid: 'the reading stands: every control read in full, no call went unnamed, every row was reached.',
+  skeletonInvalid: 'the reading does not stand (see the lines above).',
+  skeletonUnknownPart: (part) => `there is no part named ${part}; the one that can be read is context.management`,
   webTitle: 'hmh web',
   idle: 'idle',
   running: 'running…',
