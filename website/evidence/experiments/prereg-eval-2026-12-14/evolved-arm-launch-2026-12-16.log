@@ -1,0 +1,94 @@
+=== evolve-cycle 2026/12/16 周三  9:18:39.19 
+256d2fb2c3cef5f6dc073cff6e0103bc469c12a5
+OK   transcripts under the home: 124 (the 124 stage-0 run homes; want 124)
+OK   insight lines in the one archive: 124 (want 124)
+OK   config: one provider, model DeepSeek-V4.1-Flash, base host developer.amd.com.cn, a key of 51 characters (not printed)
+OK   config: the gate of a proposal's own task is off (evolution.agenticGate is not set)
+OK   config: code evolution is off (evolution.autoPatch is not true)
+OK   no cycle has run in this home (no evolution/log.jsonl)
+OK   no workspace registered: every record holds everywhere
+OK   no skill in the home (0 file(s) under skills/)
+OK   repository at 256d2fb: working tree clean (0 changed)
+OK   repository is where the launch wants it (want 256d2fb, at 256d2fb)
+home before the cycle: 499 file(s)
+BOUNDS, written before anything is spent: one cycle; at most 2 proposals (--max=2); 6 runs a bench case (the default for 2 train cases and 1 holdout): 18 baseline runs and at most 18 for each proposal - at most 54 runs and 1 meta-call. The gate of a proposal's own task is off.
+LAUNCH-EVOLVE-READY
+node:internal/modules/esm/load:193
+    throw new ERR_UNSUPPORTED_ESM_URL_SCHEME(parsed, schemes);
+          ^
+
+Error [ERR_UNSUPPORTED_ESM_URL_SCHEME]: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. On Windows, absolute paths must be valid file:// URLs. Received protocol 'g:'
+    at throwIfUnsupportedURLScheme (node:internal/modules/esm/load:193:11)
+    at defaultLoadSync (node:internal/modules/esm/load:146:3)
+    at #loadAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:806:12)
+    at nextStep (node:internal/modules/customization_hooks:189:26)
+    at load (file:///G:/hmharness/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:5820)
+    at nextStep (node:internal/modules/customization_hooks:189:26)
+    at loadWithHooks (node:internal/modules/customization_hooks:374:18)
+    at #loadSync (node:internal/modules/esm/loader:829:16)
+    at ModuleLoader.load (node:internal/modules/esm/loader:787:26)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:498:31) {
+  code: 'ERR_UNSUPPORTED_ESM_URL_SCHEME'
+}
+
+Node.js v24.23.0
+exit=1 
+=== after 2026/12/16 周三  9:18:39.56 
+=== evolve-cycle 2026/12/16 周三  9:19:22.07 
+256d2fb2c3cef5f6dc073cff6e0103bc469c12a5
+OK   transcripts under the home: 124 (the 124 stage-0 run homes; want 124)
+OK   insight lines in the one archive: 124 (want 124)
+OK   config: one provider, model DeepSeek-V4.1-Flash, base host developer.amd.com.cn, a key of 51 characters (not printed)
+OK   config: the gate of a proposal's own task is off (evolution.agenticGate is not set)
+OK   config: code evolution is off (evolution.autoPatch is not true)
+OK   no cycle has run in this home (no evolution/log.jsonl)
+OK   no workspace registered: every record holds everywhere
+OK   no skill in the home (0 file(s) under skills/)
+OK   repository at 256d2fb: working tree clean (0 changed)
+OK   repository is where the launch wants it (want 256d2fb, at 256d2fb)
+home before the cycle: 499 file(s)
+BOUNDS, written before anything is spent: one cycle; at most 2 proposals (--max=2); 6 runs a bench case (the default for 2 train cases and 1 holdout): 18 baseline runs and at most 18 for each proposal - at most 54 runs and 1 meta-call. The gate of a proposal's own task is off.
+LAUNCH-EVOLVE-READY
+evolve · evolve · 模型 DeepSeek-V4.1-Flash · 第 1 轮 (one-shot)
+  baseline bench: 2 train + 1 holdout cases
+  baseline: train 100%, holdout 100%
+    6 runs a train case, 6 a holdout case: 12 and 6 pairs for the gate
+  proposals: edit-target-locate-before-write
+    awm skipped: a workflow proposal names no failure mode, so none could be benched
+  candidate "edit-target-locate-before-write": drafting + candidate bench
+    held, not benched (names no failure mode)
+    code-evolution: off (set evolution.autoPatch=true in config.json to enable)
+未评测 edit-target-locate-before-write — held, not benched: it names no failure mode a skill may be judged by - a canary that cannot be measured never leaves its slot
+log: G:\hmh-eval\evolve\home/evolution/log.jsonl
+exit=0 
+=== after 2026/12/16 周三  9:20:49.00 
+=== evolve-cycle-2 2026/12/16 周三  9:45:47.08 
+1e0d9be7b6fd492dfd09ac71d5d6792a85619895
+OK   transcripts under the home: 124 (the 124 stage-0 run homes; want 124)
+OK   insight lines in the one archive: 124 (want 124)
+OK   config: one provider, model DeepSeek-V4.1-Flash, base host developer.amd.com.cn, a key of 51 characters (not printed)
+OK   config: the gate of a proposal's own task is off (evolution.agenticGate is not set)
+OK   config: code evolution is off (evolution.autoPatch is not true)
+OK   cycles this home already holds: 1 (want 1)
+OK   no workspace registered: every record holds everywhere
+OK   no skill in the home (0 file(s) under skills/)
+OK   repository at 1e0d9be: working tree clean (0 changed)
+OK   repository is where the launch wants it (want 1e0d9be, at 1e0d9be)
+home before the cycle: 504 file(s)
+BOUNDS, written before anything is spent: one cycle; at most 2 proposals (--max=2); 6 runs a bench case (the default for 2 train cases and 1 holdout): 18 baseline runs and at most 18 for each proposal - at most 54 runs and 1 meta-call. The gate of a proposal's own task is off.
+LAUNCH-EVOLVE-READY
+evolve · evolve · 模型 DeepSeek-V4.1-Flash · 第 1 轮 (one-shot)
+  baseline bench: 2 train + 1 holdout cases
+  baseline: train 100%, holdout 100%
+    6 runs a train case, 6 a holdout case: 12 and 6 pairs for the gate
+  proposals: edit-target-recheck
+    awm skipped: a workflow proposal names no failure mode, so none could be benched
+  candidate "edit-target-recheck": drafting + candidate bench
+    no regression (0 pairs worse against 0 better, one-sided p = 1.000 over 12 pairs; only 12 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through about 9 times in 10 (simulated))
+    promoted to canary (holdout 100%; 0 pairs worse against 0 better, one-sided p = 1.000 over 6 pairs; only 6 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated))
+    code-evolution: off (set evolution.autoPatch=true in config.json to enable)
+    canary trial: edit-target-recheck - waits for look 1 of 5: 0 of 30 exposed records with a trajectory, control 0 of 30 ("edit-target-miss" exposed 0/0 (0%), control 0/0 (0%))
+已晋升 edit-target-recheck — no regression (train 100% vs 100%, holdout 100%; floor ≥60%) - promoted to CANARY (20% sessions, impact-gated full promotion) [WEAK GATE: train: only 12 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through about 9 times in 10 (simulated); holdout: only 6 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)]
+log: G:\hmh-eval\evolve\home/evolution/log.jsonl
+exit=0 
+=== after 2026/12/16 周三  9:49:47.22 
