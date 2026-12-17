@@ -5,7 +5,7 @@
  *   node scripts/check-downloads.cjs                      status + size of every address
  *   node scripts/check-downloads.cjs --hash               also hash every file under 2 MB
  *   node scripts/check-downloads.cjs --hash-all           also hash the large ones (about 110 MB)
- *   node scripts/check-downloads.cjs --selftest           the checker must fail a wrong size and a wrong checksum
+ *   node scripts/check-downloads.cjs --selftest           the checker must fail a wrong size and a wrong checksum, and must not follow an address rewrite of the machine
  *   node scripts/check-downloads.cjs --proxy http://127.0.0.1:17892
  *
  * Not part of CI (it needs the network and four outside services): run it
@@ -14,6 +14,9 @@
  */
 const { spawnSync } = require('child_process');
 const { createHash } = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { DOWNLOADS } = require('./site-data.cjs');
 
 const args = process.argv.slice(2);
@@ -22,6 +25,12 @@ const hashAll = args.includes('--hash-all');
 const SITES = ['https://swsgbl.github.io/hmharness/', 'https://ndtool.cn/hmharness/'];
 const ON_GITHUB = (u) => /^https:\/\/(github\.com|raw\.githubusercontent\.com)\//.test(u);
 const NULL = process.platform === 'win32' ? 'NUL' : '/dev/null';
+// git reads the clone addresses with none of this machine's own configuration (the global
+// and the system files are skipped). An address rewrite a developer configured for an
+// accelerator (url.<base>.insteadOf) turned the clone line "unreadable" on 2026-12-17
+// while the address itself answered in a second: a visitor has no such rewrite. The
+// proxy is passed on the command line, as before.
+const gitAlone = (args) => spawnSync('git', args, { encoding: 'utf8', timeout: 90000, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: NULL } });
 
 const curl = (url, extra) => spawnSync('curl', ['-s', '-L', '--max-time', '90', ...(proxy && ON_GITHUB(url) ? ['-x', proxy] : []), ...extra, url],
   { encoding: 'buffer', maxBuffer: 512 << 20 });
@@ -69,8 +78,26 @@ if (args.includes('--selftest')) {
   const missing = checkFile({ ...f, size: null }, 'github', url.replace(/\.hap$/, '.missing'), false);
   const good = right.ok && !wrongSize.ok && !wrongHash.ok && !missing.ok;
   for (const r of [right, wrongSize, wrongHash, missing]) console.log(`${r.ok ? 'OK ' : 'BAD'} ${r.line}`);
-  console.log(good ? 'the checker reads the file and refuses a wrong size, a wrong checksum and a missing file' : 'SELFTEST FAILED: the checker would pass a record it should refuse');
-  process.exit(good ? 0 : 1);
+  // and git must not follow an address rewrite of the machine (found 2026-12-17): one
+  // written into the file git is pointed at is seen by a plain git, and must not be seen
+  // by the one the checker runs. Offline.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hmh-dl-rewrite-'));
+  const cfg = path.join(dir, 'gitconfig');
+  fs.writeFileSync(cfg, '[url "https://example.invalid/"]\n\tinsteadOf = https://github.com/\n');
+  const was = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = cfg;
+  const ask = ['config', '--get', 'url.https://example.invalid/.insteadOf'];
+  const plain = spawnSync('git', ask, { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+  const alone = gitAlone(ask);
+  if (was === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = was;
+  fs.rmSync(dir, { recursive: true, force: true });
+  const plainSees = plain.status === 0 && plain.stdout.includes('https://github.com/');
+  const rewriteIgnored = plainSees && alone.status !== 0;
+  console.log(rewriteIgnored ? 'OK a global address rewrite is seen by a plain git, and not by the checker'
+    : plainSees ? 'BAD the checker follows a global address rewrite' : 'BAD a global address rewrite is not seen even by a plain git - this probe proves nothing here');
+  const all = good && rewriteIgnored;
+  console.log(all ? 'the checker reads the file and refuses a wrong size, a wrong checksum and a missing file, and does not follow an address rewrite' : 'SELFTEST FAILED: the checker would pass a record it should refuse, or follows an address rewrite');
+  process.exit(all ? 0 : 1);
 }
 
 let bad = 0;
@@ -93,7 +120,7 @@ for (const [channel, base] of [['npm', 'https://registry.npmjs.org'], ['mirror',
 }
 // the clone addresses answer with the head of main
 for (const [channel, url] of DOWNLOADS.source.clone) {
-  const r = spawnSync('git', ['-c', `http.proxy=${proxy && ON_GITHUB(url) ? proxy : ''}`, 'ls-remote', url, 'refs/heads/main'], { encoding: 'utf8', timeout: 90000 });
+  const r = gitAlone(['-c', `http.proxy=${proxy && ON_GITHUB(url) ? proxy : ''}`, 'ls-remote', url, 'refs/heads/main']);
   const head = (/^[0-9a-f]{40}(?=\s+refs\/heads\/main)/m.exec(r.stdout || '') || [''])[0];
   say({ ok: head.length === 40, line: `clone [${channel}] main at ${head.slice(0, 7) || 'unreadable'}  ${url}` });
 }
