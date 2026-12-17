@@ -105,8 +105,8 @@ const MUTANTS = [
   ['the version the page shows before the registries answer stayed behind', (r) => once(r, 'index.html', '<span class="ver npm-ver">v0.24.1</span>', '<span class="ver npm-ver">v0.23.60</span>', 2), 'DOWNLOAD-FACT'],
   ['the tarball link of the page stayed behind', (r) => once(r, 'index.html', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.24.1.tgz"', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.23.60.tgz"'), 'SITE-DATA'],
   ['a checksum left the page', (r) => once(r, 'index.html', '5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', '00006355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', (load(r, 'index.html').split('5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15').length - 1)), 'DOWNLOAD-FACT'],
-  ['the FAQ quotes another test count', (r) => once(r, FAQ, '1897 个单元测试门禁', '1363 个单元测试门禁'), 'TEST-COUNT-DIFFERS'],
-  ['the FAQ does not quote a count any more', (r) => once(r, FAQ, '1897 个单元测试门禁', 'many 个单元测试门禁'), 'TEST-COUNT-NOT-FOUND'],
+  ['the FAQ quotes another test count', (r) => once(r, FAQ, '1899 个单元测试门禁', '1363 个单元测试门禁'), 'TEST-COUNT-DIFFERS'],
+  ['the FAQ does not quote a count any more', (r) => once(r, FAQ, '1899 个单元测试门禁', 'many 个单元测试门禁'), 'TEST-COUNT-NOT-FOUND'],
   ['a page is missing', (r) => fs.unlinkSync(file(r, NOTFOUND)), 'PAGE-MISSING'],
   ['a page is not in the sitemap', (r) => {
     const text = load(r, 'sitemap.xml');
@@ -133,7 +133,7 @@ const MUTANTS = [
 // the page, the tarball link, and the test count): a mutant whose anchor is gone says so
 // instead of passing by changing nothing
 for (const [name, text] of [['npm version', '"version": "0.24.1"'], ['the version word of the page', '<span class="ver npm-ver">v0.24.1</span>'],
-  ['the tarball link', 'cli-0.24.1.tgz'], ['test count', '1897 个单元测试门禁']]) {
+  ['the tarball link', 'cli-0.24.1.tgz'], ['test count', '1899 个单元测试门禁']]) {
   if (!load(SRC, 'index.html').includes(text) && !load(SRC, FAQ).includes(text)) throw new Error(`the mutant "${name}" has no anchor any more: the site no longer carries "${text}" - move it with the release`);
 }
 
