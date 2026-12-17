@@ -176,6 +176,8 @@ test('a pass says what its writes cost - how many calls, how long, and what they
   // one write before the window, one inside it: a long handoff makes the new window over the budget
   assert.deepEqual(batches, [3, 2]);
   assert.deepEqual([r.event?.fresh, r.event?.writes, r.event?.writeUsage], [true, 2, { promptTokens: 50, completionTokens: 2 }]);
+  // how each was made: both whole - the handoff before the second fills the cap, so no section fits beside it - the one inside the window after the one before it
+  assert.deepEqual(r.event?.writeKinds, ['merge', 'merge']);
   assert.ok(r.event!.writeMs >= 35, `two calls of twenty milliseconds are on the event: ${r.event!.writeMs}`);
 });
 
@@ -183,6 +185,7 @@ test('a call of the hook that fails is counted, with its time, and spends nothin
   const m = new ContextManager({ handoffMinEvictedChars: 0 }, async () => { await new Promise((done) => setTimeout(done, 20)); throw new Error('the writer is down'); });
   const r = await m.step({ messages: transcript(6), budgetChars: 20_000, turn: 3 });
   assert.deepEqual([r.event?.fresh, r.event?.writes, r.event?.writeUsage, r.event?.handoffChars], [false, 1, { promptTokens: 0, completionTokens: 0 }, null]);
+  assert.deepEqual([r.event?.writeKinds, 'handoffCutChars' in r.event!], [['merge'], false], 'the failed call is on the event as a write, with how it was made; nothing was written, so nothing was cut');
   assert.ok(r.event!.writeMs >= 15, `the time of the failed call is on the event: ${r.event!.writeMs}`);
   assert.equal(m.held, 3, 'what was to be written is held still');
 });

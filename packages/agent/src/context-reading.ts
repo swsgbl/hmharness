@@ -312,6 +312,10 @@ const CONTROL_TOKENS = Number.MAX_SAFE_INTEGER;
 const HANDOFF_ASK = handoffPrompt({ previous: null, evicted: [] }).user.split('\n', 1)[0];
 /** The words a section is asked in: the handoff as it stands comes first, then what was removed now. */
 const HANDOFF_STANDS = handoffPrompt({ previous: 'x', evicted: [], mode: 'append', maxChars: 1_000 }).user.split('\n', 1)[0];
+/** The words of a roll: the base of the handoff comes first, then the sections added since it, then what was removed now. */
+const ROLL_ASK = handoffPrompt({ previous: 'x', base: 'b', evicted: [], mode: 'roll', maxChars: 1_000 }).user.split('\n');
+const HANDOFF_BASE = ROLL_ASK[0]!;
+const HANDOFF_SINCE = ROLL_ASK[3]!;
 /** The words the default digest prompt allows: the ideal summariser keeps to them */
 const DIGEST_WORDS = 120;
 /** The sections a handoff has, as the kernel's default prompt names them, filled as this session fills them */
@@ -348,9 +352,13 @@ export function sideCallKind(user: string): SideSeen['kind'] {
   return 'other';
 }
 
-/** What a side call is asked about, by the code's own words: a section of a handoff about what was removed now only - the handoff as it stands above it is context, not news - and every other call about all of its text. */
+/** What a side call is asked about, by the code's own words: a section of a handoff about what was removed now only - the handoff as it stands above it is context, not news; on a roll, the base is context and the sections since it are not, for the section written takes their place - and every other call about all of its text. */
 export function askedOf(user: string): string {
-  return sideCallKind(user) === 'handoff' && user.includes(HANDOFF_STANDS) ? user.slice(user.indexOf(HANDOFF_ASK)) : user;
+  if (sideCallKind(user) !== 'handoff') return user;
+  // a roll: from the sections since the base on is what the write is about
+  const since = user.indexOf(HANDOFF_SINCE);
+  if (user.includes(HANDOFF_BASE) && since >= 0) return user.slice(since);
+  return user.includes(HANDOFF_STANDS) ? user.slice(user.indexOf(HANDOFF_ASK)) : user;
 }
 
 const stepTool = (script: Script): Tool => ({

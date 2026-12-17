@@ -115,7 +115,7 @@ test('a tail over the budget by itself gives up its oldest outputs until the vie
   // 56,810 chars under a budget of 20,000: four go from outside the tail, and the tail - four outputs and their calls - is over the budget by itself: two more go from inside it
   const r = await m.step({ messages, budgetChars: BUDGET, turn: 9 });
   // one call of the hook, which said nothing of what it spent; its time is a count of milliseconds, not a number to pin
-  assert.deepEqual({ ...r.event, writeMs: 'ms' }, { turn: 9, reason: 'budget', charsBefore: 57_066, charsAfter: 16_883, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false, writes: 1, writeMs: 'ms', writeUsage: { promptTokens: 0, completionTokens: 0 } });
+  assert.deepEqual({ ...r.event, writeMs: 'ms' }, { turn: 9, reason: 'budget', charsBefore: 57_066, charsAfter: 16_883, evicted: [1, 2, 3, 4, 5, 6], handoffChars: 26, fresh: false, writes: 1, writeMs: 'ms', writeUsage: { promptTokens: 0, completionTokens: 0 }, writeKinds: ['merge'] });
   assert.ok(Number.isInteger(r.event!.writeMs) && r.event!.writeMs >= 0, 'the time of the call is on the event');
   // 16,574 of transcript and the handoff's note on top (53): within the budget
   assert.equal(transcriptChars(r.messages), 16_883);
