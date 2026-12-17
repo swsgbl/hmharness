@@ -145,6 +145,8 @@ export interface HmhConfig {
     handoffSectionChars?: number;
     /** Whether the handoff rolls when no section fits beside it any more (default false - no real reading has kept it yet, 2026-12-17). The handoff that stands is a base - the last write made whole - and the sections added after it. On: a write that could not append one more section, where one would fit beside the base, writes the sections since the base and what was evicted now into one section, and keeps the base; the handoff is written again whole only when a section would not fit beside the base either. */
     handoffRoll?: boolean;
+    /** With `handoffRoll` on, a write rolls once this many sections stand since the base (default 0: as many as fit beside the base, a roll only when one more would not fit). Set to 1, the handoff stands at the base and one section. Nothing changes while `handoffRoll` is off. */
+    handoffRollAfter?: number;
     /** A handoff is written over what was evicted only once at least this many chars of evicted output wait (default 20,000; 0 is a write on every pass, as it was until 2026-12-17). Under a small window a pass came on almost every turn of a real run, and every write wrote the handoff again whole; on a real reading with 20,000, 9 of 14 passes and 6 of 18 wrote a handoff where every pass had, and the runs were shorter. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
     handoffMinEvictedChars?: number;
     /** A fresh window opens after the handoff has been rebuilt this many times (default 4). */
