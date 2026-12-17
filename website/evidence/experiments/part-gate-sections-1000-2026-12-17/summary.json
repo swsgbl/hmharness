@@ -1,0 +1,193 @@
+{
+ "startedAt": "2026-12-17T04:11:07.612Z",
+ "finishedAt": "2026-12-17T05:59:14.232Z",
+ "durationMs": 6486620,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "32000",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+ "maxTokens": 4000000,
+ "repeats": 2,
+ "mode": "gate",
+ "setting": {
+  "key": "handoffSectionChars",
+  "from": 8000,
+  "to": 1000
+ },
+ "arms": {
+  "control": {
+   "mode": "v2"
+  },
+  "evolved": {
+   "mode": "v2",
+   "handoffSectionChars": 1000
+  }
+ },
+ "applyOnFewPairs": true,
+ "probeRun": null,
+ "outcome": {
+  "status": "proposed",
+  "reason": "the neighbour handoffSectionChars 8000 -> 1000, named on the command line: no search was run",
+  "proposal": {
+   "part": "context.management",
+   "settings": {
+    "mode": "v2",
+    "handoffSectionChars": 1000
+   },
+   "version": "388cab5b",
+   "change": {
+    "key": "handoffSectionChars",
+    "from": 8000,
+    "to": 1000
+   }
+  },
+  "incumbent": {
+   "version": null
+  },
+  "gate": {
+   "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+   "each": [
+    {
+     "task": "one-evidence-source",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "1 pair worse against 0 better, one-sided p = 0.500 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 1,
+      "better": 0,
+      "p": 0.5,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 1075371,
+     "tokensByArm": {
+      "evolved": 571130,
+      "control": 504241
+     },
+     "compactions": {
+      "evolved": 39,
+      "control": 34
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    }
+   ],
+   "reading": "worse",
+   "reason": "behind on \"one-evidence-source\": 1 pair worse against 0 better, one-sided p = 0.500 over 2 pairs - too few pairs to judge either way (the candidate 571130 tokens against 504241, 39 compactions against 34)",
+   "tokens": 1075371,
+   "costRatio": 1.1326528386228014,
+   "compactions": {
+    "evolved": 39,
+    "control": 34
+   },
+   "inPlay": [
+    "one-evidence-source"
+   ],
+   "notInPlay": [],
+   "pairs": 2
+  },
+  "notApplied": "the gate of the part did not keep it: worse"
+ },
+ "said": [
+  "  agentic gate, \"one-evidence-source\": no verdict - 1 pair worse against 0 better, one-sided p = 0.500 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 1075371 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  the gate of the part: worse - behind on \"one-evidence-source\": 1 pair worse against 0 better, one-sided p = 0.500 over 2 pairs - too few pairs to judge either way (the candidate 571130 tokens against 504241, 39 compactions against 34)",
+  "  part-evolution proposed: the neighbour handoffSectionChars 8000 -> 1000, named on the command line: no search was run - not applied: the gate of the part did not keep it: worse"
+ ],
+ "runs": [
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": false,
+   "reason": "timeout",
+   "compactions": 17,
+   "dir": "runs/one-evidence-source--control--mxr1kvku--1",
+   "context": "v2 (config)",
+   "turns": 21,
+   "maxTurns": 25,
+   "timedOut": true,
+   "promptTokens": 224990,
+   "completionTokens": 14779,
+   "contextUsage": {
+    "promptTokens": 44212,
+    "completionTokens": 13559
+   },
+   "handoffWriteMs": 1317480,
+   "durationMs": 1800622
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 2,
+   "attempt": 0,
+   "passed": false,
+   "reason": "timeout",
+   "compactions": 21,
+   "dir": "runs/one-evidence-source--evolved--mxr1kvku--2",
+   "context": "v2 (config: settings 388cab5b)",
+   "turns": 24,
+   "maxTurns": 25,
+   "timedOut": true,
+   "promptTokens": 282820,
+   "completionTokens": 11731,
+   "contextUsage": {
+    "promptTokens": 58103,
+    "completionTokens": 10521
+   },
+   "handoffWriteMs": 1158196,
+   "durationMs": 1800645
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 3,
+   "attempt": 0,
+   "passed": true,
+   "reason": "turn-valve",
+   "compactions": 17,
+   "dir": "runs/one-evidence-source--control--mxr1kvku--3",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 252888,
+   "completionTokens": 11584,
+   "contextUsage": {
+    "promptTokens": 25999,
+    "completionTokens": 7938
+   },
+   "handoffWriteMs": 648215,
+   "durationMs": 1362032
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 4,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 18,
+   "dir": "runs/one-evidence-source--evolved--mxr1kvku--4",
+   "context": "v2 (config: settings 388cab5b)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 268907,
+   "completionTokens": 7672,
+   "contextUsage": {
+    "promptTokens": 46410,
+    "completionTokens": 6223
+   },
+   "handoffWriteMs": 717971,
+   "durationMs": 1521239
+  }
+ ],
+ "contextManager": {
+  "mode": "v2"
+ },
+ "takenBack": null
+}
