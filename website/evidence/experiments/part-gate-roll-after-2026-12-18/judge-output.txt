@@ -1,0 +1,29 @@
+| # | arm | result | reason | turns | compactions | tokens | writes whole / append / roll | output tokens per write | handoff first / mean / max | cut by the cap | recalls | test calls | handoff write ms | minutes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | control | fail | turn-valve | 25 | 18 | 269319 | 8 / 0 / 0 | 1602 (whole: 1602 tokens, 45.1 s; append: none; roll: none) | 5145 / 5769 / 6719 | 0 passes, 0 chars | 4 | 1 | 360573 | 7.5 |
+| 2 | evolved | fail | turn-valve | 25 | 17 | 252611 | 1 / 1 / 6 | 539 (whole: 936 tokens, 157.4 s; append: 457 tokens, 18.7 s; roll: 487 tokens, 14.6 s) | 3391 / 4268 / 4393 | 7 passes, 4617 chars | 2 | 0 | 263707 | 5.4 |
+| 3 | control | fail | turn-valve | 25 | 20 | 290867 | 9 / 0 / 0 | 1746 (whole: 1746 tokens, 68.4 s; append: none; roll: none) | 5279 / 6497 / 7350 | 0 passes, 0 chars | 8 | 0 | 615797 | 11.5 |
+| 4 | evolved | fail | turn-valve | 25 | 20 | 302298 | 5 / 1 / 9 | 813 (whole: 1892 tokens, 79.2 s; append: 295 tokens, 12.1 s; roll: 271 tokens, 7.9 s) | 7267 / 7553 / 7912 | 5 passes, 783 chars | 5 | 1 | 478931 | 9.0 |
+
+pairs judged: 2 of 2 candidate runs; replay mismatches: 0, 0, 0, 0
+pair 1 (runs 1 and 2):
+  (a) mechanism - rolls 6; output tokens per write 539 against 1602 = 0.336 (held: lower and under two thirds)
+  (b) no pair lost - test calls 0 against 1; clean run yes against yes; results false against false (turn-valve / turn-valve)
+  (c) tokens 252611 against 269319 = 0.938 (held: at most 1.1)
+  (d) handoff mean 4268 against 5769 = 0.740 (held: at most 1.1); max 4393 against 6719
+  time, recorded only - handoff write ms 263707 against 360573; wall 5.4 against 7.5 minutes
+pair 2 (runs 3 and 4):
+  (a) mechanism - rolls 9; output tokens per write 813 against 1746 = 0.466 (held: lower and under two thirds)
+  (b) no pair lost - test calls 1 against 0; clean run yes against yes; results false against false (turn-valve / turn-valve)
+  (c) tokens 302298 against 290867 = 1.039 (held: at most 1.1)
+  (d) handoff mean 7553 against 6497 = 1.163 (held: at most 1.1); max 7912 against 7350
+  time, recorded only - handoff write ms 478931 against 615797; wall 9.0 against 11.5 minutes
+
+(a) holds, (b) FAILS, (c) holds, (d) FAILS
+at least one fails: the defaults stay
+
+what the cap cut off, per roll:
+  run 1 (control): 0 rolls; cut chars at each: []; rolls cut: 0; chars cut on rolls: 0 of 0 cut in all
+  run 2 (evolved): 6 rolls; cut chars at each: [1237, 676, 631, 310, 501, 674]; rolls cut: 6; chars cut on rolls: 4029 of 4617 cut in all
+  run 3 (control): 0 rolls; cut chars at each: []; rolls cut: 0; chars cut on rolls: 0 of 0 cut in all
+  run 4 (evolved): 9 rolls; cut chars at each: [0, 0, 0, 0, 0, 133, 196, 205, 176]; rolls cut: 4; chars cut on rolls: 710 of 783 cut in all
