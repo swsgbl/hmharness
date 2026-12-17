@@ -94,6 +94,8 @@ node scripts/install-kaihongos.cjs   # Node >= 22（路径任意，脚本自己�
 }
 ```
 
+`judge`、`context`（写交接、写摘要的调用）不写时落回 `chat`；写交接另指一家见下面的「小窗口下的上下文管理」，各用途的细节见 `docs/PROVIDERS.md`。
+
 ## 常用命令
 
 ```bash
@@ -147,6 +149,42 @@ harmony_cjpm_build/test · harmony_lint                  # 仓颉 / codelinter
 ## 自进化
 
 `hmh evolve` 一轮循环：读会话洞察 → 元模型提议候选技能（写入 drafts）→ **训练门** A/B 基准（回归即拒）→ 晋升（自动快照）→ **保留门** 晋升后复验（防背题；回归即回滚）→ 记忆蒸馏（只增不删的原始记录之上生成精炼层）→ 全程落 `evolution/log.jsonl`。安全约束：进化循环只写 `skills/` 与 `memory/`，无法触碰配置与安全设置。
+
+### 小窗口下的上下文管理（第二版）
+
+模型声明的窗口小（例如 32,000 令牌）时，清掉的输出不丢：进存储、写进交接，模型可以用 `recall_context` 按编号取回；一次工具结果至多占预算的一半，超出的尾部同样留在存储里。
+
+```jsonc
+// config.json
+{
+  "contextManager": {
+    "mode": "v2",                     // 第二版；不写就是原来的只裁剪
+    "handoffMinEvictedChars": 20000,  // 一趟压缩清掉的不足这么多字符就不写交接（0 = 每趟都写）
+    "maxHandoffChars": 8000,          // 交接的上限：提示词里写明，更长的截到这里
+    "handoffSectionChars": 8000       // 追加一节时的上限
+  },
+  "routing": { "context": "a" }       // 写交接、写摘要可以另指一家；不写落回 chat
+}
+```
+
+想看这些设置在长会话里保住多少事实，不必调真模型——`hmh bench --skeleton=context.management [--session=tuning|held-out|workshop] [--json]` 在脚本会话上读，数的是还看得见的事实。
+
+### 让自进化去调这些设置（件门禁）
+
+`evolution.parts` 让 `hmh evolve` 在脚本会话上搜第二版的设置、提出提案。只写 `true` 是只搜、只提案；要提案落地，得先在真实任务上读一遍：
+
+```jsonc
+// config.json
+{
+  "evolution": {
+    "parts": { "gate": { "tasks": "路径/到/任务目录", "maxTokens": 4000000, "repeats": 2, "maxCostRatio": 1.5 } }
+  }
+}
+```
+
+- 门禁把在用设置与提案在每道任务上各跑一遍算一对；读数七种，只有 `kept` 落地，`hmh evolve --undo-part` 撤回。
+- **小目录到不了 60 对**：每道任务至多 6 对，在用的任务不足 10 道就永远凑不齐，门禁读成 `too few pairs`、不落地。这是有意的——两对上差 20 个百分点也多半读不出来。要落地得自己写 `"applyOnFewPairs": true`。
+- 任务目录里每道任务要有第二份正解（`reference-alt/`），三道对照都过才读。给了门禁就是给了真模型的调用与真测试的进程：`maxTokens` 每次运行前读一遍，花够就不再开新的运行。
 
 ## 认知层（Cognitive OS）
 

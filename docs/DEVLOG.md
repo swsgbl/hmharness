@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-17(一百六十三) · README 补两节:小窗口下的上下文管理怎么配,自进化怎么去调它
+
+**起因。**#113 到 #126 把第二版上下文管理器改了一轮(分节、攒够了再写、上限写进提示词、取回的一页放得进上限),README 里一直只有一句「清掉的输出进存储、可以取回」:设置叫什么、缺省是多少、怎样把写交接另指一家,要读源码才知道。件门禁(`evolution.parts.gate`)也是——第三次真实读数之后它有了真实的用法,文档里一个字没有。
+
+**做了什么。**README(中文)加两节。「小窗口下的上下文管理(第二版)」:`contextManager` 的四个键(`mode`、`handoffMinEvictedChars`、`maxHandoffChars`、`handoffSectionChars`)各一句、缺省照代码;`routing.context` 把写交接、写摘要另指一家(不写落回 `chat`,#128 起清单上标得出来);`hmh bench --skeleton=context.management` 在脚本会话上看这些设置保住多少事实,不调真模型。「让自进化去调这些设置(件门禁)」:`evolution.parts.gate` 的四个键、读数七种里只有 `kept` 落地、小目录到不了 60 对是有意的(两对上差 20 个百分点也多半读不出来)、要落地得自己写 `applyOnFewPairs`、任务目录每道要有第二份正解、三道对照都过才读、令牌预算每次运行前读一遍。供应商那段补一句 `judge` 与 `context` 的落回。
+
+**验证。**每个键名、缺省与落回次序对着 `context-manager.ts` 的设置与 `types.ts` 的 `resolveProvider` 核过;读数的种数对着 `PartGateReading`(七种——初稿写成六种,核的时候改了);门禁的对数与预算对着 `agentic-gate.ts`,三道对照对着 `agentic-controls.ts`。没有代码改动;官网检查、版本一致性与门禁通过。
+
 ## 2026-12-17(一百六十二) · 第四次读数:上限写进提示词,模型一回照写一回没照;写作时间跟着供应商的速度走,缺省不动
 
 **起因。**第三次读数的乙(`maxHandoffChars` 8,000 → 4,000)四条不成立:合并式的提示词没告诉模型上限,模型照 8,000 的样子写、写完才被截(一百五十五)。#126 把上限与「放不下先写什么」写进了提示词,压缩事件带上 `handoffCutChars`。同一个杠杆在新代码上重读,规则与预期写在发车之前。证据在 `website/evidence/experiments/part-gate-cap-2026-12-17/`。
