@@ -174,7 +174,8 @@ export async function undoPartSetting(home: string): Promise<{ undone: PartAppli
   await changeConfigFile(file, (raw) => {
     const current = (raw.contextManager ?? { mode: 'v2' }) as ContextManager;
     for (const key of Object.keys(last.after.settings) as SettingKey[]) {
-      if (key in last.before.settings) current[key] = last.before.settings[key]!;
+      // a setting is a number or a switch: written back as the value it was, under its own name
+      if (key in last.before.settings) (current as unknown as Record<SettingKey, number | boolean>)[key] = last.before.settings[key]!;
       else delete current[key];
     }
     raw.contextManager = current;
@@ -219,19 +220,21 @@ export async function gatePartProposal(home: string, provider: ProviderConfig, e
 
 const proposalOf = (settings: ContextManager, change: PartProposal['change']): PartProposal => ({ part: 'context.management', settings, version: contextVersionOf(settings) ?? '', change });
 
-/** The neighbours of a setting: each numeric setting of the second context manager at twice and at half the value in force, kept to the range the manager reads (a value out of it is the default under another name), never the value it has, and never twice the same value. Nothing on the prune: its only setting is a prompt, and a prompt is not read on a scripted session. */
+/** The neighbours of a setting: each numeric setting of the second context manager at twice and at half the value in force, kept to the range the manager reads (a value out of it is the default under another name), never the value it has, and never twice the same value. A switch (`handoffRoll`) has no twice and no half: it is not proposed here, and is asked for by a reading of its own. Nothing on the prune: its only setting is a prompt, and a prompt is not read on a scripted session. */
 export function neighbours(current: ContextManager | undefined): PartProposal[] {
   if (current?.mode !== 'v2') return [];
   const inForce = managerSettings(current);
   const out: PartProposal[] = [];
   for (const key of Object.keys(DEFAULT_MANAGER_SETTINGS) as SettingKey[]) {
+    const value = inForce[key];
+    if (typeof value !== 'number') continue;
     const seen = new Set<number>();
-    for (const raw of [inForce[key] * 2, inForce[key] / 2]) {
+    for (const raw of [value * 2, value / 2]) {
       const settings: ContextManager = { ...current, [key]: raw };
       const to = managerSettings(settings)[key];
-      if (to === inForce[key] || seen.has(to)) continue;
+      if (typeof to !== 'number' || to === value || seen.has(to)) continue;
       seen.add(to);
-      out.push(proposalOf(settings, { key, from: inForce[key], to }));
+      out.push(proposalOf(settings, { key, from: value, to }));
     }
   }
   return out;

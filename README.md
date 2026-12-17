@@ -161,7 +161,8 @@ harmony_cjpm_build/test · harmony_lint                  # 仓颉 / codelinter
     "mode": "v2",                     // 第二版；不写就是原来的只裁剪
     "handoffMinEvictedChars": 20000,  // 一趟压缩清掉的不足这么多字符就不写交接（0 = 每趟都写）
     "maxHandoffChars": 8000,          // 交接的上限：提示词里写明，更长的截到这里
-    "handoffSectionChars": 8000       // 追加一节时的上限
+    "handoffSectionChars": 8000,      // 追加一节时的上限
+    "handoffRoll": false              // 一节也放不下时滚动：底座不动，底座之后的各节与新清掉的合成一节；缺省关，等真实任务的读数
   },
   "routing": { "context": "a" }       // 写交接、写摘要可以另指一家；不写落回 chat
 }

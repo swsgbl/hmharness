@@ -78,6 +78,11 @@ test('the neighbours of a setting: each numeric setting of the second context ma
   assert.deepEqual(around.map((n) => n.change), [{ key: 'summarizeChunkChars', from: 12_000, to: 6_000 }]);
   // a number written out of range is the default, and its neighbours are the default's
   assert.deepEqual(neighbours({ mode: 'v2', summarizeChunkChars: 99_999 }).map((n) => n.change), near.map((n) => n.change));
+  // the switch is no number: it has no twice and no half, and is no neighbour - off or on; on, every neighbour keeps it on, and is a version of its own beside the same neighbour of a setting that has it off
+  assert.ok(near.every((n) => n.change.key !== 'handoffRoll' && typeof n.change.to === 'number' && typeof n.change.from === 'number'));
+  const switched = neighbours({ mode: 'v2', handoffRoll: true });
+  assert.deepEqual(switched.map((n) => n.change), near.map((n) => n.change));
+  assert.ok(switched.every((n, i) => n.settings.handoffRoll === true && n.version !== near[i]!.version));
 });
 
 test('how a candidate reads against the setting in force: worse when less at any probe, better with more at some and less at none, no worse at equality - and no reading from a run that stopped, or from two that are not one session', () => {

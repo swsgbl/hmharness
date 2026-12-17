@@ -329,6 +329,36 @@ test('runner: with room for a section the handoff grows one section at a time - 
   });
 });
 
+test("runner: with the roll on and room beside the base only, the handoff rolls - each ask carries the base apart, the sections since it and what was removed now - and the pass and the record say how each write was made", async () => {
+  await withTempHome(async (home) => {
+    const handoff = 'HANDOFF: the first read is done';
+    const model = await scriptedModel([...reads(9), { text: 'done' }]);
+    try {
+      // a section is 500 and the cap 600: beside a base of 31 chars three such sections fit (97 + 2 + 500), a fourth does not (130 + 2 + 500) - so the handoff rolls whenever three stand since the base
+      const passes: CompactionEvent[] = [];
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2', maxHandoffChars: 600, handoffSectionChars: 500, handoffRoll: true }), yes: true, events: { onCompaction: (e) => passes.push(e) } });
+      const words = handoffRequests(model.side).map((ms) => content(ms[1]!));
+      assert.match(words[0]!, /^REMOVED FROM THE CONVERSATION/, 'the first write is the handoff itself');
+      assert.ok(!words.slice(1).some((w) => w.startsWith('PREVIOUS HANDOFF:')), 'and it is never written again whole: ' + words.length + ' writes');
+      const rolls = words.filter((w) => w.startsWith('THE BASE OF THE HANDOFF'));
+      assert.ok(rolls.length >= 2, `${rolls.length} rolls of ${words.length} writes`);
+      for (const w of rolls) {
+        const parts = /^THE BASE OF THE HANDOFF \(kept as it is - do not write it again\):\n([\s\S]*?)\n\nSECTIONS ADDED SINCE THE BASE \(your section takes their place\):\n([\s\S]*?)\n\nREMOVED FROM THE CONVERSATION/.exec(w);
+        assert.ok(parts, 'the base, then the sections since it, then what was removed now');
+        assert.deepEqual([parts![1], parts![2]!.split('\n\n').length], [handoff, 3], 'the base is the first handoff as it was written, and three sections stood since it');
+      }
+      // a section is asked with one, two or three parts standing - never four: there the write rolls
+      const standing = words.filter((w) => w.startsWith('HANDOFF AS IT STANDS:')).map((w) => w.slice(0, w.indexOf('REMOVED FROM')).split(handoff).length - 1);
+      assert.ok(standing.length >= 1 && standing.every((n) => n >= 1 && n <= 3), `the parts standing when a section was asked: ${standing.join(',')}`);
+      // the pass says how each of its writes was made, and the record says what the passes said
+      const kinds = words.map((w) => (w.startsWith('THE BASE OF THE HANDOFF') ? 'roll' : w.startsWith('HANDOFF AS IT STANDS:') ? 'append' : 'merge'));
+      assert.deepEqual(passes.flatMap((p) => p.writeKinds ?? []), kinds);
+      const recorded = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted');
+      assert.deepEqual(recorded.flatMap((e) => (e.payload.writeKinds as string[] | undefined) ?? []), kinds, 'the record says of each write how it was made');
+    } finally { await model.close(); }
+  });
+});
+
 test("what the run spends on its context management is in its usage, and told apart - a handoff and a digest alike (until 2026-12-16 neither was in any run's usage)", async () => {
   await withTempHome(async (home) => {
     // the scripted model reports no usage, so every call is estimated from its wire text, over four - the loop's own calls and the writes alike

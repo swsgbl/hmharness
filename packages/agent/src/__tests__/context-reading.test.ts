@@ -168,6 +168,10 @@ test('a handoff written in sections keeps what the merged one keeps on the scrip
   assert.equal(askedOf(`${stands}\nNOTE 2\n\n${ask}`), ask, 'a section is asked about what was removed now, not about the handoff as it stands');
   assert.equal(askedOf(`PREVIOUS HANDOFF:\nNOTE 2\n\n${ask}`), `PREVIOUS HANDOFF:\nNOTE 2\n\n${ask}`, 'a handoff written again whole is asked about all of it');
   assert.equal(askedOf(`some other ask\nNOTE 9`), `some other ask\nNOTE 9`);
+  // what a roll is asked about: the sections since the base - they are written again - and what was removed now; the base is context, as the handoff as it stands is for a section
+  const rolled = handoffPrompt({ previous: 'SINCE 2', base: 'BASE NOTE 2', evicted: [{ id: 3, content: 'NOTE 3' }], mode: 'roll', maxChars: 100 }).user;
+  assert.deepEqual([sideCallKind(rolled), askedOf(rolled)], ['handoff', rolled.slice(rolled.indexOf('SECTIONS ADDED SINCE THE BASE'))]);
+  assert.ok(askedOf(rolled).includes('SINCE 2') && askedOf(rolled).includes('NOTE 3') && !askedOf(rolled).includes('BASE NOTE 2'), 'the section since the base and the output removed now are asked about, the base is not');
 });
 
 test('a part is read one setting at a time: the reading of a setting on a session is the row the catalogue read, to a char, and a control reads in full', async () => {

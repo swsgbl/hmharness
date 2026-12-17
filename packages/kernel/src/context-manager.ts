@@ -16,6 +16,15 @@
  *   one before instead of rewritten - or, when a section fits beside the one
  *   that stands (`handoffSectionChars`), one section more about what was
  *   evicted since, and the handoff before kept as it is
+ * - a rolling handoff (`handoffRoll`; off by default, until a real reading
+ *   keeps it): when one more section would not fit beside the handoff that
+ *   stands but would beside its base - the last write made whole - the
+ *   sections added since the base and the outputs removed now are written
+ *   into one section, and the base stays as it is. Only when not even that
+ *   fits is the handoff written again whole. The fifth real reading (2026-12-17)
+ *   found the appended section cheap per write and the handoff growing to its
+ *   cap - and from there a whole rewrite on every pass: the roll keeps the
+ *   cheap write and bounds what is rewritten
  * - a handoff written over what was evicted once enough of it waits
  *   (`handoffMinEvictedChars`; 20,000 by default, 0 for a write on every
  *   pass) - and always over everything that waits when a window is about
@@ -70,6 +79,8 @@ export interface ManagerSettings {
   maxHandoffChars: number;
   /** The most one appended section of a handoff is, in chars. While a section of this length fits beside the handoff that stands (`maxHandoffChars`), a write adds one about what was evicted since and keeps the handoff before as it is; when none fits, the handoff is written again whole. The default is the handoff's own cap: then no second section ever fits, and every write after the first is a merge - as it was until 2026-12-16, when a real run under a small window spent most of its time rewriting a full handoff on every pass. */
   handoffSectionChars: number;
+  /** Whether the handoff rolls when no section fits beside it any more. The handoff that stands is a base - the last write made whole - and the sections added after it. With this on, a write that could not append one more section rolls instead: the sections added since the base and the outputs removed now are written into one section, of `handoffSectionChars` at most, and the base is kept as it is; the handoff is written again whole only when a section would not fit beside the base either. Off by default: no real reading has kept it yet (2026-12-17). */
+  handoffRoll: boolean;
   /** A handoff is written over what was evicted only once at least this many chars of evicted output wait; 20,000 by default (2026-12-17, on a real reading: with it the handoff writes took 1,181,716 against 1,426,867 ms on one pair and 387,499 against 650,689 on the other, and the runs were shorter; 0, a write on every pass, as it was until then). On a real run under a small window a pass came on almost every turn - 18 in 25 - and writing the handoffs took 21.5 of its 26.6 minutes. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
   handoffMinEvictedChars: number;
   /** A fresh window opens after the handoff has been rebuilt this many times */
@@ -89,6 +100,7 @@ export interface ManagerSettings {
 export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
   maxHandoffChars: 8_000,
   handoffSectionChars: 8_000,
+  handoffRoll: false,
   handoffMinEvictedChars: 20_000,
   rebuildsBeforeFresh: 4,
   usageTrigger: 0.75,
@@ -106,8 +118,8 @@ const MIN_PAGE_CHARS = 1_000;
 const SECTION_GAP = '\n\n';
 const SEARCH_HITS = 10;
 
-/** The settings in force: a value is used only when it is a finite number in
- *  its own range; anything else - absent, a string, out of range - is the default. */
+/** The settings in force: a number is used only when it is finite and in
+ *  its own range; anything else - absent, a string, out of range - is the default. The one switch is on only when it is exactly true. */
 export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSettings {
   const inRange = <K extends keyof ManagerSettings>(key: K, low: number, high: number): ManagerSettings[K] => {
     const v = over[key];
@@ -118,6 +130,7 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
     maxHandoffChars,
     // a section longer than the whole handoff may be is no section: it is the handoff's own cap
     handoffSectionChars: Math.min(inRange('handoffSectionChars', 250, 60_000), maxHandoffChars),
+    handoffRoll: over.handoffRoll === true,
     handoffMinEvictedChars: Math.round(inRange('handoffMinEvictedChars', 0, 500_000)),
     rebuildsBeforeFresh: Math.round(inRange('rebuildsBeforeFresh', 1, 50)),
     usageTrigger: inRange('usageTrigger', 0.3, 0.95),
@@ -128,13 +141,13 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
   };
 }
 
-/** The second manager's numeric settings as a configuration has them beyond their defaults, by name and in a fixed order: the setting of the part `context.management`, as content. Nothing on the prune - its only setting is a prompt, and a prompt names itself. A value the manager would read as a default - absent, out of range, or the default itself - is not a setting. */
+/** The second manager's settings as a configuration has them beyond their defaults, by name and in a fixed order: the setting of the part `context.management`, as content. A switch is a setting only when it is on. Nothing on the prune - its only setting is a prompt, and a prompt names itself. A value the manager would read as a default - absent, out of range, or the default itself - is not a setting. */
 export function contextSettingsOf(cm: HmhConfig['contextManager'] | undefined): Partial<ManagerSettings> {
   if (cm?.mode !== 'v2') return {};
   const resolved = managerSettings(cm);
   const out: Partial<ManagerSettings> = {};
   for (const key of Object.keys(DEFAULT_MANAGER_SETTINGS) as Array<keyof ManagerSettings>) {
-    if (resolved[key] !== DEFAULT_MANAGER_SETTINGS[key]) out[key] = resolved[key];
+    if (resolved[key] !== DEFAULT_MANAGER_SETTINGS[key]) (out as Partial<Record<keyof ManagerSettings, number | boolean>>)[key] = resolved[key];
   }
   return out;
 }
@@ -148,11 +161,11 @@ export function contextVersionOf(cm: HmhConfig['contextManager'] | undefined): s
 
 export interface EvictedOutput { id: number; content: string }
 
-/** How one write of the handoff is made. `merge`: the handoff is written again whole, from the one before and what was evicted since. `append`: the one before is kept as it is, and one section is added about what was evicted since. */
-export type HandoffMode = 'append' | 'merge';
+/** How one write of the handoff is made. `merge`: the handoff is written again whole, from the one before and what was evicted since. `append`: the one before is kept as it is, and one section is added about what was evicted since. `roll` (`handoffRoll`): the handoff is a base - the last write made whole - and the sections added after it; no section fits beside it any more, but one would beside the base: the sections added since the base and what was evicted now are written into one section that takes their place, and the base is kept as it is. */
+export type HandoffMode = 'append' | 'merge' | 'roll';
 
-/** What a write of the handoff is asked: the handoff before (null until one stands), what was evicted and not yet written up, how the write is made, and the most it may be - a longer text is cut there. */
-export interface HandoffInput { previous: string | null; evicted: EvictedOutput[]; mode: HandoffMode; maxChars: number }
+/** What a write of the handoff is asked: the handoff before (null until one stands) - on a roll, the sections added since the base, which the write takes the place of - the base of a roll, what was evicted and not yet written up, how the write is made, and the most it may be - a longer text is cut there. */
+export interface HandoffInput { previous: string | null; evicted: EvictedOutput[]; mode: HandoffMode; maxChars: number; base: string | null }
 
 /** Writes the handoff from the one before and what was evicted since. A rejected promise leaves the prune as it is. A hook that says what its call spent has it counted in the run's usage (`ContextManager.step`, `onSpend`). */
 export type HandoffHook = (input: HandoffInput) => Promise<ContextWrite>;
@@ -178,19 +191,21 @@ export interface CompactionEvent {
   writeUsage: TokenUsage;
   /** Chars the cap (`maxChars`) took off what the hook wrote on this pass: the write ran past the cap it was given, and the back of it is gone. Absent when no write did. Until 2026-12-17 the merge prompt did not state the cap, and on the third real reading every write under a cap of 4,000 ran past it - the model wrote as long as under 8,000 (1,726 to 2,025 completion tokens a write) and the cap cut after the write. */
   handoffCutChars?: number;
+  /** How each call of the hook on this pass was made - `merge`, `append` or `roll` - in order; absent when there was none. The count alone could not tell a handoff written again whole from one more section, and a run that rewrote a full handoff on most of its turns read like any other (the two real readings of 2026-12-17). On the pass that opens a fresh window the writes of the pass inside it follow. */
+  writeKinds?: HandoffMode[];
 }
 
 /** What a pass's writes cost, as the event says it. */
-type WriteCost = Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars: number };
-const noWrites = (): WriteCost => ({ writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 }, handoffCutChars: 0 });
+type WriteCost = Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars: number; kinds: HandoffMode[] };
+const noWrites = (): WriteCost => ({ writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 }, handoffCutChars: 0, kinds: [] });
 const addUsage = (into: TokenUsage, spent: TokenUsage): void => {
   into.promptTokens += spent.promptTokens;
   into.completionTokens += spent.completionTokens;
 };
 /** The cost of a pass, with the cost of the pass inside a fresh window it opened. */
-const plus = (outer: WriteCost, inner: WriteCost | undefined): WriteCost => (inner ? { writes: outer.writes + inner.writes, writeMs: outer.writeMs + inner.writeMs, writeUsage: { promptTokens: outer.writeUsage.promptTokens + inner.writeUsage.promptTokens, completionTokens: outer.writeUsage.completionTokens + inner.writeUsage.completionTokens }, handoffCutChars: outer.handoffCutChars + inner.handoffCutChars } : outer);
-/** The cost as an event carries it: the chars the cap cut only when there were any. */
-const costOf = (cost: WriteCost): Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars?: number } => ({ writes: cost.writes, writeMs: cost.writeMs, writeUsage: cost.writeUsage, ...(cost.handoffCutChars ? { handoffCutChars: cost.handoffCutChars } : {}) });
+const plus = (outer: WriteCost, inner: WriteCost | undefined): WriteCost => (inner ? { writes: outer.writes + inner.writes, writeMs: outer.writeMs + inner.writeMs, writeUsage: { promptTokens: outer.writeUsage.promptTokens + inner.writeUsage.promptTokens, completionTokens: outer.writeUsage.completionTokens + inner.writeUsage.completionTokens }, handoffCutChars: outer.handoffCutChars + inner.handoffCutChars, kinds: [...outer.kinds, ...inner.kinds] } : outer);
+/** The cost as an event carries it: the chars the cap cut and how each write was made only when there were any. */
+const costOf = (cost: WriteCost): Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars?: number; writeKinds?: HandoffMode[] } => ({ writes: cost.writes, writeMs: cost.writeMs, writeUsage: cost.writeUsage, ...(cost.handoffCutChars ? { handoffCutChars: cost.handoffCutChars } : {}), ...(cost.kinds.length ? { writeKinds: cost.kinds } : {}) });
 
 export interface StepResult {
   /** What the model is asked on: the transcript with its placeholders and the handoff */
@@ -201,13 +216,20 @@ export interface StepResult {
 }
 
 /** The prompt of the handoff hook. `system` may be replaced by the user's own (HmhConfig.contextManager.handoffPrompt). */
-export function handoffPrompt(input: { previous: string | null; evicted: EvictedOutput[]; mode?: HandoffMode; maxChars?: number }, system?: string): { system: string; user: string } {
+export function handoffPrompt(input: { previous: string | null; evicted: EvictedOutput[]; mode?: HandoffMode; maxChars?: number; base?: string | null }, system?: string): { system: string; user: string } {
   const removed = `REMOVED FROM THE CONVERSATION, oldest first (#N is the number the agent can fetch back):\n${input.evicted.map((e) => `--- #${e.id}\n${e.content}`).join('\n')}`;
   // one section more: about this batch only, and short - the handoff before is kept as it is, so nothing of it is written again
   if (input.mode === 'append' && input.previous !== null) {
     return {
       system: system?.trim() || `You add to the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. A handoff already stands, below. Write one more section about only the outputs removed now - what they establish, what is still open - as short bullets, at most ${input.maxChars ?? DEFAULT_MANAGER_SETTINGS.handoffSectionChars} characters in all. Keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition, what the handoff already says, and anything the next instance can read again from a file that still exists. Write nothing else.`,
       user: `HANDOFF AS IT STANDS:\n${input.previous}\n\n${removed}`,
+    };
+  }
+  // a roll: the sections added since the base are written again, with this batch, into one section that takes their place - the base is shown so that nothing of it is said again, and is not written
+  if (input.mode === 'roll' && input.previous !== null) {
+    return {
+      system: system?.trim() || `You add to the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. The handoff has two parts: a base, written once and kept as it is, and sections added since. Write ONE section that takes the place of those sections: carry forward what in them a fresh instance still needs, and add what the outputs removed now establish and what is still open - as short bullets, at most ${input.maxChars ?? DEFAULT_MANAGER_SETTINGS.handoffSectionChars} characters in all. Keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason, and say when a later one replaces an earlier; leave out raw listings, repetition, what the base already says, and anything the next instance can read again from a file that still exists. Write nothing else.`,
+      user: (input.base ? `THE BASE OF THE HANDOFF (kept as it is - do not write it again):\n${input.base}\n\n` : '') + `SECTIONS ADDED SINCE THE BASE (your section takes their place):\n${input.previous}\n\n${removed}`,
     };
   }
   return {
@@ -262,8 +284,12 @@ export class ContextManager {
   /** The most one tool result may put into the transcript, told by the loop with its registry (`withRecall`); null until told, and a page is `RECALL_MAX_CHARS` then */
   private resultRoom: number | null = null;
   private rebuildsSinceFresh = 0;
-  /** The handoff as it stands; null until the hook has written one */
-  handoff: string | null = null;
+  /** The handoff's base: the last write made whole; null until the hook has written one */
+  private base: string | null = null;
+  /** The sections added since the base, oldest first: those appended, and after a roll the one that took their place */
+  private sections: string[] = [];
+  /** The handoff as it stands: its base, then the sections since; null until the hook has written one */
+  get handoff(): string | null { return this.base === null ? null : [this.base, ...this.sections].join(SECTION_GAP); }
   rebuilds = 0;
   freshWindows = 0;
   compactions = 0;
@@ -517,7 +543,7 @@ export class ContextManager {
       return {
         messages: inner.messages,
         working,
-        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...(shortenedCalls + (inner.event?.shortenedCalls ?? 0) ? { shortenedCalls: shortenedCalls + (inner.event?.shortenedCalls ?? 0) } : {}), ...costOf(plus(cost, inner.event ? { ...inner.event, handoffCutChars: inner.event.handoffCutChars ?? 0 } : undefined)) },
+        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...(shortenedCalls + (inner.event?.shortenedCalls ?? 0) ? { shortenedCalls: shortenedCalls + (inner.event?.shortenedCalls ?? 0) } : {}), ...costOf(plus(cost, inner.event ? { ...inner.event, handoffCutChars: inner.event.handoffCutChars ?? 0, kinds: inner.event.writeKinds ?? [] } : undefined)) },
       };
     }
 
@@ -551,14 +577,17 @@ export class ContextManager {
       shown += next.content.length;
     }
     try {
-      // How this write is made: with no handoff standing, or when a section would not fit beside the one that stands, the handoff is written again whole; else one section is added about this batch, and the handoff before is kept as it is. Until 2026-12-16 every write was a merge, and a real run under a small window spent most of its time rewriting a full handoff on every pass.
+      // How this write is made. With no handoff standing, the handoff is written again whole. Else one section is added about this batch when it fits beside the one that stands, and the handoff before is kept as it is. When none fits and `handoffRoll` is on, a section may still fit beside the base - the last write made whole: the sections added since the base and this batch are written into one section that takes their place, and the base is kept. Only when not even that fits is the handoff written again whole. Until 2026-12-16 every write was a merge, and a real run under a small window spent most of its time rewriting a full handoff on every pass; after it, the appended section was cheap per write and the handoff grew to its cap, and from there every pass was a whole rewrite again (the fifth real reading, 2026-12-17).
       const standing = this.handoff;
       const section = this.settings.handoffSectionChars;
-      const append = standing !== null && standing.length + SECTION_GAP.length + section <= this.settings.maxHandoffChars;
-      const maxChars = append ? section : this.settings.maxHandoffChars;
+      const fits = (whole: string | null): boolean => whole !== null && whole.length + SECTION_GAP.length + section <= this.settings.maxHandoffChars;
+      const append = fits(standing);
+      const roll = !append && this.settings.handoffRoll && this.sections.length > 0 && fits(this.base);
+      const mode: HandoffMode = roll ? 'roll' : append ? 'append' : 'merge';
+      const maxChars = mode === 'merge' ? this.settings.maxHandoffChars : section;
       // every call counts, the failed ones too: their time was spent all the same
       const started = Date.now();
-      const written = await this.hook({ previous: standing, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })), mode: append ? 'append' : 'merge', maxChars }).finally(() => { cost.writes++; cost.writeMs += Date.now() - started; });
+      const written = await this.hook({ previous: roll ? this.sections.join(SECTION_GAP) : standing, evicted: batch.map((e) => ({ id: e.id, content: this.forHook(e.content) })), mode, maxChars, base: this.base }).finally(() => { cost.writes++; cost.kinds.push(mode); cost.writeMs += Date.now() - started; });
       if (typeof written !== 'string' && written.usage) {
         addUsage(cost.writeUsage, written.usage);
         onSpend?.(written.usage);
@@ -568,7 +597,10 @@ export class ContextManager {
       if (text.length > maxChars) cost.handoffCutChars += text.length - maxChars;
       const body = text.slice(0, maxChars);
       if (body) {
-        this.handoff = standing !== null && append ? `${standing}${SECTION_GAP}${body}` : body;
+        // written again whole: it is the base, and nothing stands after it; a roll: one section in place of those since the base; an append: one more of them
+        if (mode === 'merge') { this.base = body; this.sections = []; }
+        else if (mode === 'roll') this.sections = [body];
+        else this.sections.push(body);
         this.rebuildsSinceFresh++;
         this.rebuilds++;
       }
