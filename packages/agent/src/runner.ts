@@ -664,7 +664,7 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
           // and learned from - a gate refusal of `web_search` became another
           // failed `web_search` in the statistics the gate is built from, so a
           // blocked action type could never recover (2026-11-26).
-          traj.emit('tool.completed', 'tool', { name, isError, notRun, preview: brief(output, 120) });
+          traj.emit('tool.completed', 'tool', { name, isError, notRun, preview: brief(output, 120), chars: output.length });
           cogRec.skip(name);
         } else {
           if (isError) {
@@ -673,7 +673,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
             toolErrors.set(name, list);
             traj.emit('error.observed', 'tool', { name, preview: brief(output, 160) });
           }
-          traj.emit('tool.completed', 'tool', { name, isError, preview: brief(output, 120) });
+          // the whole length of the result rides along (2026-12-17): the readings keep a head of each output, and could not say how many results a run's cap had cut
+          traj.emit('tool.completed', 'tool', { name, isError, preview: brief(output, 120), chars: output.length });
           cogRec.result(name, output, isError);
         }
         events.onToolResult?.(name, output, isError, notRun);
