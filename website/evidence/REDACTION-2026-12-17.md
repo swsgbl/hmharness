@@ -161,3 +161,42 @@ tree after, it passes.
   sample judged in it, the folder every Windows has taken for a name, a closing bracket kept in a
   name, the name kept as it was, a word kept as often as it occurs, a secret-shaped word kept - seven
   of seven fail.
+
+## The published site: the third look (2026-12-17, evening)
+
+"What this does not fix" above said the published pages carry the names until the site is built again from this tree. The site was not built again by the next sync, and would not have been: the tool that copies this tree to the site branch (`ghpages-sync-site.cjs`, on the machine the site is published from) copied a written list of eighteen paths. The dataset pages and their logs, the evidence index and its log, and the repro pack were not on the list. The tree was cleaned; the site kept the bytes it had.
+
+**What stopped it.** The same sync tool runs this repository's gate on the site tree before it pushes. With the three rules added on 2026-12-17 (the flattened shape, a folder that is no sample, a path that lost its separators) the gate refused the tree for the first time: 27 findings in 9 files, three per file at the most. The first sync after the release (19:07, after the download facts were merged) was stopped before it pushed; what follows is what was found and done about it.
+
+**What the site held**, at its tip `6f5e6bd` (2026-12-16), paths in which the folder is the account's own:
+
+| Path on the site | First on the site | Paths of the folder |
+| --- | --- | --- |
+| `evidence/index.html` | 2026-09-09 | 10 |
+| `evidence/raw/log.jsonl` | 2026-09-09 | 10 |
+| `evidence/ds-2026-09/index.html` | 2026-09-14 | 10 |
+| `evidence/ds-2026-09/raw/log.jsonl` | 2026-09-14 | 14 |
+| `evidence/ds-2026-10/index.html` | 2026-09-15 | 10 |
+| `evidence/ds-2026-10/raw/log.jsonl` | 2026-09-15 | 14 |
+| `evidence/ds-2026-11/index.html` | 2026-09-16 | 10 |
+| `evidence/ds-2026-11/raw/log.jsonl` | 2026-09-16 | 18 |
+| `repro-packs/skill-gen-p1-2-2026-10-28/hmh-home/cognitive/trajectories/corpus.jsonl` | 2026-10-29 | 17 |
+
+113 paths, in files that had been served for three months (the two evidence files) and seven weeks (the corpus). The mirror in China (`ndtool.cn`) is a copy of the site branch, replaced from it since 2026-12-13; it held the same nine.
+
+**What was done.** The sync tool now copies every file the merged `main` tracks under `website/` - the dataset folders at their address on the site (`evidence/ds-YYYY-MM/`) - leaves out tracked files inside a folder `.gitignore` names as a whole (`website/evidence-new/`, the staging folder of the October redaction), keeps the eleven files that exist on the site only (the two cheat sheets, two videos, seven screenshots of a community post) on a written list, and removes anything else the site holds and the tree does not. The site branch commit `c06acba` (2026-12-17 19:22): 22 files updated, 97 added, 0 removed. The GitHub Pages build of that commit is `built`; the mirror was replaced from the same commit.
+
+**Verification.**
+
+- The gate on the new site tree: ok (2,952 text files).
+- A scan of the site tree for profile paths: none of the account's folder. The 40 that remain in 16 files are made-up samples, the same bytes the tree holds.
+- The nine files, read from both live sites after the build: 200 each, 0 paths of the folder.
+- Twelve files (the homepage, the FAQ, `llms.txt`, `llms-full.txt`, the evidence index and its log, a dataset page and two dataset logs, this note as it stood, the corpus, a cleanroom file) are byte for byte the committed bytes on both sites; the corpus is `6b60c159…` again, the hash in the pack's manifest.
+- The two sites in a real browser (the tool that opens every page, copies, switches theme and language, asks for the unknown address): 26 of 26.
+- A second run of the sync stages nothing: the site is the tree.
+
+**What this does not fix.**
+
+- **The site branch's history.** Every commit of that branch before `c06acba` carries the nine files as they were, reachable by commit hash, like the history of this branch. That is the same decision for the repository owner.
+- **Copies outside.** A cache of GitHub Pages, a search engine's or an archive's copy, holds what it held; nothing here reaches them.
+- **The staging folder.** `website/evidence-new/` holds three tracked files that `.gitignore` names. They are left out of the site and still in the tree.
