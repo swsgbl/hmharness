@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runLoop } from '../loop.ts';
-import { ContextManager, RECALL_MAX_CHARS, RECALL_TOOL, type CompactionEvent, type EvictedOutput } from '../context-manager.ts';
+import { ContextManager, RECALL_TOOL, type CompactionEvent, type EvictedOutput } from '../context-manager.ts';
 import { Registry } from '../registry.ts';
 import type { ChatMessage, Tool } from '../types.ts';
 
@@ -63,9 +63,11 @@ test('with the second context manager a cut result keeps its tail in the store, 
   const [cut] = outputs(r.messages);
   assert.equal(cut, 'A'.repeat(CAP) + `\n...[${WHOLE.length - CAP} of ${WHOLE.length} chars cut to fit the window; the rest: recall_context with id 1, offset ${CAP}]`, 'the head, then a note naming the number and the offset');
   assert.equal(manager.held, 1, 'the whole of it is in the store');
-  // as recall_context gives it: pages of 20,000 from the offset the note named
+  // as recall_context gives it: a page that fills the room one result has, with its last line (the room is the loop's cap, 15,000 here)
   const page = manager.answer({ id: 1, offset: CAP });
-  assert.equal(page, WHOLE.slice(CAP, CAP + 20_000) + `\n…[chars ${CAP}-${CAP + 20_000} of ${WHOLE.length}: ask again with offset ${CAP + 20_000} for the rest]`);
+  const at = page.lastIndexOf('\n…[chars ');
+  assert.ok(at > CAP - 100 && page.length <= CAP, `the page fills the room, its last line included: ${page.length}`);
+  assert.equal(page, WHOLE.slice(CAP, CAP + at) + `\n…[chars ${CAP}-${CAP + at} of ${WHOLE.length}: ask again with offset ${CAP + at} for the rest]`, 'the chars from the offset the note named, then the line');
   assert.equal(manager.answer({ id: 1, offset: CAP + 20_000 }), WHOLE.slice(CAP + 20_000) + `\n[chars ${CAP + 20_000}-${WHOLE.length} of ${WHOLE.length}: the end of it]`);
 });
 
@@ -107,18 +109,18 @@ test('recall_context fetches the tail of a cut result through the loop', async (
 const CUT_NOTE = `\n...[${WHOLE.length - CAP} of ${WHOLE.length} chars cut to fit the window; the rest: recall_context with id 1, offset ${CAP}]`;
 const STORE_NOTE = '[you already ran read_file with these exact arguments at turn 1; its result was removed from the conversation to fit the window — here it is again, from the store]';
 
-test('a full recall page is over the cap by its last line, and comes in cut the same way - the tail kept is the line that names the next offset', async () => {
+test('a full recall page fits the room one result has: with its last line it comes in whole, and the line names the next offset', async () => {
   const { tool } = library();
   const { manager } = managerWithHook();
-  // the whole, then a full page of it from the offset the first note named (20,000 chars and a last line), then the rest of that page
-  const chat = scriptedChat([[file('whole')], [{ name: RECALL_TOOL, args: JSON.stringify({ id: 1, offset: CAP }) }], [{ name: RECALL_TOOL, args: JSON.stringify({ id: 2, offset: CAP }) }], { text: 'done' }]);
+  // the whole, then a full page of it from the offset the first note named: under this budget the page is smaller than 20,000, so that the page and its last line fit (until 2026-12-17 the page was 20,000 chars and the line, and came in cut by that line)
+  const chat = scriptedChat([[file('whole')], [{ name: RECALL_TOOL, args: JSON.stringify({ id: 1, offset: CAP }) }], { text: 'done' }]);
   const r = await runLoop({ provider: fakeProvider, registry: registryWith(tool), messages: START, ctx: { cwd: '.', home: '.' }, chatImpl: chat as never, maxContextChars: BUDGET, contextManager: manager });
   assert.equal(r.reason, 'final', 'the run ended on the answer');
   const out = outputs(r.messages);
-  const page = manager.answer({ id: 1, offset: CAP });
-  assert.ok(page.startsWith(WHOLE.slice(CAP, CAP + RECALL_MAX_CHARS)), `a full page is ${RECALL_MAX_CHARS} chars and its last line: ${page.length}`);
-  assert.equal(out[1], page.slice(0, CAP) + `\n...[${page.length - CAP} of ${page.length} chars cut to fit the window; the rest: recall_context with id 2, offset ${CAP}]`, 'the page comes in cut, and its note says where the rest is');
-  assert.equal(out[2], page.slice(CAP) + `\n[chars ${CAP}-${page.length} of ${page.length}: the end of it]`, 'which is the last line of the page - the one that names the offset of the page after it');
+  const page = out[1]!;
+  const at = page.lastIndexOf('\n…[chars ');
+  assert.ok(at > CAP - 100 && page.length <= CAP, `the page is nearly as large as the cap, and with its line within it: ${page.length}`);
+  assert.equal(page, WHOLE.slice(CAP, CAP + at) + `\n…[chars ${CAP}-${CAP + at} of ${WHOLE.length}: ask again with offset ${CAP + at} for the rest]`, 'the chars from the offset, and the line that says where the next page starts - whole');
 });
 
 test('a repeat read gets the ring note and a head while the cut message is in the view - a number in the store is not an eviction - and the store page once a pass took it out', async () => {
@@ -136,8 +138,9 @@ test('a repeat read gets the ring note and a head while the cut message is in th
   assert.equal(out[0], 'A'.repeat(CAP) + CUT_NOTE, 'the first read: the head and the note');
   assert.equal(out[1], `[you already ran read_file with these exact arguments at turn 1; re-running identical calls wastes time — here is what it returned]\n${out[0]!.slice(0, 500)}`, 'the repeat, the cut message still in the view: the ring as it was - its note and a 500-char head, not the store page');
   assert.deepEqual(passes[0]!.evicted, [1], 'one pass took the cut message out, under the number of its note');
-  const page = `${STORE_NOTE}\n${manager.answer({ id: 1 })}`;
-  assert.equal(out[4], page.slice(0, CAP) + `\n...[${page.length - CAP} of ${page.length} chars cut to fit the window; the rest: recall_context with id 2, offset ${CAP}]`, 'the third read, the message out of the view: the store page with the note that says where it came from - over the cap itself, so it comes in cut and held under a number of its own, as any result over the cap does');
+  assert.ok(out[4]!.startsWith(`${STORE_NOTE}\n${'A'.repeat(100)}`), 'the third read, the message out of the view: the store page, with the note that says where it came from');
+  assert.ok(out[4]!.length <= CAP && out[4]!.endsWith(' for the rest]'), `the note, the page and its last line within the cap: ${out[4]!.length}`);
+  assert.ok(Array.from({ length: manager.held }, (_, i) => String(manager.answer({ id: i + 1 }))).every((held) => !held.includes('here it is again, from the store')), 'the page the ring brought back fits with its note: nothing of it was cut and put into the store');
   assert.equal(ran, 1, 'the tool ran once for the whole: no repeat was run again');
 });
 

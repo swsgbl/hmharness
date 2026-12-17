@@ -240,8 +240,11 @@ export async function runLoop(opts: {
   injections?: { poll(): Array<{ text: string }> };
 }): Promise<LoopResult> {
   const { provider, ctx, events } = opts;
+  const budget = opts.maxContextChars ?? adaptiveContextChars(provider);
+  // what one tool result may put into the transcript (window.ts): at the legacy budget the 60,000 of before, under a small window half the budget; the manager is told it, so that a page of a recall stays within it
+  const resultCap = toolResultCap(budget);
   // with the second context manager the loop sees the registry with `recall_context` added; nothing else of it changes
-  const registry = opts.contextManager ? opts.contextManager.withRecall(opts.registry) : opts.registry;
+  const registry = opts.contextManager ? opts.contextManager.withRecall(opts.registry, resultCap) : opts.registry;
   const modelCall = opts.chatImpl ?? chat;
   // what the second context manager wrote for whoever continues this work rides with the result, and so does what the context management spent
   const withHandoff = (r: Omit<LoopResult, 'contextUsage' | 'handoff'>): LoopResult => ({ ...(opts.contextManager?.handoff ? { handoff: opts.contextManager.handoff } : {}), ...r, contextUsage: { ...contextUsage } });
@@ -254,9 +257,6 @@ export async function runLoop(opts: {
   const hardTurnLimit = Math.min(capOf(opts.maxTurns), capOf(opts.maxTotalTurns)); // no cap unless a caller named one
   const maxIdle = opts.maxIdleTurns ?? 15; // stuck detector
   const hardTokenLimit = opts.maxTotalTokens ?? 50_000_000;
-  const budget = opts.maxContextChars ?? adaptiveContextChars(provider);
-  // what one tool result may put into the transcript (window.ts): at the legacy budget the 60,000 of before, under a small window half the budget
-  const resultCap = toolResultCap(budget);
   const working: ChatMessage[] = [...opts.messages];
   // what the model was last asked on: under the budget it is the working transcript itself, and after a pass of the legacy prune a copy in which a pruned output is its headstone
   let lastView: readonly ChatMessage[] = working;
@@ -600,7 +600,9 @@ export async function runLoop(opts: {
         // read again: the store gives it back, as recall_context would, and with nothing that holds it
         // the call is run anew. On a real run under a small window the ring answered 12 such reads with
         // its note and a head, and the model spent a turn on a recall after each (2026-12-17)
-        const gone = prev.message === undefined ? undefined : opts.contextManager?.outOfView(prev.message);
+        // the note the loop puts before the store's page: the page is sized to leave room for it
+        const backNote = `[you already ran ${p.name} with these exact arguments at turn ${prev.turn}; its result was removed from the conversation to fit the window — here it is again, from the store]`;
+        const gone = prev.message === undefined ? undefined : opts.contextManager?.outOfView(prev.message, backNote.length + 1);
         // out of the working transcript (a fresh window), or swapped for its headstone in the view (the legacy prune, which copies the transcript): nothing holds it, and the call is run anew
         const at = prev.message === undefined ? -1 : working.indexOf(prev.message);
         const dropped = prev.message !== undefined && (at < 0 || (!opts.contextManager && lastView[at]?.content !== prev.message.content));
@@ -610,7 +612,7 @@ export async function runLoop(opts: {
           return;
         }
         if (typeof gone === 'string') {
-          p.output = `[you already ran ${p.name} with these exact arguments at turn ${prev.turn}; its result was removed from the conversation to fit the window — here it is again, from the store]\n${gone}`;
+          p.output = `${backNote}\n${gone}`;
           p.isError = false;
           return;
         }

@@ -100,6 +100,8 @@ export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
 
 /** One `recall_context` call returns at most this many chars of an output. */
 export const RECALL_MAX_CHARS = 20_000;
+/** And at least this many, whatever room one tool result has: a page never shrinks under it to fit. */
+const MIN_PAGE_CHARS = 1_000;
 /** What stands between two sections of a handoff. */
 const SECTION_GAP = '\n\n';
 const SEARCH_HITS = 10;
@@ -252,6 +254,8 @@ export class ContextManager {
   private waiting: EvictedOutput[] = [];
   /** Results that came into the transcript cut by the loop's cap, their whole in the store since: no handoff has been told of one yet */
   private readonly untold = new WeakSet<ChatMessage>();
+  /** The most one tool result may put into the transcript, told by the loop with its registry (`withRecall`); null until told, and a page is `RECALL_MAX_CHARS` then */
+  private resultRoom: number | null = null;
   private rebuildsSinceFresh = 0;
   /** The handoff as it stands; null until the hook has written one */
   handoff: string | null = null;
@@ -287,11 +291,13 @@ export class ContextManager {
   }
 
   /** Whether a tool message of the working transcript is out of the view because a pass evicted it. It is, and the store still holds it: what `recall_context` says of it. It is, and the store let it go: null. It never was: undefined - a result that came in cut has a number in the store from the start, and is in the view until a pass takes it out. The loop asks this before it answers a repeat read from its ring - a result that is out of the view is no re-verification but a read again. */
-  outOfView(message: ChatMessage): string | null | undefined {
+  outOfView(message: ChatMessage, headroom = 0): string | null | undefined {
     if (this.untold.has(message)) return undefined;
     const id = this.ids.get(message);
     if (id === undefined) return undefined;
-    return this.store.has(id) ? this.answer({ id }) : null;
+    if (!this.store.has(id)) return null;
+    // the loop puts its own note before the page (`headroom` chars): the page leaves room for it
+    return this.answer({ id }, this.resultRoom === null ? null : Math.max(0, this.resultRoom - headroom));
   }
 
   /** A tool result that comes into the transcript cut by the loop's cap: its whole goes into the store now, under the number the cut message names and `recall_context` fetches by; the pass or the fresh window that takes that message out tells the hook of the whole and does not store the cut copy again. The number it will be fetched by. */
@@ -311,8 +317,8 @@ export class ContextManager {
     return { id, content: held ? held.content : String(message.content ?? '') };
   }
 
-  /** What `recall_context` says. Read-only: it reads the store and nothing else. */
-  answer(args: Record<string, unknown>): string {
+  /** What `recall_context` says. Read-only: it reads the store and nothing else. `room` is how many chars the answer may take - the room one tool result has in the transcript; a page and its last line together stay within it. */
+  answer(args: Record<string, unknown>, room: number | null = this.resultRoom): string {
     const { id, query, offset } = args;
     if (typeof id === 'number' && Number.isInteger(id)) {
       const held = this.store.get(id);
@@ -321,12 +327,14 @@ export class ContextManager {
         : `no removed output #${id} is held: it was never removed. The session transcript on disk has every output of the run.`;
       const total = held.content.length;
       const from = typeof offset === 'number' && Number.isInteger(offset) && offset > 0 ? Math.min(offset, total) : 0;
-      const cut = held.content.slice(from, from + RECALL_MAX_CHARS);
-      if (total <= RECALL_MAX_CHARS) return cut;
-      const end = from + cut.length;
-      return end < total
-        ? `${cut}\n…[chars ${from}-${end} of ${total}: ask again with offset ${end} for the rest]`
-        : `${cut}\n[chars ${from}-${end} of ${total}: the end of it]`;
+      let size = RECALL_MAX_CHARS;
+      let page = this.page(held.content, from, size, total);
+      // The last line says where the next page starts. A page the loop's cap would cut loses that line, and the model asks once more to learn it - until 2026-12-17 a page was 20,000 chars and that line, and under the window of the real readings (cap 20,000) every full page was cut by its own line.
+      for (let tries = 0; room && page.length > room && size > MIN_PAGE_CHARS && tries < 8; tries++) {
+        size = Math.max(MIN_PAGE_CHARS, size - (page.length - room));
+        page = this.page(held.content, from, size, total);
+      }
+      return page;
     }
     if (typeof query === 'string' && query.trim()) {
       const needle = query.trim().toLowerCase();
@@ -350,7 +358,7 @@ export class ContextManager {
   recallTool(): Tool {
     return {
       name: RECALL_TOOL,
-      description: 'Fetch back tool output that was removed from the conversation to fit the context window. Each removed output keeps a placeholder that names it (#N). Use `id` to read one - an output over 20,000 chars comes in parts, and a cut-off answer names the `offset` that asks for the rest - or `query` to search all of them. Reading costs nothing but the text returned.',
+      description: 'Fetch back tool output that was removed from the conversation to fit the context window. Each removed output keeps a placeholder that names it (#N). Use `id` to read one - a long output comes in parts that fit the window, and a cut-off answer names the `offset` that asks for the rest - or `query` to search all of them. Reading costs nothing but the text returned.',
       parameters: {
         type: 'object',
         properties: {
@@ -367,8 +375,19 @@ export class ContextManager {
     };
   }
 
-  /** The registry as the loop sees it with the recall tool added; nothing else of it changes. */
-  withRecall(registry: RegistryLike): RegistryLike {
+  /** A page of a stored output from `from`, up to `size` chars, and its last line. */
+  private page(content: string, from: number, size: number, total: number): string {
+    const cut = content.slice(from, from + size);
+    if (total <= size) return cut;
+    const end = from + cut.length;
+    return end < total
+      ? `${cut}\n…[chars ${from}-${end} of ${total}: ask again with offset ${end} for the rest]`
+      : `${cut}\n[chars ${from}-${end} of ${total}: the end of it]`;
+  }
+
+  /** The registry as the loop sees it with the recall tool added; nothing else of it changes. `resultRoom` is the most one tool result may put into the transcript, as the loop knows it: a page of a recall stays within it, its last line included. */
+  withRecall(registry: RegistryLike, resultRoom?: number): RegistryLike {
+    this.resultRoom = typeof resultRoom === 'number' && Number.isFinite(resultRoom) && resultRoom > 0 ? resultRoom : null;
     const tool = this.recallTool();
     return {
       get: (name) => (name === RECALL_TOOL ? tool : registry.get(name)),
