@@ -1,17 +1,50 @@
 name: publish
 on:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'true: prove trusted publishing for every package and publish nothing; false: publish what this commit holds, as a tag push does'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
-# npm release without ever putting the token in chat/logs: the credential
-# lives as the NPM_TOKEN repo secret (GitHub -> Settings -> Secrets ->
-# Actions). Run this workflow manually, or push a v* tag; publish.cjs runs
-# its own preflight (typecheck + tests + build + pack) before any publish.
-# windows-latest: publish.cjs's whoami check shells through cmd.exe and the
-# project is Windows-first (hdc/hvigor toolchain assumptions).
+# npm release by trusted publishing (since 2026-12-17): no token anywhere. The workflow
+# asks GitHub for an OIDC token (the id-token: write permission below) and the npm CLI
+# exchanges it, package by package, with the registry. What allows that is the trusted
+# publisher each package carries on npmjs.com (Organization or user swsgbl, repository
+# hmharness, workflow filename publish.yml, allowed action npm publish) - and a trusted
+# publisher made on npm has to complete its first successful publish within 2 days, or it
+# expires and is made again. So before a release this workflow can be dispatched with
+# probe=true: scripts/npm-oidc-probe.cjs asks the registry package by package and
+# publishes nothing.
+# Push a v* tag, or dispatch with probe=false: scripts/publish.cjs checks first that the
+# run can prove itself (before the preflight, not after ten minutes of it), then runs its
+# own preflight (typecheck + tests + build + pack), then publishes.
+# windows-latest: the project is Windows-first (hdc/hvigor toolchain assumptions).
+# GitHub-hosted runners only: trusted publishing does not work on self-hosted ones.
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
+  probe:
+    if: "github.event_name == 'workflow_dispatch' && inputs.probe"
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or later (npm's documentation); Node 22 ships 10.x
+      - name: npm for trusted publishing
+        run: npm install --global "npm@^11.5.1"
+      - name: prove trusted publishing for every package (publishes nothing)
+        run: node scripts/npm-oidc-probe.cjs
+
   publish:
+    if: "github.event_name == 'push' || inputs.probe != true"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +58,10 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or later (npm's documentation); Node 22 ships 10.x.
+      # Before the install, so that the whole job runs on one npm.
+      - name: npm for trusted publishing
+        run: npm install --global "npm@^11.5.1"
       - name: install
         run: npm install
       # 2026-10-26 根修:全新 install 时 npm 会给子包装"嵌套实体 @hmharness/*"
@@ -60,7 +97,7 @@ jobs:
           node scripts/fix-dts.mjs
           npm run build -w @hmharness/cli
           node scripts/fix-dts.mjs
+      # No NODE_AUTH_TOKEN here, on purpose: in an OIDC run the CLI falls back to a token
+      # it finds, and a broken trusted publisher would then read as fine.
       - name: 'publish (ordered set, kernel through cli + codexhost-bridge)'
         run: node scripts/publish.cjs
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
