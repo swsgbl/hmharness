@@ -638,12 +638,13 @@ export async function runLoop(opts: {
     for (const p of planned) {
       toolUses++;
       events?.onToolResult?.(p.name, p.output, p.isError, p.notRun);
-      const message: ChatMessage = {
-        role: 'tool',
-        tool_call_id: p.call.id,
-        name: p.name,
-        content: p.output.length > resultCap ? p.output.slice(0, resultCap) + '\n...[truncated]' : p.output,
-      };
+      const cut = p.output.length > resultCap;
+      const message: ChatMessage = { role: 'tool', tool_call_id: p.call.id, name: p.name, content: '' };
+      // a result over the cap loses its tail in the transcript; with the second context manager the whole of it goes into the store first, and the note says how the rest is fetched
+      const held = cut && opts.contextManager ? opts.contextManager.hold(message, p.output) : undefined;
+      message.content = !cut ? p.output : p.output.slice(0, resultCap) + (held === undefined
+        ? '\n...[truncated]'
+        : `\n...[${p.output.length - resultCap} of ${p.output.length} chars cut to fit the window; the rest: recall_context with id ${held}, offset ${resultCap}]`);
       working.push(message);
       // the ring's entry of a call that ran this turn points at its message: a pass may evict it, and the next repeat asks
       const entry = recentCalls.get(callKey(p.name, p.args));

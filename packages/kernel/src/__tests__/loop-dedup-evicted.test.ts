@@ -101,8 +101,8 @@ test('with the legacy prune there is no store: a repeat read whose result was pr
 });
 
 test('a result the store let go, to stay small: nothing holds it, and the repeat is run again', async () => {
-  // files of 30,000 chars come into the thread as 15,000 and a cut (a result is at most half the budget);
-  // seven of them fill the least a store may be told to keep, and the first goes
+  // files of 30,000 chars come into the thread as 15,000 and a note; their wholes go into the store as they
+  // arrive (2026-12-17), three of them fill the least a store may be told to keep (90,000 of 100,000), and the rest go from it
   const { tools, reads } = files(30_000);
   const reg = new Registry();
   for (const t of tools) reg.register(t);
@@ -110,10 +110,10 @@ test('a result the store let go, to stay small: nothing holds it, and the repeat
   const chat = scriptedChat([[file(1)], [file(2)], [file(3)], [file(4)], [file(5)], [file(6)], [file(7)], [file(8)], [file(1)], { text: 'done' }]);
   const r = await runLoop({ provider: fakeProvider, registry: reg, messages: START, ctx: { cwd: '.', home: '.' }, chatImpl: chat as never, maxContextChars: BUDGET, contextManager: manager });
   assert.equal(r.reason, 'final', 'the run ended on the answer');
-  assert.equal(manager.held, 6, 'the store keeps six of the seven that went');
+  assert.equal(manager.held, 3, 'the store keeps three of them whole: 90,000 of the 100,000 it may hold');
   assert.equal(reads(1), 2, 'file 1 was read again: the store no longer held it');
-  // a fresh window took the early reads out of the thread, so the repeat is compared with what a read of file 1 brings: its first 15,000 chars and the cut's note
-  assert.equal(outputs(r.messages).at(-1), ('FILE 1: ' + '1'.repeat(30_000)).slice(0, 15_000) + '\n...[truncated]', 'the repeat brought what a read of file 1 brings, not a note');
+  // a fresh window took the early reads out of the thread, so the repeat is compared with what a read of file 1 brings: its first 15,000 chars and the note of a cut
+  assert.match(String(outputs(r.messages).at(-1)), /^FILE 1: 1{14992}\n\.\.\.\[15008 of 30008 chars cut to fit the window; the rest: recall_context with id \d+, offset 15000\]$/, 'the repeat brought what a read of file 1 brings, not a note: the first 15,000 chars and the note of a cut');
 });
 
 test('the manager says of a message whether a pass evicted it: what recall says while the store holds it, null once the store let it go, and undefined for one that never went', async () => {

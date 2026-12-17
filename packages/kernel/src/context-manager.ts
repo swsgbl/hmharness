@@ -250,6 +250,8 @@ export class ContextManager {
   private nextId = 1;
   /** Evicted, and not yet handed to the hook */
   private waiting: EvictedOutput[] = [];
+  /** Results that came into the transcript cut by the loop's cap, their whole in the store since: no handoff has been told of one yet */
+  private readonly untold = new WeakSet<ChatMessage>();
   private rebuildsSinceFresh = 0;
   /** The handoff as it stands; null until the hook has written one */
   handoff: string | null = null;
@@ -284,11 +286,29 @@ export class ContextManager {
     }
   }
 
-  /** Whether a tool message of the working transcript is out of the view because a pass evicted it. It is, and the store still holds it: what `recall_context` says of it. It is, and the store let it go: null. It never was: undefined. The loop asks this before it answers a repeat read from its ring - a result that is out of the view is no re-verification but a read again. */
+  /** Whether a tool message of the working transcript is out of the view because a pass evicted it. It is, and the store still holds it: what `recall_context` says of it. It is, and the store let it go: null. It never was: undefined - a result that came in cut has a number in the store from the start, and is in the view until a pass takes it out. The loop asks this before it answers a repeat read from its ring - a result that is out of the view is no re-verification but a read again. */
   outOfView(message: ChatMessage): string | null | undefined {
+    if (this.untold.has(message)) return undefined;
     const id = this.ids.get(message);
     if (id === undefined) return undefined;
     return this.store.has(id) ? this.answer({ id }) : null;
+  }
+
+  /** A tool result that comes into the transcript cut by the loop's cap: its whole goes into the store now, under the number the cut message names and `recall_context` fetches by; the pass or the fresh window that takes that message out tells the hook of the whole and does not store the cut copy again. The number it will be fetched by. */
+  hold(message: ChatMessage, whole: string): number {
+    const id = this.nextId++;
+    this.ids.set(message, id);
+    this.remember(id, whole, String(message.name ?? 'tool'));
+    this.untold.add(message);
+    return id;
+  }
+
+  /** A result that came in cut and no pass has taken out yet: what the hook is to be shown - the whole the store holds, or the cut copy if the store let the whole go - and from now on it is one of the told. null for any other message. */
+  private takeCut(message: ChatMessage): EvictedOutput | null {
+    if (!this.untold.delete(message)) return null;
+    const id = this.ids.get(message)!;
+    const held = this.store.get(id);
+    return { id, content: held ? held.content : String(message.content ?? '') };
   }
 
   /** What `recall_context` says. Read-only: it reads the store and nothing else. */
@@ -390,6 +410,13 @@ export class ContextManager {
         this.remember(id, content, callLabel(messages, i));
         this.waiting.push({ id, content });
         evicted.push(id);
+      } else {
+        // a result that came in cut: its whole has been in the store since, and this is the first pass to take the message out
+        const cut = this.takeCut(m);
+        if (cut) {
+          this.waiting.push(cut);
+          evicted.push(cut.id);
+        }
       }
       out[i] = { ...m, content: placeholder(id, String(m.content ?? '')) };
     };
@@ -427,7 +454,15 @@ export class ContextManager {
       // What the window takes away and the prune had not yet evicted is evicted now: held in the store, and written into the handoff before the window opens. Until 2026-12-16 it was simply dropped - not held, never shown to the hook, and the handoff knew nothing of the work nearest the hand.
       for (let i = headEnd + 1; i < tailStart; i++) {
         const m = messages[i]!;
-        if (m.role !== 'tool' || this.ids.has(m)) continue;
+        if (m.role !== 'tool') continue;
+        // a result that came in cut has been in the store since it arrived: it is told to the hook now, as the others are stored now
+        const cut = this.takeCut(m);
+        if (cut) {
+          this.waiting.push(cut);
+          evicted.push(cut.id);
+          continue;
+        }
+        if (this.ids.has(m)) continue;
         const id = this.nextId++;
         this.ids.set(m, id);
         const content = String(m.content ?? '');
