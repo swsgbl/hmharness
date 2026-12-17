@@ -1,8 +1,10 @@
 /**
  * Publish executor (scripts/publish.cjs)
- * Runs the REAL publish after the user has authenticated:
- *   npm login --registry https://registry.npmjs.org
- * then:  node scripts/publish.cjs
+ * Runs the REAL publish from the release workflow (.github/workflows/publish.yml),
+ * by trusted publishing since 2026-12-17: no token anywhere, the workflow proves
+ * itself to the registry (scripts/publish-auth.cjs says what that takes, and the
+ * check runs before the preflight - a run that cannot log in must not spend ten
+ * minutes finding out). A manual run still goes by `npm login` or NODE_AUTH_TOKEN.
  *
  * Order is load-bearing (each package installs its deps on publish):
  * kernel -> observability -> evaluation -> sandbox -> cognitive ->
@@ -12,12 +14,15 @@
  * restricted) and --registry npmjs (this machine's .npmrc points at
  * npmmirror, which is read-only).
  * --dry-run flag: run everything except the final npm publish calls.
+ * Whether trusted publishing works at all, without a release:
+ * scripts/npm-oidc-probe.cjs.
  */
 const { execSync } = require('child_process');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const fs = require('fs');
 const path = require('path');
+const { authMode, withoutTokens, checkTrustedPublishing } = require('./publish-auth.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const ORDER = ['kernel', 'observability', 'evaluation', 'sandbox', 'cognitive', 'environments', 'browser', 'extension', 'evolution', 'domain-harmony', 'domain-ops', 'lsp', 'agent', 'web', 'cli', 'codexhost-bridge'];
@@ -130,34 +135,49 @@ const REG = 'https://registry.npmjs.org';
   console.log('FALLBACK_PINS coverage ok: names cover the full first-party set (' + [...declared].sort().join(', ') + ')');
 }
 
-// 0. preflight first - never publish a broken set
-// timeout 30min: preflight = build + typecheck + FULL npm test; the CI
+// 0. how this run proves itself to the registry, then the preflight - never publish a
+// broken set. The check goes first: in a workflow the answer is there in seconds, and a
+// run that cannot log in must not spend ten minutes on a preflight to find out.
+// preflight timeout 30min: preflight = build + typecheck + FULL npm test; the CI
 // windows runner took 8m54s once and >10m the next (the extension
 // real-browser teardown sweeps add ~40s) - the old 600s cap killed the
 // preflight SILENTLY at exactly +600s (no FAIL output, only this abort
 // line), which read like a test failure and cost a forensics round.
-console.log('--- preflight ---');
-try {
-  execSync('node scripts/publish-preflight.cjs' + (ONLY ? ' ' + ONLY : ''), { cwd: ROOT, encoding: 'utf8', stdio: 'inherit', timeout: 1_800_000 });
-} catch {
-  console.error('preflight failed - publish aborted');
-  process.exit(1);
+let ENV = { ...process.env };
+async function authCheck() {
+  // in a GitHub Actions run it is trusted publishing or nothing: a token there would let
+  // a broken trusted publisher pass unnoticed, and whoami says nothing about the exchange
+  if (process.env.GITHUB_ACTIONS === 'true' || authMode(process.env) === 'oidc') {
+    const npmVersion = execSync('npm --version', { encoding: 'utf8' }).trim();
+    const problems = await checkTrustedPublishing({ npmVersion });
+    if (problems.length) { for (const p of problems) console.error('TRUSTED PUBLISHING NOT READY: ' + p); process.exit(1); }
+    const stripped = withoutTokens(process.env);
+    ENV = stripped.env;
+    console.log('publishing by trusted publishing: GitHub hands out an ID token, npm ' + npmVersion + ' exchanges it package by package' + (stripped.taken.length ? ' (' + stripped.taken.join(', ') + ' taken out of the environment)' : '') + ' - no token is used');
+    return;
+  }
+  // a manual run: a token from the environment (never written to disk or logs), or an
+  // `npm login` session
+  if (process.env.NODE_AUTH_TOKEN) ENV = { ...process.env, NODE_AUTH_TOKEN: process.env.NODE_AUTH_TOKEN };
+  try {
+    const who = execSync('npm whoami --registry ' + REG, { encoding: 'utf8', timeout: 30000, shell: 'cmd.exe', stdio: ['pipe', 'pipe', 'pipe'], env: ENV }).trim();
+    console.log('publishing as:', who, '(npm credentials: ' + (process.env.NODE_AUTH_TOKEN ? 'from environment' : 'npm login session') + ')');
+  } catch {
+    console.error('NOT LOGGED IN to ' + REG + '. Releases are published by the workflow, by trusted publishing. For a manual run: npm login --registry ' + REG + ', or set NODE_AUTH_TOKEN to a granular token.');
+    process.exit(1);
+  }
+}
+function preflight() {
+  console.log('--- preflight ---');
+  try {
+    execSync('node scripts/publish-preflight.cjs' + (ONLY ? ' ' + ONLY : ''), { cwd: ROOT, encoding: 'utf8', stdio: 'inherit', timeout: 1_800_000 });
+  } catch {
+    console.error('preflight failed - publish aborted');
+    process.exit(1);
+  }
 }
 
-// 1. whoami check (fail fast with a pointed message instead of per-package 403s)
-// Token path: NODE_AUTH_TOKEN env (granular token with bypass-2fa) passes
-// straight through to npm; the token is never written to disk or logs.
-const TOKEN = process.env.NODE_AUTH_TOKEN;
-const ENV = { ...process.env, ...(TOKEN ? { NODE_AUTH_TOKEN: TOKEN } : {}) };
-try {
-  const who = execSync('npm whoami --registry ' + REG, { encoding: 'utf8', timeout: 30000, shell: 'cmd.exe', stdio: ['pipe', 'pipe', 'pipe'], env: ENV }).trim();
-  console.log('publishing as:', who, '(npm credentials: ' + (TOKEN ? 'from environment' : 'npm login session') + ')');
-} catch {
-  console.error('NOT LOGGED IN to ' + REG + '. Run: npm login --registry ' + REG + '  (or set NODE_AUTH_TOKEN to a granular token with bypass-2fa)');
-  process.exit(1);
-}
-
-// 2. ordered publish
+// 1. ordered publish
 async function npmVersion(name) {
   // the registry packument is the ONLY truth (memory lesson: the old
   // ALL-PUBLISHED check could false-positive); missing package -> ''
@@ -270,7 +290,7 @@ for (const name of ONLY ? [ONLY] : ORDER) {
     process.exit(1);
   }
 }
-// 3. post-publish registry inventory (grace for CDN propagation): a 2xx
+// 2. post-publish registry inventory (grace for CDN propagation): a 2xx
 //    from the publish endpoint does NOT mean the version RESOLVES yet -
 //    today two packages printed OK while fresh installs hit ETARGET for
 //    minutes. Retry each package for up to ~3 min, then fail loudly: a
@@ -294,4 +314,4 @@ if (!DRY) {
 }
 console.log('\nALL PUBLISHED' + (DRY ? ' (dry-run)' : '') + (ONLY ? ': @hmharness/' + ONLY : ' - verify: npm view @hmharness/cli version'));
 }
-main().catch((err) => { console.error(String(err)); process.exit(1); });
+authCheck().then(() => { preflight(); return main(); }).catch((err) => { console.error(String(err)); process.exit(1); });

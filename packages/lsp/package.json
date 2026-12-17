@@ -11,6 +11,10 @@
       "default": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/swsgbl/hmharness.git"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },

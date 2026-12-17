@@ -19,7 +19,7 @@ npm run test:one -- <file> # one test file, with the isolation `npm test` uses -
 
 Every test has a time limit of five minutes (`--test-timeout` in the scripts above): a test that does not end fails instead of holding the run, and the run ends when the last test is done (`--test-force-exit`), whatever a test left running. A test that needs longer says so with `{ timeout }`.
 
-Publishing is CI-driven (`publish.yml`), not manual. Version consistency across CHANGELOG / facade / briefing note / website files is machine-checked before publish.
+Publishing is CI-driven (`publish.yml`), not manual, and goes by trusted publishing since 2026-12-17: no token anywhere - each of the 16 packages carries a trusted publisher on npm (`swsgbl` / `hmharness` / `publish.yml`), and one created on npm expires unless its first successful publish comes within 2 days. To check the exchange without a release, dispatch the workflow with `probe=true` (`scripts/npm-oidc-probe.cjs`). Version consistency across CHANGELOG / facade / briefing note / website files is machine-checked before publish. `CONTRIBUTING.md` has the routine.
 
 ## Repo map
 
