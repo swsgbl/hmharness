@@ -16,4 +16,4 @@
 | 任务池 | 20/20 | **70/75** | `scripts/selffeed-tasks-month2.json` |
 | 提交数（本窗口） | — | **29**（2026-09-14 起） | `git log --since=2026-09-14` |
 
-命令：`node -e "require('./packages/evolution/dist/readiness.js').rlReadiness('C:/Users/hongfu/.hmharness').then(x=>console.log(JSON.stringify(x)))"`（2026-09-15 采集）
+命令：`node -e "require('./packages/evolution/dist/readiness.js').rlReadiness('C:/Users/<user>/.hmharness').then(x=>console.log(JSON.stringify(x)))"`（2026-09-15 采集）

@@ -37,6 +37,7 @@
  */
 import { loadTrajectories } from '../packages/cognitive/src/index.ts';
 import type { CognitiveTrajectory } from '../packages/cognitive/src/index.ts';
+import { currentUsername } from '../packages/evolution/src/sanitize.ts';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -163,13 +164,10 @@ function pointerGet(obj: unknown, dotted: string): unknown {
 
 /* ---------------- corpus reconstruction + projection (skill-gen) ---------------- */
 
-const tokenize = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
-
-/** Secret-shaped token minimization for the PUBLISHED corpus: long tokens
- *  with several digits are commit hashes / ICP numbers / key-ish strings.
- *  Dropping them is verdict-neutral only if the self-test still says
- *  IDENTICAL — which the packager enforces before shipping. */
-const isSecretShaped = (w: string): boolean => w.length >= 12 && (w.match(/\d/g)?.length ?? 0) >= 4 && /\p{L}/u.test(w);
+/* The words of a goal as the frozen analyzer reads them, and what is taken out of them
+ * (scripts/repro-pack-goal.cjs): secret-shaped words dropped, the account's own name -
+ * bare once a path lost its separators - written <user>. */
+const goal = await import('./repro-pack-goal.cjs') as typeof import('./repro-pack-goal.cjs');
 
 interface CorpusPack {
   lines: string[];
@@ -178,6 +176,7 @@ interface CorpusPack {
   droppedIds: string[];
   redactedTokenCount: number;
   redactedDistinctTokens: number;
+  renamedWords: number;
 }
 
 async function freezeCorpus(recipe: Recipe, expManifest: unknown): Promise<CorpusPack> {
@@ -218,18 +217,17 @@ async function freezeCorpus(recipe: Recipe, expManifest: unknown): Promise<Corpu
   // projection: EXACTLY the fields the frozen driver + skill-compiler consume.
   // goal.description is reduced to its tokenize() output (space-joined): that
   // is the only form the experiment ever reads it in.
+  const account = currentUsername();
   const redacted = new Map<string, number>();
+  let renamedWords = 0;
   const lines = pool.map((t) => {
-    const tokens = tokenize(t.goal?.description ?? '');
-    const kept: string[] = [];
-    for (const w of new Set(tokens)) {
-      if (isSecretShaped(w)) redacted.set(w, (redacted.get(w) ?? 0) + 1);
-      else kept.push(w);
-    }
+    const g = goal.projectGoal(t.goal?.description ?? '', account);
+    for (const w of g.dropped) redacted.set(w, (redacted.get(w) ?? 0) + 1);
+    renamedWords += g.renamed;
     return JSON.stringify({
       id: t.id,
       environment: { id: t.environment.id },
-      goal: { description: kept.join(' ') },
+      goal: { description: g.words.join(' ') },
       steps: t.steps.map((s) => ({ action: { type: s.action.type }, outcome: s.outcome })),
       metrics: { success: t.metrics.success },
     });
@@ -241,6 +239,7 @@ async function freezeCorpus(recipe: Recipe, expManifest: unknown): Promise<Corpu
     droppedIds,
     redactedTokenCount: [...redacted.values()].reduce((s, n) => s + n, 0),
     redactedDistinctTokens: redacted.size,
+    renamedWords,
   };
 }
 
@@ -335,7 +334,7 @@ function readmeMd(recipe: Recipe, manifest: PackManifest): string {
 - \`hmh-home/cognitive/trajectories/corpus.jsonl\` — ${pack.corpus.trajectoryCount} usable trajectories of the 3 frozen families, in the exact loader order the published run saw (single file ⇒ readdir order is deterministic on every OS).
 - dataset hash (frozen in the experiment manifest): \`${pack.corpus.datasetHash}\` — recomputed at pack time and equal.
 - The corpus grew after the experiment ran; the packer dropped the ${pack.corpus.reconstruction.droppedIds.length} newest trajectories (ids in manifest.json → corpus.reconstruction) until the hash matched the freeze-time value, and verified per-family counts (${Object.entries(pack.corpus.familyCounts).map(([f, n]) => `${f}=${n}`).join(', ')}).
-- Projection: each trajectory is reduced to the fields the frozen analyzer consumes — \`{id, environment.id, goal.description→tokenized, steps[].action.type/outcome, metrics.success}\`. \`goal.description\` is replaced by its tokenize() output (the only form the experiment reads); ${pack.corpus.projection.goalRedaction.tokenCount} secret-shaped tokens (${pack.corpus.projection.goalRedaction.distinctTokens} distinct: ≥12 chars with ≥4 digits) were dropped. The self-test proves the projection + redaction are verdict-neutral by requiring IDENTICAL.
+- Projection: each trajectory is reduced to the fields the frozen analyzer consumes — \`{id, environment.id, goal.description→tokenized, steps[].action.type/outcome, metrics.success}\`. \`goal.description\` is replaced by its tokenize() output (the only form the experiment reads); ${pack.corpus.projection.goalRedaction.tokenCount} secret-shaped tokens (${pack.corpus.projection.goalRedaction.distinctTokens} distinct: ≥12 chars with ≥4 digits) were dropped; the name of the account the pack was made on, where a goal had it bare (a path loses its separators in tokenizing), is \`<user>\` (${pack.corpus.projection.goalRedaction.renamedWords} words). The self-test proves the projection + redaction are verdict-neutral by requiring IDENTICAL.
 ` : '';
   const excluded = recipe.evidenceExcluded.map((e) => `  - \`${e.path}\` — ${e.reason}`).join('\n');
   return `# Repro pack: ${recipe.experimentId}
@@ -401,7 +400,7 @@ interface PackManifest {
     reconstruction: { method: string; droppedIds: string[]; verified: boolean };
     projection: {
       fields: string;
-      goalRedaction: { rule: string; tokenCount: number; distinctTokens: number };
+      goalRedaction: { rule: string; tokenCount: number; distinctTokens: number; renamedWords: number };
     };
   };
   evidenceExcluded: Array<{ path: string; reason: string }>;
@@ -492,7 +491,7 @@ if (recipe.corpus) {
   corpusInfo = await freezeCorpus(recipe, expManifest);
   mkdirSync(join(outRoot, 'hmh-home', 'cognitive', 'trajectories'), { recursive: true });
   writeFileSync(join(outRoot, 'hmh-home', 'cognitive', 'trajectories', 'corpus.jsonl'), corpusInfo.lines.join('\n') + '\n');
-  console.log(`  corpus frozen: ${corpusInfo.lines.length} trajectories, hash ${corpusInfo.datasetHash.slice(0, 16)}…, redacted ${corpusInfo.redactedTokenCount} tokens (${corpusInfo.redactedDistinctTokens} distinct), dropped ${corpusInfo.droppedIds.length} post-run additions`);
+  console.log(`  corpus frozen: ${corpusInfo.lines.length} trajectories, hash ${corpusInfo.datasetHash.slice(0, 16)}…, redacted ${corpusInfo.redactedTokenCount} tokens (${corpusInfo.redactedDistinctTokens} distinct), the account name written <user> in ${corpusInfo.renamedWords} words, dropped ${corpusInfo.droppedIds.length} post-run additions`);
 }
 
 // 6. verdict-rules.md — verbatim extraction from the frozen experiment manifest
@@ -559,9 +558,10 @@ const manifest: PackManifest = {
           projection: {
             fields: '{id, environment.id, goal.description (tokenized), steps[].action.type, steps[].outcome, metrics.success} — exactly the fields the frozen driver and packages/cognitive/src/skill-compiler.ts consume',
             goalRedaction: {
-              rule: 'drop tokens with length>=12 AND >=4 digits AND >=1 letter (commit hashes / registration numbers / key-shaped strings)',
+              rule: 'drop tokens with length>=12 AND >=4 digits AND >=1 letter (commit hashes / registration numbers / key-shaped strings); the name of the account the pack is made on, bare once a path lost its separators in tokenizing, is written <user>',
               tokenCount: corpusInfo.redactedTokenCount,
               distinctTokens: corpusInfo.redactedDistinctTokens,
+              renamedWords: corpusInfo.renamedWords,
             },
           },
         },

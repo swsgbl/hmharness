@@ -133,8 +133,8 @@
   "fileIndex": [
     {
       "path": "README.md",
-      "sha256": "2f97c4a2dcbddacaaeec3728d0fb5e5211f61082a66c25a25da6f7113df49379",
-      "bytes": 5124
+      "sha256": "5d71c75a8ee18fe4dafe678f3f9ae59e82e889d2175201a4653d88e74780e26e",
+      "bytes": 5800
     },
     {
       "path": "compare-lib.cjs",
@@ -153,7 +153,7 @@
     },
     {
       "path": "hmh-home/cognitive/trajectories/corpus.jsonl",
-      "sha256": "0cb4776bdfb38ea07138b240daf0c4fcbd9c862432ef3f4dedefcae0c870eb60",
+      "sha256": "6b60c1591b78dacb68f7821fd2cc28b0422144850f78551ea938369a29579e61",
       "bytes": 1150077
     },
     {

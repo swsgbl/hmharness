@@ -1,7 +1,9 @@
 'use strict';
 /**
  * Secret gate (scripts/secret-gate.cjs)
- * Fails when the tree holds a credential. Three detectors, in the order that
+ * Fails when the tree holds a credential, a person's own folder in a path, or
+ * an entry at its root that is not the repository's. Three detectors of
+ * credentials, in the order that
  * reflects what actually leaked (2026-12-05: eight credentials in the public
  * repository, see website/evidence/REDACTION-2026-12-05.md):
  *   1. a credential configured on the machine it runs on (HMH_HOME/config.json
@@ -17,10 +19,27 @@
  * Both "assembled" detectors run on every text file, data included: a session
  * transcript can quote such code. (Widened from code files on 2026-12-05; the
  * two detectors reported nothing new in the 2844 non-code text files.)
+ * And two that are not about credentials (2026-12-17, see
+ * website/evidence/REDACTION-2026-12-17.md):
+ *   4. a person's own folder in a path (C:\Users\<name>\, /home/<name>/) in any
+ *      text file - the account behind this repository sat in 204 places of the
+ *      public tree for six weeks, in raw logs, generated pages and one-off
+ *      scripts with hard-coded paths. Made-up profiles the tree uses for
+ *      samples are named in SAMPLE_PROFILES; any other name is a finding.
+ *      A path flattened into words keeps the name bare - "users <name>
+ *      hmharness", the way a goal description was tokenized into a repro
+ *      pack's corpus (18 places, the same day's second look). It is judged
+ *      by the folder that follows it (FLAT_PROFILE).
+ *   5. an entry at the repository's root that is not one of ROOT_ENTRIES - a
+ *      desktop screenshot, automation scripts, temporary homes and a
+ *      downloaded package were swept in by `git add -A` between 2026-09-25 and
+ *      2026-11-01, and stayed public for six weeks. Read from the index, so
+ *      it is caught once staged, before a push; untracked files are not
+ *      judged by it.
  * Scanned: every file git knows (tracked and untracked but not ignored), text,
  * up to 8 MB. Reported: path, line, detector and a sha256 fingerprint - never
  * the value.
- *   node scripts/secret-gate.cjs [--root DIR] [--under a,b] [--no-config] [--quiet]
+ *   node scripts/secret-gate.cjs [--root DIR] [--under a,b] [--no-config] [--quiet] [--root-allow a,b]
  * exit 0 = clean, 1 = finding(s), 2 = could not run. Runs in CI, in the publish
  * preflight, in the unit suite and from the pre-push hook.
  */
@@ -51,6 +70,28 @@ const SHAPES = [
 // mixed letter/digit run. Samples that are meant as samples build their pieces
 // with .repeat() or a concatenation and do not match.
 const ASSEMBLED = /\[\s*(['"])([A-Za-z0-9_-]{1,16})\1\s*,\s*(['"])((?=[A-Za-z0-9._-]*[0-9])(?=[A-Za-z0-9._-]*[A-Za-z])[A-Za-z0-9._-]{20,})\3(?:\s*,\s*(['"])[A-Za-z0-9._-]{1,24}\5)?\s*\]\s*\.\s*join\(\s*(['"])`?[^'`"]{0,3}\6\s*\)/g;
+
+// a person's own folder as a path segment: after Users\ or Users/ (one or two slashes - JSON doubles
+// them), or after /home/; the segment starts with a letter, a digit or one of _.$% and stops at a separator
+// or at punctuation that closes round it in prose - "(C:\Users\alice)" names alice, not "alice)"
+const PROFILE_PATH = /(?:[A-Za-z]:[\\/]+Users[\\/]+|\/home\/)((?=[A-Za-z0-9_.$%])[^\s"'`<>|*/\\;()[\],]+)/g;
+// the same after a tokenizer put a space where the separators were: "users <name> hmharness". The name is
+// told from prose ("users can request") by the folder after it. Only the Windows lead word is judged: "home
+// <name> hmharness" is also how prose says "the home of hmharness", and cannot be told from a unix path.
+const FLAT_PROFILE = /\busers ([A-Za-z0-9_.$%-]{1,40}) (?=(?:\.?hmharness|appdata|desktop|documents|downloads|pictures|ssh|gitconfig|npmrc|claude|zcode|cache|config)\b)/gi;
+// the profiles made up for samples that the tree holds. A test that needs a path under a profile takes
+// one of these, or adds its own here - never the name of the account it is written on. `public` is
+// the folder every Windows has (C:\Users\Public), nobody's own.
+const SAMPLE_PROFILES = new Set([
+  '%username%', '${name}', '${placeholder}', 'user', 'alice', 'bob', 'carol.w', 'reading', 'u', 'x', 'public',
+  '.hmharness', '.local', '.config', 'dsh-pack', 'somebody-with-a-much-longer-name', 'leftover.txt',
+]);
+// what may stand at the root of the repository. Anything else in the index there is a finding: the
+// root is where a session's leftovers land, and `git add -A` takes them all.
+const ROOT_ENTRIES = new Set([
+  '.gitattributes', '.github', '.gitignore', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'README.en.md', 'README.md',
+  'acp-pkg', 'crowd', 'docs', 'package-lock.json', 'package.json', 'packages', 'scripts', 'tasks', 'tsconfig.json', 'website',
+]);
 
 const CREDENTIAL_FIELD = /(key|token|secret|passw|auth|credential)/i;
 const CREDENTIAL_CONTAINER = /^(credentials?|secrets?|tokens?|api_?keys?)$/i;
@@ -182,7 +223,31 @@ function scanText(text, known) {
   }
   let n = 0;
   for (const m of text.matchAll(ASSEMBLED)) { if (n++ < 3) add(m.index, 'token-like literal assembled from parts', m[4]); }
+  // a profile path that is not one of the made-up samples; the fingerprint is of the segment, never printed
+  let p = 0;
+  for (const m of text.matchAll(PROFILE_PATH)) {
+    if (SAMPLE_PROFILES.has(m[1].toLowerCase())) continue;
+    if (p++ < 3) add(m.index, 'a profile folder in a path that is no sample', m[1]);
+  }
+  for (const m of text.matchAll(FLAT_PROFILE)) {
+    if (SAMPLE_PROFILES.has(m[1].toLowerCase())) continue;
+    if (p++ < 3) add(m.index, 'a profile folder in a path that lost its separators', m[1]);
+  }
   return out;
+}
+
+/**
+ * The entries at the root of the index under `root`, or null where there is no index (the rule reads
+ * what is staged and tracked, so it says nothing of a folder that is not a repository).
+ */
+function rootEntries(root) {
+  let out;
+  try {
+    out = execFileSync('git', ['ls-files', '-z', '--cached'], { cwd: root, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return null; }
+  const entries = new Set();
+  for (const f of out.toString('utf8').split('\0').filter(Boolean)) entries.add(f.replaceAll('\\', '/').split('/')[0]);
+  return [...entries];
 }
 
 /**
@@ -213,6 +278,15 @@ function main(argv = process.argv.slice(2)) {
   if (!fs.existsSync(root)) { console.error('secret gate: root does not exist: ' + root); return 2; }
   const files = listFiles(root).filter((rel) => !under || under.some((u) => rel === u.replace(/\/$/, '') || rel.startsWith(u.replace(/\/$/, '') + '/')));
   const findings = [];
+  // what stands at the root comes first, it is what a `git add -A` sweeps in: this repository's own
+  // list, or the one a test names; not under --under, where the caller scans a part of the tree
+  const named = opt('--root-allow');
+  if (!under && (root === REPO || named !== undefined)) {
+    const allowed = new Set((named ?? [...ROOT_ENTRIES].join(',')).split(',').map((s) => s.trim()).filter(Boolean));
+    for (const entry of rootEntries(root) ?? []) {
+      if (!allowed.has(entry)) findings.push({ rel: entry, line: 0, detector: "an entry at the root that is not the repository's", len: entry.length, fp: fp(entry) });
+    }
+  }
   let scanned = 0, skipped = 0;
   for (const rel of files) {
     const file = path.join(root, rel);
@@ -236,7 +310,7 @@ function main(argv = process.argv.slice(2)) {
   return findings.length ? 1 : 0;
 }
 
-module.exports = { SHAPES, ASSEMBLED, configuredSecrets, localConfig, redact, scanText, keyStarts, KEY_START_MIN, KEY_START_LONG, listFiles, main };
+module.exports = { SHAPES, ASSEMBLED, PROFILE_PATH, FLAT_PROFILE, SAMPLE_PROFILES, ROOT_ENTRIES, configuredSecrets, localConfig, redact, scanText, keyStarts, KEY_START_MIN, KEY_START_LONG, listFiles, rootEntries, main };
 if (require.main === module) {
   let code;
   try { code = main(); } catch (e) { console.error('secret gate could not run: ' + String(e && e.message ? e.message : e)); code = 2; }

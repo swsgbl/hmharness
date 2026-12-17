@@ -180,4 +180,24 @@ test('packager recipe surface: known experiment ids are the audited pair', () =>
   for (const id of PUBLISHED_PACKS) assert.ok(src.includes(`'${id}'`), `recipe for ${id} missing`);
   assert.ok(src.includes('RESULT: IDENTICAL'), 'self-test gate present');
   assert.ok(src.includes('SELF-TEST FAILED'), 'refusal path present');
+  // the goal of a trajectory goes through the one projection that takes the account's name out
+  assert.ok(src.includes("projectGoal(t.goal?.description ?? '', account)"), 'goal projection present');
+  assert.ok(src.includes('currentUsername()'), 'the account is read from the machine, never written in the script');
+});
+
+test('projectGoal: each word once in first-seen order; a secret-shaped word dropped; a made-up account name written <user>', () => {
+  // 2026-12-17: the first pack's corpus kept a path flattened into words - "users <name> hmharness" -
+  // in 18 goal descriptions, and no rule about paths saw it. The names here are made up at run time.
+  const { tokenize, isSecretShaped, projectGoal } = require('../repro-pack-goal.cjs');
+  const one = 'qu' + 'incy';
+  const hash = 'a1b2c3d4e5f67890abcd'; // 20 characters, 10 digits: commit-hash shaped
+  const g = projectGoal('Fix the build; fix the BUILD. open users ' + one + ' hmharness config, see commit ' + hash + ' and /home/' + one + '/.ssh', one);
+  assert.deepEqual(g.words, ['fix', 'the', 'build', 'open', 'users', '<user>', 'hmharness', 'config', 'see', 'commit', 'and', 'home', 'ssh']);
+  assert.deepEqual(g.dropped, [hash]);
+  assert.equal(g.renamed, 1, 'the name once - the second path held the same word');
+  assert.deepEqual(projectGoal('users ' + one + ' hmharness').words, ['users', one, 'hmharness'], 'without an account the name is a word like any other');
+  assert.deepEqual(projectGoal('ab cd users x hmharness', 'x').words, ['users', 'hmharness'], 'a name too short to be a word is not looked for');
+  assert.deepEqual(tokenize('Fix the- BUILD, a1'), ['fix', 'the', 'build']);
+  assert.equal(isSecretShaped(hash), true);
+  assert.equal(isSecretShaped('release2026'), false, 'four digits in eleven characters: too short for the rule');
 });
