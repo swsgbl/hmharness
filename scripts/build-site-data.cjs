@@ -7,6 +7,8 @@
  *
  * The page keeps its line endings. A block that is not in the page yet is an
  * error, not something this script adds: the blocks sit where the page reads them.
+ * The version words the page shows before the registries answer, and the tarball
+ * link, come from the download record as well (see withFallback below).
  *
  *   --root <dir>   the folder that holds index.html (the website/ of the repository
  *                  unless said; scripts/check-website.cjs names a copy when it
@@ -44,5 +46,22 @@ for (const [id, json] of blocks) {
   out = out.slice(0, from) + want + out.slice(to);
   console.log(`wrote ${id} (${id === 'provider-data' ? providers.length + ' providers' : 'downloads'})`);
 }
-if (check) { console.log(bad ? 'SITE-DATA-FAILED' : 'SITE-DATA-OK'); process.exit(bad); }
+// the words written by hand that the page shows before either registry answers: the
+// version, twice, and the tarball of the mirror. They are the record's as well - a release
+// that moved the record and not these words showed two versions on one page (2026-12-17).
+function withFallback(text) {
+  const { version, tarballs } = DOWNLOADS.npm;
+  const word = /<span class="ver npm-ver">[^<]*<\/span>/g;
+  const words = [...text.matchAll(word)].length;
+  if (words !== 2) { console.log(`VERSION-WORD-MISSING: the homepage shows the npm version ${words} times, not twice`); process.exit(1); }
+  const link = /(<a id="dl-tgz" href=")[^"]*(")/;
+  if (!link.test(text)) { console.log('TARBALL-LINK-MISSING: the homepage has no <a id="dl-tgz" href="...">'); process.exit(1); }
+  return text.replace(word, `<span class="ver npm-ver">v${version}</span>`).replace(link, `$1${tarballs.mirror}$2`);
+}
+if (check) {
+  if (withFallback(page) !== page) { console.log('FALLBACK-DIFFERS: the version words / the tarball link of the homepage are not what scripts/site-data.cjs gives - run node scripts/build-site-data.cjs'); bad = 1; }
+  console.log(bad ? 'SITE-DATA-FAILED' : 'SITE-DATA-OK'); process.exit(bad);
+}
+const words = withFallback(out);
+if (words !== out) { console.log(`wrote the version words and the tarball link (${DOWNLOADS.npm.version})`); out = words; }
 if (out !== page) fs.writeFileSync(PAGE, out, 'utf8');
