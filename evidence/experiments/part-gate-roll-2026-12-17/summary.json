@@ -1,0 +1,677 @@
+{
+ "startedAt": "2026-12-17T14:54:12.937Z",
+ "finishedAt": "2026-12-17T15:47:22.960Z",
+ "durationMs": 3190023,
+ "model": "DeepSeek-V4.1-Flash",
+ "provider": "amd",
+ "window": "32000",
+ "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+ "maxTokens": 4000000,
+ "repeats": 2,
+ "mode": "gate",
+ "changes": [
+  {
+   "key": "handoffSectionChars",
+   "from": 8000,
+   "to": 1000
+  },
+  {
+   "key": "handoffRoll",
+   "from": false,
+   "to": true
+  }
+ ],
+ "change": {
+  "key": "handoffSectionChars",
+  "from": 8000,
+  "to": 1000
+ },
+ "arms": {
+  "control": {
+   "mode": "v2"
+  },
+  "evolved": {
+   "mode": "v2",
+   "handoffSectionChars": 1000,
+   "handoffRoll": true
+  }
+ },
+ "applyOnFewPairs": true,
+ "probeRun": null,
+ "outcome": {
+  "status": "proposed",
+  "reason": "the candidate [{\"key\":\"handoffSectionChars\",\"from\":8000,\"to\":1000},{\"key\":\"handoffRoll\",\"from\":false,\"to\":true}], named on the command line: no search was run",
+  "proposal": {
+   "part": "context.management",
+   "settings": {
+    "mode": "v2",
+    "handoffSectionChars": 1000,
+    "handoffRoll": true
+   },
+   "version": "6c89bde2",
+   "change": {
+    "key": "handoffSectionChars",
+    "from": 8000,
+    "to": 1000
+   }
+  },
+  "incumbent": {
+   "version": null
+  },
+  "gate": {
+   "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+   "each": [
+    {
+     "task": "one-evidence-source",
+     "repeats": 2,
+     "reading": "no verdict",
+     "reason": "0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way",
+     "paired": {
+      "trials": 2,
+      "worse": 0,
+      "better": 0,
+      "p": 1,
+      "regression": false,
+      "weak": "only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)"
+     },
+     "tokens": 1138363,
+     "tokensByArm": {
+      "evolved": 572929,
+      "control": 565434
+     },
+     "compactions": {
+      "evolved": 39,
+      "control": 38
+     },
+     "faults": {
+      "provider": 0,
+      "instrument": 0
+     }
+    }
+   ],
+   "reading": "kept",
+   "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 572929 tokens against 565434, 39 compactions against 38; 1.01 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are",
+   "tokens": 1138363,
+   "costRatio": 1.0132553047747395,
+   "compactions": {
+    "evolved": 39,
+    "control": 38
+   },
+   "inPlay": [
+    "one-evidence-source"
+   ],
+   "notInPlay": [],
+   "pairs": 2
+  },
+  "applied": {
+   "at": "2026-12-17T15:47:22.956Z",
+   "part": "context.management",
+   "change": {
+    "key": "handoffSectionChars",
+    "from": 8000,
+    "to": 1000
+   },
+   "before": {
+    "settings": {},
+    "version": null
+   },
+   "after": {
+    "settings": {
+     "handoffSectionChars": 1000
+    },
+    "version": "388cab5b"
+   },
+   "gate": {
+    "tasks": "G:\\hmh-eval\\part-gate\\tasks-one",
+    "reading": "kept",
+    "reason": "not worse on 1 task(s) in play; 2 pairs; the candidate 572929 tokens against 565434, 39 compactions against 38; 1.01 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are"
+   }
+  }
+ },
+ "said": [
+  "  agentic gate, \"one-evidence-source\": no verdict - 0 pairs worse against 0 better, one-sided p = 1.000 over 2 pairs - too few pairs to judge either way (only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated)); 1138363 tokens, 0 provider fault(s), 0 instrument fault(s)",
+  "  the gate of the part: kept - not worse on 1 task(s) in play; 2 pairs; the candidate 572929 tokens against 565434, 39 compactions against 38; 1.01 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked; with 1 task(s) in play the directory can make at most 6 pairs (6 a task at the most): never the 60 the gate is registered for, whatever the repeats - only tasks under which the part is in play, added to the directory, change that; evolution.parts.gate.applyOnFewPairs applies a proposal on the pairs there are",
+  "  part-evolution applied: handoffSectionChars 8000 -> 1000 (settings the defaults -> settings 388cab5b); hmh evolve --undo-part takes it back",
+  "  part-evolution proposed: the candidate [{\"key\":\"handoffSectionChars\",\"from\":8000,\"to\":1000},{\"key\":\"handoffRoll\",\"from\":false,\"to\":true}], named on the command line: no search was run - applied",
+  "  taken back: {\"change\":{\"key\":\"handoffSectionChars\",\"from\":8000,\"to\":1000},\"now\":{\"settings\":{},\"version\":null}}"
+ ],
+ "runs": [
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 1,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 20,
+   "dir": "runs/one-evidence-source--control--mxrojw7g--1",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 271032,
+   "completionTokens": 16319,
+   "contextUsage": {
+    "promptTokens": 46884,
+    "completionTokens": 14966
+   },
+   "handoffWriteMs": 894858,
+   "durationMs": 1216532,
+   "writes": {
+    "merges": 9,
+    "appends": 0,
+    "rolls": 0,
+    "unsaid": 0,
+    "handoffChars": [
+     5560,
+     6528,
+     6480,
+     6178,
+     6178,
+     6178,
+     6294,
+     6309,
+     6441
+    ],
+    "handoffMean": 6238,
+    "handoffMax": 6528,
+    "passes": [
+     {
+      "turn": 7,
+      "handoffChars": 5560,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 210704
+     },
+     {
+      "turn": 10,
+      "handoffChars": 6528,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 194254
+     },
+     {
+      "turn": 12,
+      "handoffChars": 6480,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 83034
+     },
+     {
+      "turn": 14,
+      "handoffChars": 6178,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 73281
+     },
+     {
+      "turn": 16,
+      "handoffChars": 6178,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 70622
+     },
+     {
+      "turn": 18,
+      "handoffChars": 6178,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 55995
+     },
+     {
+      "turn": 20,
+      "handoffChars": 6294,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 70730
+     },
+     {
+      "turn": 22,
+      "handoffChars": 6309,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 68075
+     },
+     {
+      "turn": 24,
+      "handoffChars": 6441,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 68163
+     }
+    ]
+   }
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 2,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 20,
+   "dir": "runs/one-evidence-source--evolved--mxrojw7g--2",
+   "context": "v2 (config: settings 6c89bde2)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 282489,
+   "completionTokens": 7438,
+   "contextUsage": {
+    "promptTokens": 59980,
+    "completionTokens": 6033
+   },
+   "handoffWriteMs": 368797,
+   "durationMs": 598667,
+   "writes": {
+    "merges": 1,
+    "appends": 7,
+    "rolls": 5,
+    "unsaid": 0,
+    "handoffChars": [
+     5683,
+     6685,
+     7687,
+     6685,
+     7687,
+     6685,
+     7687,
+     6685,
+     7687,
+     6685,
+     6896,
+     7898,
+     6685
+    ],
+    "handoffMean": 7026,
+    "handoffMax": 7898,
+    "passes": [
+     {
+      "turn": 6,
+      "handoffChars": 5683,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 71696
+     },
+     {
+      "turn": 8,
+      "handoffChars": 6685,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 14511,
+      "cut": 110
+     },
+     {
+      "turn": 10,
+      "handoffChars": 7687,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 61572,
+      "cut": 10
+     },
+     {
+      "turn": 12,
+      "handoffChars": 6685,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 23524,
+      "cut": 642
+     },
+     {
+      "turn": 14,
+      "handoffChars": 7687,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 29269,
+      "cut": 506
+     },
+     {
+      "turn": 15,
+      "handoffChars": 6685,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 17897,
+      "cut": 146
+     },
+     {
+      "turn": 17,
+      "handoffChars": 7687,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 24680,
+      "cut": 659
+     },
+     {
+      "turn": 18,
+      "handoffChars": 6685,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 23986,
+      "cut": 464
+     },
+     {
+      "turn": 20,
+      "handoffChars": 7687,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 22378,
+      "cut": 489
+     },
+     {
+      "turn": 21,
+      "handoffChars": 6685,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 24077,
+      "cut": 816
+     },
+     {
+      "turn": 23,
+      "handoffChars": 6896,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 12368
+     },
+     {
+      "turn": 24,
+      "handoffChars": 7898,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 19063,
+      "cut": 226
+     },
+     {
+      "turn": 25,
+      "handoffChars": 6685,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 23776,
+      "cut": 625
+     }
+    ]
+   }
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "control",
+   "run": 3,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 18,
+   "dir": "runs/one-evidence-source--control--mxrojw7g--3",
+   "context": "v2 (config)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 262863,
+   "completionTokens": 15220,
+   "contextUsage": {
+    "promptTokens": 45907,
+    "completionTokens": 13928
+   },
+   "handoffWriteMs": 713192,
+   "durationMs": 934198,
+   "writes": {
+    "merges": 9,
+    "appends": 0,
+    "rolls": 0,
+    "unsaid": 0,
+    "handoffChars": [
+     4767,
+     5535,
+     5421,
+     5453,
+     5453,
+     5453,
+     5889,
+     5797,
+     6199
+    ],
+    "handoffMean": 5552,
+    "handoffMax": 6199,
+    "passes": [
+     {
+      "turn": 7,
+      "handoffChars": 4767,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 87841
+     },
+     {
+      "turn": 9,
+      "handoffChars": 5535,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 82746
+     },
+     {
+      "turn": 11,
+      "handoffChars": 5421,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 40795
+     },
+     {
+      "turn": 14,
+      "handoffChars": 5453,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 51339
+     },
+     {
+      "turn": 16,
+      "handoffChars": 5453,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 51404
+     },
+     {
+      "turn": 18,
+      "handoffChars": 5453,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 39011
+     },
+     {
+      "turn": 20,
+      "handoffChars": 5889,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 80460
+     },
+     {
+      "turn": 22,
+      "handoffChars": 5797,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 212212
+     },
+     {
+      "turn": 24,
+      "handoffChars": 6199,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 67384
+     }
+    ]
+   }
+  },
+  {
+   "task": "one-evidence-source",
+   "arm": "evolved",
+   "run": 4,
+   "attempt": 0,
+   "passed": false,
+   "reason": "turn-valve",
+   "compactions": 19,
+   "dir": "runs/one-evidence-source--evolved--mxrojw7g--4",
+   "context": "v2 (config: settings 6c89bde2)",
+   "turns": 25,
+   "maxTurns": 25,
+   "timedOut": false,
+   "promptTokens": 277244,
+   "completionTokens": 5758,
+   "contextUsage": {
+    "promptTokens": 51221,
+    "completionTokens": 4270
+   },
+   "handoffWriteMs": 227132,
+   "durationMs": 438226,
+   "writes": {
+    "merges": 1,
+    "appends": 7,
+    "rolls": 2,
+    "unsaid": 0,
+    "handoffChars": [
+     3857,
+     4859,
+     5861,
+     6863,
+     7772,
+     4826,
+     5828,
+     6305,
+     7307,
+     4859
+    ],
+    "handoffMean": 5834,
+    "handoffMax": 7772,
+    "passes": [
+     {
+      "turn": 7,
+      "handoffChars": 3857,
+      "kinds": [
+       "merge"
+      ],
+      "writeMs": 44125
+     },
+     {
+      "turn": 10,
+      "handoffChars": 4859,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 26622,
+      "cut": 933
+     },
+     {
+      "turn": 12,
+      "handoffChars": 5861,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 31602,
+      "cut": 63
+     },
+     {
+      "turn": 14,
+      "handoffChars": 6863,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 17073,
+      "cut": 416
+     },
+     {
+      "turn": 16,
+      "handoffChars": 7772,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 21243
+     },
+     {
+      "turn": 17,
+      "handoffChars": 4826,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 19607
+     },
+     {
+      "turn": 19,
+      "handoffChars": 5828,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 21333,
+      "cut": 342
+     },
+     {
+      "turn": 21,
+      "handoffChars": 6305,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 9934
+     },
+     {
+      "turn": 23,
+      "handoffChars": 7307,
+      "kinds": [
+       "append"
+      ],
+      "writeMs": 18080,
+      "cut": 289
+     },
+     {
+      "turn": 25,
+      "handoffChars": 4859,
+      "kinds": [
+       "roll"
+      ],
+      "writeMs": 17513,
+      "cut": 974
+     }
+    ]
+   }
+  }
+ ],
+ "contextManager": {
+  "mode": "v2",
+  "handoffSectionChars": 1000
+ },
+ "takenBack": {
+  "change": {
+   "key": "handoffSectionChars",
+   "from": 8000,
+   "to": 1000
+  },
+  "now": {
+   "settings": {},
+   "version": null
+  }
+ }
+}
