@@ -5,7 +5,8 @@
  *  accumulate; it is the baseline any reward-model work must beat. */
 const fs = require('fs');
 const path = require('path');
-const home = 'C:/Users/hongfu/.hmharness';
+// the home of hmharness, as the tools of the repository find it: HMH_HOME, or the user's own folder
+const home = process.env.HMH_HOME || require('node:os').homedir() + '/.hmharness';
 
 function readJsonl(f) {
   try {

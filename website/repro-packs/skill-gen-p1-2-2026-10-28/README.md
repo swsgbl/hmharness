@@ -85,3 +85,7 @@ See `verdict-rules.md`: the decision enum and every gate were frozen in the expe
 - The comparator prints DIFF and exits non-zero on any field difference — identity is claimed only field-by-field, never "close enough".
 - The packager refuses to ship a pack whose self-test does not produce IDENTICAL.
 - Corpus/data drift vs the published run is handled by freezing the inputs INSIDE the pack, not by re-running against live data.
+
+## Changes after the freeze
+
+- 2026-12-17: in `hmh-home/cognitive/trajectories/corpus.jsonl` the name of the account the pack was made on is written `<user>`. It stood bare in 18 goal descriptions, where a path had lost its separators in tokenizing (`users <name> hmharness`), and no rule about paths had seen it. Six characters for six: every line is as long as before, and `reproduce.cjs` says `RESULT: IDENTICAL` on the corpus as it stands (verdict WEAK-POSITIVE, as published). `manifest.json` carries the new sha256 of the corpus (`6b60c159…`, before `0cb4776b…`) and of this file. Recorded in `website/evidence/REDACTION-2026-12-17.md`. From now on the packager writes the placeholder itself (`scripts/repro-pack-goal.cjs`).

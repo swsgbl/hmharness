@@ -212,6 +212,67 @@ test('a clean tree passes with a count that says what was scanned', () => {
   } finally { f.cleanup(); }
 });
 
+test("a profile folder in a path that is no made-up sample is a finding; the samples the tree uses are not", () => {
+  // 2026-12-17: the account behind this repository sat in 204 places of the public tree, in raw logs,
+  // generated pages and one-off scripts with hard-coded paths. A test that needs a path under a profile
+  // writes a made-up one; the detector is what tells a real one from it. The names here are built at
+  // runtime - this file is scanned by the gate it tests.
+  const f = fixture();
+  try {
+    const one = 'qa' + '-lead', two = 'dev' + 'ops';
+    f.put('notes/path.txt', 'read from C:\\Users\\' + one + '\\AppData\\Local\\x, and /home/' + two + '/bin/tool\n');
+    f.put('notes/json.json', JSON.stringify({ path: 'C:\\Users\\' + one + '\\x' }) + '\n');
+    f.put('notes/sample.txt', "home: 'C:\\\\Users\\\\x\\\\.hmharness', machine: 'C:\\\\Users\\\\reading', unix: '/home/user/x', another: '/home/Carol.W/y', template: 'C:\\\\Users\\\\%USERNAME%\\\\AppData'\n");
+    const r = run(f, {}, ['--no-config']);
+    assert.equal(r.status, 1, r.stdout);
+    assert.ok(r.stdout.includes('notes/path.txt:1 [a profile folder in a path that is no sample] len=7'), r.stdout);
+    assert.ok(r.stdout.includes('notes/json.json:1 [a profile folder in a path that is no sample]'), 'doubled backslashes, as JSON writes them: ' + r.stdout);
+    assert.ok(!r.stdout.includes('notes/sample.txt'), 'a made-up profile is no finding: ' + r.stdout);
+    assert.ok(!r.stdout.includes(one) && !r.stdout.includes(two), 'the gate printed a name');
+  } finally { f.cleanup(); }
+});
+
+test("a profile folder in a path that lost its separators is a finding too; prose that begins with users is not", () => {
+  // 2026-12-17, the same day's second look: the corpus a repro pack froze had a path flattened into
+  // words - "users <name> hmharness" - in 18 goal descriptions, and the path rule above saw nothing.
+  // The name is judged by the folder that follows it; the folder every Windows has is nobody's own.
+  // "home <name> …" is not judged: "the home of hmharness" is prose, and looks the same.
+  const one = 'qa' + '-lead';
+  const flat = (t) => gate.scanText(t, []).map((x) => [x.line, x.detector, x.len]);
+  assert.deepEqual(flat('fix users ' + one + ' hmharness config, then users ' + one + ' desktop b\n'), [[1, 'a profile folder in a path that lost its separators', 7], [1, 'a profile folder in a path that lost its separators', 7]]);
+  assert.equal(flat('"description":"read users public desktop lnk and users can request more"').length, 0, 'the folder every Windows has, and prose');
+  assert.equal(flat('users ' + one + ' requested a change').length, 0, 'a name with no folder after it is prose to the gate; the bare name on its own machine is the pre-push hook\'s to catch');
+  assert.equal(flat('the home of hmharness, as the tools of the repository find it').length, 0, 'prose that begins with home');
+  // a made-up sample that prose closes in round brackets is still the sample - the bracket is not part of the name
+  assert.equal(gate.scanText('the folder every Windows has (C:\\Users\\bob), nobody\'s own\n', []).length, 0);
+});
+
+test("an entry at the repository's root that is not one of the named ones is a finding, read from the index", () => {
+  // 2026-12-17: a desktop screenshot, automation scripts, temporary homes and a downloaded package
+  // were swept into the root by `git add -A` between 2026-09-25 and 2026-11-01
+  const f = fixture();
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: f.root });
+    f.put('package.json', '{}');
+    f.put('notes/a.txt', 'clean\n');
+    execFileSync('git', ['add', '-A'], { cwd: f.root });
+    const allow = ['--root-allow', 'package.json,notes'];
+    const clean = run(f, {}, ['--no-config', ...allow]);
+    assert.equal(clean.status, 0, clean.stdout);
+    // an untracked file is not judged until it is staged: the rule reads the index
+    f.put('desktop.png', 'not really a png');
+    assert.equal(run(f, {}, ['--no-config', ...allow]).status, 0, 'untracked');
+    execFileSync('git', ['add', '-f', 'desktop.png'], { cwd: f.root });
+    const staged = run(f, {}, ['--no-config', ...allow]);
+    assert.equal(staged.status, 1);
+    assert.ok(staged.stdout.includes("desktop.png:0 [an entry at the root that is not the repository's]"), staged.stdout);
+    // the finding is the first line of the report: the root is what a sweep takes
+    assert.ok(staged.stdout.startsWith('desktop.png:0 ['), staged.stdout);
+    // a folder that is not this repository is not judged by this repository's list
+    assert.equal(run(f, {}, ['--no-config']).status, 0, 'not judged without the list');
+  } finally { f.cleanup(); }
+});
+
 test('this repository holds none of them', () => {
   // the developer's machine: every credential configured here, spelled either way;
   // CI: no config, so the shapes and assembled literals alone
