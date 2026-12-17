@@ -398,3 +398,16 @@ test("runner with the second manager as a home: every write is asked with its ca
     } finally { await model.close(); }
   });
 });
+
+test("the record says how long each tool result was: a head is kept, and the whole length rides along", async () => {
+  await withTempHome(async (home) => {
+    const model = await scriptedModel([...reads(3), { text: 'done' }]);
+    try {
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, undefined), yes: true, events: {} });
+      const done = (await trajectoryEvents(home)).filter((e) => e.type === 'tool.completed');
+      assert.deepEqual(done.map((e) => e.payload.name), ['big', 'big', 'big'], 'three reads');
+      assert.ok(done.every((e) => typeof e.payload.preview === 'string' && (e.payload.preview as string).length <= 160), 'the record keeps a head of each');
+      assert.deepEqual(done.map((e) => e.payload.chars), [12_006, 12_006, 12_006], 'and the whole length of each');
+    } finally { await model.close(); }
+  });
+});
