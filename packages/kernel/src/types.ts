@@ -397,15 +397,17 @@ export interface ProviderView {
   name: string;
   model: string;
   baseUrl: string;
-  /** purposes this provider resolves for right now (chat/vision/evolve/bench) */
+  /** purposes this provider resolves for right now (chat/vision/evolve/bench; judge and context where a home routed them to it by name) */
   purposes: string[];
 }
 
 export function listProviders(cfg: HmhConfig): ProviderView[] {
   const purposesOf = (n: string): string[] => {
     const out: string[] = [];
-    for (const p of ['chat', 'vision', 'evolve', 'bench'] as const) {
-      const named = cfg.routing?.[p] ?? (p !== 'vision' ? cfg.routing?.chat : undefined);
+    for (const p of ['chat', 'vision', 'evolve', 'bench', 'judge', 'context'] as const) {
+      // judge and context fall to chat when they are not routed (resolveProvider): they are marked only where a home named them - until 2026-12-17 a provider routed for them was listed as serving nothing
+      const own = p === 'judge' || p === 'context';
+      const named = cfg.routing?.[p] ?? (!own && p !== 'vision' ? cfg.routing?.chat : undefined);
       if (named !== n) continue;
       // a provider marked text-only does not serve vision, whatever routing says
       if (p === 'vision' && cfg.providers?.[n]?.supportsVision === false) continue;

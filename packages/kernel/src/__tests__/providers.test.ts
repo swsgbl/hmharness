@@ -38,6 +38,19 @@ test('listProviders marks purposes and falls back to a single default row', () =
   assert.deepEqual(single[0].purposes, ['chat', 'vision', 'evolve', 'bench']);
 });
 
+test('listProviders marks a provider routed by name for judge or context with it - and not the chat provider, which only falls back for them', () => {
+  const cfg = {
+    ...defaultConfig(),
+    providers: { a: { baseUrl: 'https://a/v1', apiKey: '', model: 'big' }, w: { baseUrl: 'https://w/v1', apiKey: '', model: 'writer' } },
+    routing: { chat: 'a', context: 'w', judge: 'w' },
+  };
+  const rows = listProviders(cfg);
+  assert.deepEqual(rows.find((r) => r.name === 'w')?.purposes, ['judge', 'context'], 'the one the home routed for the two is marked with them (until 2026-12-17 it was marked with nothing)');
+  assert.deepEqual(rows.find((r) => r.name === 'a')?.purposes, ['chat', 'evolve', 'bench'], 'the chat provider is not marked with the two it only falls back for');
+  // a name that is no provider: nothing is marked for it - resolveProvider falls to the legacy provider then, as before
+  assert.deepEqual(listProviders({ ...cfg, routing: { chat: 'a', context: 'nobody' } }).find((r) => r.name === 'a')?.purposes, ['chat', 'evolve', 'bench']);
+});
+
 test('setChatRoute persists routing.chat, keeps other fields, rejects unknown names', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hmh-model-'));
   const prev = process.env.HMH_HOME;
