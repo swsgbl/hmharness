@@ -23,6 +23,7 @@ const os = require('node:os');
 const fs = require('fs');
 const path = require('path');
 const { authMode, withoutTokens, checkTrustedPublishing } = require('./publish-auth.cjs');
+const { waitForRegistry } = require('./publish-wait.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const ORDER = ['kernel', 'observability', 'evaluation', 'sandbox', 'cognitive', 'environments', 'browser', 'extension', 'evolution', 'domain-harmony', 'domain-ops', 'lsp', 'agent', 'web', 'cli', 'codexhost-bridge'];
@@ -290,27 +291,21 @@ for (const name of ONLY ? [ONLY] : ORDER) {
     process.exit(1);
   }
 }
-// 2. post-publish registry inventory (grace for CDN propagation): a 2xx
-//    from the publish endpoint does NOT mean the version RESOLVES yet -
-//    today two packages printed OK while fresh installs hit ETARGET for
-//    minutes. Retry each package for up to ~3 min, then fail loudly: a
-//    silent OK here ships an uninstallable dependency set.
+// 2. post-publish registry inventory (grace for registry propagation): a 2xx
+//    from the publish endpoint does NOT mean the version RESOLVES yet - a
+//    package printed OK while fresh installs hit ETARGET for minutes, and on
+//    2026-11-26 one took 18 minutes to show. scripts/publish-wait.cjs waits for
+//    the whole set, then this fails loudly: a silent OK here ships an
+//    uninstallable dependency set.
 if (!DRY) {
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const targets = (ONLY ? [ONLY] : ORDER).map((n) => ({ n, v: JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', n, 'package.json'), 'utf8')).version }));
-  const missing = new Set(targets.map((t) => t.n));
-  for (let round = 1; round <= 6 && missing.size > 0; round++) {
-    if (round > 1) { console.log('registry propagation grace ' + (round - 1) + '/5 - waiting 30s for: ' + [...missing].join(', ')); await sleep(30_000); }
-    for (const t of targets) {
-      if (!missing.has(t.n)) continue;
-      if (await versionExistsOnNpm('@hmharness/' + t.n, t.v)) { missing.delete(t.n); console.log('verified on npm: @hmharness/' + t.n + '@' + t.v); }
-    }
-  }
-  if (missing.size > 0) {
-    console.error('\n!!! NOT RESOLVABLE on ' + REG + ' after ~3 min grace: ' + [...missing].map((n) => '@hmharness/' + n).join(', '));
-    console.error('    Fresh installs of dependents will hit ETARGET. Republish those packages (npm publish -w @hmharness/<name>) or wait and re-verify.');
+  const targets = (ONLY ? [ONLY] : ORDER).map((n) => ({ name: '@hmharness/' + n, version: JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', n, 'package.json'), 'utf8')).version }));
+  const waited = await waitForRegistry({ targets, exists: versionExistsOnNpm, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: (line) => console.log(line) });
+  if (waited.missing.length) {
+    console.error('\n!!! NOT ON ' + REG + ' after ' + Math.round(waited.waitedMs / 60_000) + ' min: ' + waited.missing.join(', '));
+    console.error('    Fresh installs of dependents will hit ETARGET. Read the registry for them (npm view <name>@<version>); a rerun of this run verifies again and publishes nothing new.');
     process.exit(1);
   }
+  console.log('every package of the set resolves on the registry' + (waited.waitedMs > 0 ? ' - the slowest took ' + Math.round(waited.waitedMs / 1000) + 's to show' : ''));
 }
 console.log('\nALL PUBLISHED' + (DRY ? ' (dry-run)' : '') + (ONLY ? ': @hmharness/' + ONLY : ' - verify: npm view @hmharness/cli version'));
 }
