@@ -1,0 +1,38 @@
+[
+ {
+  "applyOnFewPairs": null,
+  "reading": "too few pairs",
+  "inPlay": [
+   "one-evidence-source"
+  ],
+  "notInPlay": [
+   "regex-delimiter"
+  ],
+  "pairs": 2,
+  "costRatio": 0.976,
+  "tokens": 1554778,
+  "compactions": {
+   "evolved": 11,
+   "control": 18
+  },
+  "reason": "not worse on 1 task(s) in play, but only 2 pairs over them: only 2 paired trials, under the 60 the gate is registered for: a candidate 20 pass points worse on every case gets through almost always (simulated); nothing is applied (the candidate 767915 tokens against 786863, 11 compactions against 18); 1 task(s) under which no run compacted, not counted: \"regex-delimiter\" 0 worse against 1 better"
+ },
+ {
+  "applyOnFewPairs": true,
+  "reading": "kept",
+  "inPlay": [
+   "one-evidence-source"
+  ],
+  "notInPlay": [
+   "regex-delimiter"
+  ],
+  "pairs": 2,
+  "costRatio": 0.976,
+  "tokens": 1554778,
+  "compactions": {
+   "evolved": 11,
+   "control": 18
+  },
+  "reason": "not worse on 1 task(s) in play; 2 pairs; 1 task(s) under which no run compacted, not counted: \"regex-delimiter\" 0 worse against 1 better; the candidate 767915 tokens against 786863, 11 compactions against 18; 0.98 times the tokens; kept on 2 pairs, under the 60 the gate is registered for, as the home asked"
+ }
+]

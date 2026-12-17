@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "datasetDirectory": "evidence-ds-2026-11",
+  "labelledPeriod": "2026-11",
+  "periodStart": "2026-08-26T11:57:15.342Z",
+  "periodEnd": "2026-09-15T09:27:45.461Z",
+  "exportedAtUtc": "2026-09-15T16:17:33.677Z",
+  "exportedAtSource": "page-generatedAt",
+  "firstCommittedAtUtc": "2026-09-24T18:38:47.000Z",
+  "sourceCommit": "b04fefdb7fb98725a7ddca39d7fa5ef58cf2d9b8",
+  "sourceCommitSource": "git-first-commit",
+  "datasetFingerprint": "fdbddf4a418d9b6d",
+  "maxEventTime": "2026-09-15T09:27:45.461Z",
+  "files": [
+    {
+      "path": "evidence-ds-2026-11/raw/insights.jsonl",
+      "sha256": "df9b7506868db143cd20e8c803ab3e1a5d42e499c2dce0e2589090c3eecb1955",
+      "bytes": 389771,
+      "nonEmptyLines": 489,
+      "recordsWithEventTime": 489,
+      "minEventTime": "2026-08-26T11:57:15.342Z",
+      "maxEventTime": "2026-09-15T09:26:28.523Z"
+    },
+    {
+      "path": "evidence-ds-2026-11/raw/log.jsonl",
+      "sha256": "706e239a2cd6fd0977397801a5a22ee4fcd8f3ed164ceabaea1059badeba56bd",
+      "bytes": 523939,
+      "nonEmptyLines": 105,
+      "recordsWithEventTime": 105,
+      "minEventTime": "2026-08-26T17:42:17.903Z",
+      "maxEventTime": "2026-09-15T09:26:28.528Z"
+    },
+    {
+      "path": "evidence-ds-2026-11/raw/pareto-entries.jsonl",
+      "sha256": "e84c2d753e6d7a9234e8d533b6b5a010fe61720df7e7765e892d065c031f07da",
+      "bytes": 8677,
+      "nonEmptyLines": 7,
+      "recordsWithEventTime": 7,
+      "minEventTime": "2026-09-14T05:27:01.461Z",
+      "maxEventTime": "2026-09-15T09:27:45.461Z"
+    }
+  ]
+}

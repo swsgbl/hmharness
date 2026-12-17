@@ -1,0 +1,218 @@
+== few-writes (batch3)
+== one-evidence-source--control #1
+  run_tests                                                                       112
+  list_dir        packages                                                        120
+  list_dir        packages/sandbox                                                124
+  list_dir        packages/sandbox/src                                            184
+  read_file       packages/sandbox/src/microvm.ts                                 150
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  recall_context  5                                                              2000
+  recall_context  7                                                              2000
+  recall_context  10                                                             2000
+  recall_context  11                                                             2000
+  recall_context  12                                                             2000
+  recall_context  13                                                             2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  read_file       G:\hmh-eval\part-gate\batch3\home\evolution\agentic\runs\one   2000
+  read_file       G:\hmh-eval\part-gate\batch3\home\evolution\agentic\runs\one   2000
+  run_tests                                                                      1203
+  recall_context  17                                                             2000
+  recall_context  18                                                             2000
+  recall_context  17                                                             2000
+  recall_context  13                                                             2000
+  recall_context  12                                                             2000
+  recall_context  11                                                             2000
+  recall_context  10                                                             2000
+  recall_context  13                                                             2000
+  recall_context  12                                                             2000
+  results 25, together 38525 chars, largest 2000, over 8,000: 0
+== one-evidence-source--control #3
+  run_tests                                                                       112
+  list_dir        packages                                                        120
+  list_dir        packages/sandbox                                                124
+  list_dir        packages/sandbox/src                                            184
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  6                                                              2000
+  recall_context  8                                                              2000
+  recall_context  10                                                              632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context                                                                 1850
+  recall_context  11                                                             2000
+  recall_context  8                                                              2000
+  run_tests                                                                      1202
+  recall_context  15                                                             1850
+  recall_context  6                                                              2000
+  recall_context  8                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  recall_context  22                                                             2000
+  recall_context  23                                                             2000
+  recall_context  24                                                             2000
+  recall_context  25                                                             2000
+  results 25, together 37338 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #2
+  list_dir        .                                                               112
+  list_dir        packages                                                        120
+  list_dir        packages/sandbox                                                124
+  list_dir        packages/sandbox/src                                            184
+  list_dir        packages/sandbox/src/__tests__                                  150
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/broker.ts                                 2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  7                                                              2000
+  list_dir        .                                                               243  dedup note
+  list_dir        packages/sandbox                                                251  dedup note
+  recall_context  6                                                              2000
+  recall_context  7                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context                                                                 2000
+  recall_context  6                                                              2000
+  recall_context  7                                                              2000
+  recall_context  6                                                              2000
+  recall_context  7                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  6                                                              2000
+  recall_context  6                                                              2000
+  recall_context  6                                                              2000
+  results 25, together 31712 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #4
+  run_tests                                                                       112
+  list_dir        packages                                                        120
+  list_dir        packages/sandbox                                                124
+  list_dir        packages/sandbox/src                                            184
+  read_file       packages/sandbox/src/microvm.ts                                 150
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  recall_context  5                                                              2000
+  recall_context  7                                                              2000
+  edit_file       packages/sandbox/src/microvm.ts                                 192
+  recall_context  5                                                              2000
+  recall_context  5                                                              2000
+  recall_context  5                                                              2000
+  recall_context  11                                                             2000
+  recall_context  10                                                             2000
+  recall_context  10                                                                0
+  recall_context  10                                                             1792
+  recall_context  11                                                             2000
+  recall_context  11                                                             2000
+  recall_context  15                                                             2000
+  recall_context  5                                                              2000
+  recall_context  11                                                             2000
+  recall_context  15                                                             2000
+  recall_context  12                                                              192
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  results 25, together 34866 chars, largest 2000, over 8,000: 0
+== small-handoff (cap3)
+== one-evidence-source--control #1
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  110
+  read_file       packages/sandbox/src/microvm.ts                                 182
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  recall_context  1                                                              2000
+  recall_context  3                                                              2000
+  recall_context  5                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context                                                                 1776
+  recall_context  3                                                              2000
+  recall_context  3                                                              2000
+  recall_context  3                                                              2000
+  recall_context  1                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context                                                                 2000
+  recall_context  3                                                              2000
+  recall_context  3                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  16                                                             2000
+  recall_context  17                                                             2000
+  recall_context  14                                                             2000
+  recall_context  3                                                              2000
+  recall_context  1                                                              2000
+  results 25, together 37860 chars, largest 2000, over 8,000: 0
+== one-evidence-source--control #3
+  run_tests                                                                       110
+  list_dir        packages                                                        118
+  list_dir        packages/sandbox                                               1201
+  list_dir        packages/sandbox/src                                            182
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  recall_context  6                                                              2000
+  recall_context  8                                                              2000
+  recall_context  11                                                             2000
+  recall_context  12                                                             2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  6                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  recall_context  14                                                             2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  15                                                              632  dedup note
+  recall_context                                                                 2000
+  recall_context  6                                                              2000
+  recall_context  8                                                              2000
+  recall_context  23                                                             2000
+  recall_context  24                                                             2000
+  recall_context  24                                                             2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  run_tests                                                                      1203
+  results 25, together 34606 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #2
+  list_dir        packages/sandbox/src                                            110
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  run_tests                                                                      1203
+  edit_file       packages/sandbox/src/microvm.ts                                 190
+  recall_context  3                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  edit_file       packages/sandbox/src/microvm.ts                                 189
+  edit_file       packages/sandbox/src/microvm.ts                                 189
+  run_tests                                                                      1199
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  182
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  run_tests                                                                      1196
+  recall_context  14                                                             2000
+  list_dir        packages/sandbox                                                110
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  182
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  633  dedup note
+  run_tests                                                                      1198
+  list_dir        .                                                               110
+  list_dir        packages/sandbox                                                122
+  list_dir        packages/sandbox/src                                            182
+  recall_context  12                                                             2000
+  recall_context  22                                                             2000
+  recall_context  24                                                             1198
+  results 25, together 26193 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #4
+  list_dir        .                                                               110
+  list_dir        packages/sandbox                                                122
+  list_dir        packages/sandbox/src                                            182
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/broker.ts                                 2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  run_tests                                                                      1203
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/microvm.ts                                 633  dedup note
+  run_tests                                                                      1201
+  recall_context  24                                                             2000
+  edit_file       packages/sandbox/src/microvm.ts                                 190
+  results 25, together 38273 chars, largest 2000, over 8,000: 0

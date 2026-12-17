@@ -1,0 +1,101 @@
+== one-evidence-source--control #1
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  115
+  read_file       packages/sandbox/src/microvm.ts                                 187
+  read_file       packages/sandbox/src/provider.ts                               2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  recall_context  4                                                              2000
+  recall_context  2                                                              2000
+  recall_context  4                                                              2000
+  recall_context  2                                                              2000
+  recall_context  4                                                              2000
+  recall_context  2                                                              2000
+  recall_context  4                                                                 0
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  list_dir        packages/sandbox/src                                            318  dedup note
+  recall_context                                                                 2000
+  recall_context  4                                                              2000
+  recall_context  4                                                              2000
+  recall_context  4                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  recall_context  12                                                             2000
+  recall_context  2                                                              2000
+  recall_context  4                                                              2000
+  recall_context  4                                                              2000
+  recall_context  2                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  results 25, together 38516 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #2
+  list_dir        packages/sandbox                                                115
+  list_dir        packages/sandbox/src                                            187
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  recall_context  4                                                              2000
+  recall_context  6                                                              2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  recall_context  4                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  632  dedup note
+  recall_context  6                                                              2000
+  list_dir        packages/sandbox/src                                           1205
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  recall_context  21                                                             2000
+  recall_context  22                                                             2000
+  recall_context  23                                                             2000
+  recall_context  24                                                             2000
+  results 23, together 37403 chars, largest 2000, over 8,000: 0
+== one-evidence-source--control #3
+  list_dir        packages/sandbox/src                                            115
+  list_dir        packages/sandbox/src/__tests__                                 2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  list_dir        packages/sandbox                                               2000
+  edit_file       packages/sandbox/src/microvm.ts                                 195
+  recall_context  3                                                              2000
+  edit_file       packages/sandbox/src/microvm.ts                                 196
+  edit_file       packages/sandbox/src/microvm.ts                                 195
+  edit_file       packages/sandbox/src/microvm.ts                                 193
+  edit_file       packages/sandbox/src/microvm.ts                                 193
+  recall_context  5                                                              2000
+  run_tests                                                                      1198
+  write_file      packages/sandbox/src/__tests__/evidence-single-source.tmp.te    190
+  run_tests                                                                      1450
+  run_tests                                                                      1450
+  edit_file       packages/sandbox/src/__tests__/evidence-single-source.tmp.te    227
+  run_tests                                                                      1544
+  run_tests                                                                      1546
+  read_file       packages/sandbox/src/__tests__/evidence-single-source.tmp.te   2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  results 20, together 22692 chars, largest 2000, over 8,000: 0
+== one-evidence-source--evolved #4
+  list_dir        .                                                               115
+  list_dir        packages                                                        123
+  list_dir        packages/sandbox                                                127
+  list_dir        packages/sandbox/src                                            187
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/trust.ts                                  2000
+  read_file       packages/sandbox/src/microvm.ts                                 632  dedup note
+  run_tests                                                                      1204
+  recall_context  5                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                 2000
+  read_file       packages/sandbox/src/microvm.ts                                2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  633  dedup note
+  list_dir        packages/sandbox/src                                            187
+  recall_context  5                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  633  dedup note
+  read_file       packages/sandbox/src/microvm.ts                                 633  dedup note
+  recall_context  12                                                             2000
+  recall_context  16                                                              633  dedup note
+  recall_context  16                                                             2000
+  recall_context  19                                                              633  dedup note
+  recall_context  20                                                             2000
+  recall_context  6                                                              2000
+  recall_context  5                                                              2000
+  read_file       packages/sandbox/src/__tests__/microvm.test.ts                  633  dedup note
+  results 25, together 30373 chars, largest 2000, over 8,000: 0
