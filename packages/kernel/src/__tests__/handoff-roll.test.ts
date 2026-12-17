@@ -171,3 +171,24 @@ test('a window about to open writes over everything that waits as the rule says 
   assert.ok(working.some((m) => content(m).startsWith(`${HANDOFF_MARK}\n${FIRST}`)), 'and it is in the new window, at the top');
   assert.equal(fresh.handoffChars, manager.handoff!.length, 'the pass says how long the handoff stood after it');
 });
+
+test('with handoffRollAfter 1 the handoff stands at the base and one section: one section is appended, and every write after it rolls', async () => {
+  const { asked, seen } = await run(6, { handoffSectionChars: 1_000, handoffRoll: true, handoffRollAfter: 1 }, twice);
+  // a roll is asked over the sections since the base only: here the one section that stands
+  assert.deepEqual(asked.map((a) => [a.mode, a.previous?.length ?? null]), [['merge', null], ['append', 3_000], ['roll', 1_000], ['roll', 1_000], ['roll', 1_000], ['roll', 1_000]]);
+  assert.deepEqual(seen.map((s) => s.handoff?.length ?? null), [3_000, 4_002, 4_002, 4_002, 4_002, 4_002]);
+  assert.ok(seen.slice(2).every((s) => s.handoff!.startsWith(`${FIRST}\n\nroll `)), 'the base, then one section that says it was rolled');
+  // two: after a roll one more section fits, then the next write rolls - the handoff stands at the base and one or two sections
+  const two = await run(7, { handoffSectionChars: 1_000, handoffRoll: true, handoffRollAfter: 2 }, twice);
+  assert.deepEqual([two.asked.map((a) => a.mode), two.asked.map((a) => a.previous?.length ?? null), two.seen.map((s) => s.handoff?.length ?? null)], [['merge', 'append', 'append', 'roll', 'append', 'roll', 'append'], [null, 3_000, 4_002, 2_002, 4_002, 2_002, 4_002], [3_000, 4_002, 5_004, 4_002, 5_004, 4_002, 5_004]]);
+});
+
+test('handoffRollAfter is 0 by default - as many sections as fit; a number out of its range is no setting; and with the roll off it changes nothing', async () => {
+  assert.equal(DEFAULT_MANAGER_SETTINGS.handoffRollAfter, 0);
+  assert.deepEqual([{}, { handoffRollAfter: 1 }, { handoffRollAfter: 1.6 }, { handoffRollAfter: 8 }, { handoffRollAfter: 12 }, { handoffRollAfter: -1 }, { handoffRollAfter: 'x' as never }].map((over) => managerSettings(over).handoffRollAfter), [0, 1, 2, 8, 0, 0, 0]);
+  assert.deepEqual(contextSettingsOf({ mode: 'v2', handoffRollAfter: 0 }), {}, 'zero is the default: not a setting');
+  assert.deepEqual(contextSettingsOf({ mode: 'v2', handoffRollAfter: 1 }), { handoffRollAfter: 1 });
+  assert.notEqual(contextVersionOf({ mode: 'v2', handoffRoll: true }), contextVersionOf({ mode: 'v2', handoffRoll: true, handoffRollAfter: 1 }), 'a changed number is a new version of the part');
+  const off = await run(6, { handoffSectionChars: 1_000, handoffRollAfter: 1 }, twice);
+  assert.deepEqual([off.asked.map((a) => a.mode), off.seen.map((s) => s.handoff?.length ?? null)], [['merge', 'append', 'append', 'append', 'append', 'merge'], [3_000, 4_002, 5_004, 6_006, 7_008, 8_000]], 'with the roll off the sections are appended as they fit, and the full handoff is written again whole');
+});

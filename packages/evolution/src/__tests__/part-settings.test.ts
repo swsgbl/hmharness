@@ -83,6 +83,9 @@ test('the neighbours of a setting: each numeric setting of the second context ma
   const switched = neighbours({ mode: 'v2', handoffRoll: true });
   assert.deepEqual(switched.map((n) => n.change), near.map((n) => n.change));
   assert.ok(switched.every((n, i) => n.settings.handoffRoll === true && n.version !== near[i]!.version));
+  // handoffRollAfter is a number like the others: from 1 its double is a neighbour and its half rounds back to itself; from 0 neither double nor half is a move
+  assert.deepEqual(neighbours({ mode: 'v2', handoffRoll: true, handoffRollAfter: 1 }).filter((n) => n.change.key === 'handoffRollAfter').map((n) => n.change), [{ key: 'handoffRollAfter', from: 1, to: 2 }]);
+  assert.deepEqual(neighbours({ mode: 'v2', handoffRollAfter: 0 }).filter((n) => n.change.key === 'handoffRollAfter'), []);
 });
 
 test('how a candidate reads against the setting in force: worse when less at any probe, better with more at some and less at none, no worse at equality - and no reading from a run that stopped, or from two that are not one session', () => {

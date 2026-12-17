@@ -81,6 +81,8 @@ export interface ManagerSettings {
   handoffSectionChars: number;
   /** Whether the handoff rolls when no section fits beside it any more. The handoff that stands is a base - the last write made whole - and the sections added after it. With this on, a write that could not append one more section rolls instead: the sections added since the base and the outputs removed now are written into one section, of `handoffSectionChars` at most, and the base is kept as it is; the handoff is written again whole only when a section would not fit beside the base either. Off by default: no real reading has kept it yet (2026-12-17). */
   handoffRoll: boolean;
+  /** With `handoffRoll` on, a write rolls once this many sections stand since the base - the one after them is not appended but written, with the batch, into the section that takes their place - so the handoff stands at the base and at most this many sections. 0 (the default): as many sections as fit beside the base, and a roll comes only when one more would not - the sixth real reading (2026-12-17) then found the handoff standing at the base and one or two sections, 13% longer on average than one rewritten whole. Nothing changes while `handoffRoll` is off. */
+  handoffRollAfter: number;
   /** A handoff is written over what was evicted only once at least this many chars of evicted output wait; 20,000 by default (2026-12-17, on a real reading: with it the handoff writes took 1,181,716 against 1,426,867 ms on one pair and 387,499 against 650,689 on the other, and the runs were shorter; 0, a write on every pass, as it was until then). On a real run under a small window a pass came on almost every turn - 18 in 25 - and writing the handoffs took 21.5 of its 26.6 minutes. What waits is in the store all the same, and can be fetched back; a window that is about to open writes over everything that waits, whatever this says. */
   handoffMinEvictedChars: number;
   /** A fresh window opens after the handoff has been rebuilt this many times */
@@ -101,6 +103,7 @@ export const DEFAULT_MANAGER_SETTINGS: Readonly<ManagerSettings> = {
   maxHandoffChars: 8_000,
   handoffSectionChars: 8_000,
   handoffRoll: false,
+  handoffRollAfter: 0,
   handoffMinEvictedChars: 20_000,
   rebuildsBeforeFresh: 4,
   usageTrigger: 0.75,
@@ -131,6 +134,7 @@ export function managerSettings(over: Partial<ManagerSettings> = {}): ManagerSet
     // a section longer than the whole handoff may be is no section: it is the handoff's own cap
     handoffSectionChars: Math.min(inRange('handoffSectionChars', 250, 60_000), maxHandoffChars),
     handoffRoll: over.handoffRoll === true,
+    handoffRollAfter: Math.round(inRange('handoffRollAfter', 0, 8)),
     handoffMinEvictedChars: Math.round(inRange('handoffMinEvictedChars', 0, 500_000)),
     rebuildsBeforeFresh: Math.round(inRange('rebuildsBeforeFresh', 1, 50)),
     usageTrigger: inRange('usageTrigger', 0.3, 0.95),
@@ -577,11 +581,13 @@ export class ContextManager {
       shown += next.content.length;
     }
     try {
-      // How this write is made. With no handoff standing, the handoff is written again whole. Else one section is added about this batch when it fits beside the one that stands, and the handoff before is kept as it is. When none fits and `handoffRoll` is on, a section may still fit beside the base - the last write made whole: the sections added since the base and this batch are written into one section that takes their place, and the base is kept. Only when not even that fits is the handoff written again whole. Until 2026-12-16 every write was a merge, and a real run under a small window spent most of its time rewriting a full handoff on every pass; after it, the appended section was cheap per write and the handoff grew to its cap, and from there every pass was a whole rewrite again (the fifth real reading, 2026-12-17).
+      // How this write is made. With no handoff standing, the handoff is written again whole. Else one section is added about this batch when it fits beside the one that stands, and the handoff before is kept as it is. When none fits - or, with `handoffRollAfter` set, once that many sections stand since the base - and `handoffRoll` is on, a section may still fit beside the base - the last write made whole: the sections added since the base and this batch are written into one section that takes their place, and the base is kept. Only when not even that fits is the handoff written again whole. Until 2026-12-16 every write was a merge, and a real run under a small window spent most of its time rewriting a full handoff on every pass; after it, the appended section was cheap per write and the handoff grew to its cap, and from there every pass was a whole rewrite again (the fifth real reading, 2026-12-17).
       const standing = this.handoff;
       const section = this.settings.handoffSectionChars;
       const fits = (whole: string | null): boolean => whole !== null && whole.length + SECTION_GAP.length + section <= this.settings.maxHandoffChars;
-      const append = fits(standing);
+      // with the roll on and `handoffRollAfter` set, sections are appended only up to that many since the base: the write after them rolls
+      const roomForOneMore = !this.settings.handoffRoll || this.settings.handoffRollAfter === 0 || this.sections.length < this.settings.handoffRollAfter;
+      const append = fits(standing) && roomForOneMore;
       const roll = !append && this.settings.handoffRoll && this.sections.length > 0 && fits(this.base);
       const mode: HandoffMode = roll ? 'roll' : append ? 'append' : 'merge';
       const maxChars = mode === 'merge' ? this.settings.maxHandoffChars : section;
