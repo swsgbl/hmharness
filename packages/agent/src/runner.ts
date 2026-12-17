@@ -689,8 +689,8 @@ export async function runAgentTask(opts: AgentTaskOptions): Promise<LoopResult &
         traj.emit('gate.consulted', 'system', { name, allowed, reason: reason ? brief(reason, 200) : undefined });
       },
       onCompaction: (e) => {
-        // every compaction of the second context manager is on the record: what went, how large the view was and became, whether a window was opened, and how many old calls were cut to their head
-        traj.emit('context.compacted', 'system', { turn: e.turn, reason: e.reason, charsBefore: e.charsBefore, charsAfter: e.charsAfter, evicted: e.evicted.length, handoffChars: e.handoffChars, fresh: e.fresh, ...(e.shortenedCalls ? { shortenedCalls: e.shortenedCalls } : {}), writes: e.writes, writeMs: e.writeMs, writeUsage: e.writeUsage });
+        // every compaction of the second context manager is on the record: what went, how large the view was and became, whether a window was opened, how many old calls were cut to their head, and what the cap took off a handoff that ran past it
+        traj.emit('context.compacted', 'system', { turn: e.turn, reason: e.reason, charsBefore: e.charsBefore, charsAfter: e.charsAfter, evicted: e.evicted.length, handoffChars: e.handoffChars, fresh: e.fresh, ...(e.shortenedCalls ? { shortenedCalls: e.shortenedCalls } : {}), writes: e.writes, writeMs: e.writeMs, writeUsage: e.writeUsage, ...(e.handoffCutChars ? { handoffCutChars: e.handoffCutChars } : {}) });
         events.onCompaction?.(e);
       },
       onAssistant: async (m) => {

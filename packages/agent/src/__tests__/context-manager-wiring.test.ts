@@ -381,3 +381,20 @@ test("runner with the second manager as a home gets it that names the mode only:
     } finally { await model.close(); }
   });
 });
+
+test("runner with the second manager as a home: every write is asked with its cap stated, and a handoff that ran past the cap is cut there - the pass and the record say by how much", async () => {
+  await withTempHome(async (home) => {
+    const text = 'HANDOFF: ' + 'h'.repeat(5_000);
+    const model = await scriptedModel([...reads(5), { text: 'done' }], text);
+    try {
+      const passes: CompactionEvent[] = [];
+      await runAgentTask({ task: 'read the big things', registry: reg(), cfg: cfgFor(model.url, { mode: 'v2', maxHandoffChars: 2_000 }), yes: true, events: { onCompaction: (e) => passes.push(e) } });
+      const wrote = passes.filter((p) => p.writes > 0);
+      assert.ok(wrote.length >= 1, 'a handoff was written');
+      assert.ok(handoffRequests(model.side).every((ms) => content(ms[0]!).includes('The handoff may be at most 2000 characters in all; a longer one is cut there.')), 'every write was asked with its cap stated');
+      assert.ok(wrote.every((p) => p.handoffCutChars === text.length - 2_000), `each write ran ${text.length - 2_000} past its cap, and the pass says so: ${JSON.stringify(wrote.map((p) => p.handoffCutChars))}`);
+      const recorded = (await trajectoryEvents(home)).filter((e) => e.type === 'context.compacted' && Number(e.payload.writes) > 0);
+      assert.deepEqual(recorded.map((e) => e.payload.handoffCutChars), wrote.map((p) => p.handoffCutChars), 'the record says of each pass what the pass said');
+    } finally { await model.close(); }
+  });
+});

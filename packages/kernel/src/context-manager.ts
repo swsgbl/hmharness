@@ -176,17 +176,21 @@ export interface CompactionEvent {
   writes: number;
   writeMs: number;
   writeUsage: TokenUsage;
+  /** Chars the cap (`maxChars`) took off what the hook wrote on this pass: the write ran past the cap it was given, and the back of it is gone. Absent when no write did. Until 2026-12-17 the merge prompt did not state the cap, and on the third real reading every write under a cap of 4,000 ran past it - the model wrote as long as under 8,000 (1,726 to 2,025 completion tokens a write) and the cap cut after the write. */
+  handoffCutChars?: number;
 }
 
 /** What a pass's writes cost, as the event says it. */
-type WriteCost = Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'>;
-const noWrites = (): WriteCost => ({ writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 } });
+type WriteCost = Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars: number };
+const noWrites = (): WriteCost => ({ writes: 0, writeMs: 0, writeUsage: { promptTokens: 0, completionTokens: 0 }, handoffCutChars: 0 });
 const addUsage = (into: TokenUsage, spent: TokenUsage): void => {
   into.promptTokens += spent.promptTokens;
   into.completionTokens += spent.completionTokens;
 };
 /** The cost of a pass, with the cost of the pass inside a fresh window it opened. */
-const plus = (outer: WriteCost, inner: WriteCost | undefined): WriteCost => (inner ? { writes: outer.writes + inner.writes, writeMs: outer.writeMs + inner.writeMs, writeUsage: { promptTokens: outer.writeUsage.promptTokens + inner.writeUsage.promptTokens, completionTokens: outer.writeUsage.completionTokens + inner.writeUsage.completionTokens } } : outer);
+const plus = (outer: WriteCost, inner: WriteCost | undefined): WriteCost => (inner ? { writes: outer.writes + inner.writes, writeMs: outer.writeMs + inner.writeMs, writeUsage: { promptTokens: outer.writeUsage.promptTokens + inner.writeUsage.promptTokens, completionTokens: outer.writeUsage.completionTokens + inner.writeUsage.completionTokens }, handoffCutChars: outer.handoffCutChars + inner.handoffCutChars } : outer);
+/** The cost as an event carries it: the chars the cap cut only when there were any. */
+const costOf = (cost: WriteCost): Pick<CompactionEvent, 'writes' | 'writeMs' | 'writeUsage'> & { handoffCutChars?: number } => ({ writes: cost.writes, writeMs: cost.writeMs, writeUsage: cost.writeUsage, ...(cost.handoffCutChars ? { handoffCutChars: cost.handoffCutChars } : {}) });
 
 export interface StepResult {
   /** What the model is asked on: the transcript with its placeholders and the handoff */
@@ -207,7 +211,8 @@ export function handoffPrompt(input: { previous: string | null; evicted: Evicted
     };
   }
   return {
-    system: system?.trim() || `You write the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. Write these sections, in this order, each as short bullets:\n${HANDOFF_SECTIONS.map((s) => `- ${s}`).join('\n')}\nRules: keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition and anything the next instance can read again from a file that still exists. When a previous handoff is given, merge: keep what is still true, change what changed, leave out what is obsolete - do not shorten it into fewer words. Write nothing else.`,
+    // the cap is stated: until 2026-12-17 it was not, and on the third real reading a cap of 4,000 changed nothing in how long the model wrote - it wrote as under 8,000 and the cap cut the back of it off after the write
+    system: system?.trim() || `You write the handoff of a long-running agent: what a fresh instance needs in order to continue the work without reading the whole transcript again. Write these sections, in this order, each as short bullets:\n${HANDOFF_SECTIONS.map((s) => `- ${s}`).join('\n')}\nRules: keep names exactly as they appear (paths, identifiers, commands, versions, numbers); say what is done and how it was verified, apart from what was only attempted; keep a decision only together with its reason; leave out raw listings, repetition and anything the next instance can read again from a file that still exists. When a previous handoff is given, merge: keep what is still true, change what changed, leave out what is obsolete - what you keep, keep in full. The handoff may be at most ${input.maxChars ?? DEFAULT_MANAGER_SETTINGS.maxHandoffChars} characters in all; a longer one is cut there. If all of it would not fit, write first what the next instance cannot do without - what is open, the decisions and their reasons, the names - and leave the rest out: an output left out can be fetched back by its number. Write nothing else.`,
     user: (input.previous ? `PREVIOUS HANDOFF:\n${input.previous}\n\n` : '') + removed,
   };
 }
@@ -512,7 +517,7 @@ export class ContextManager {
       return {
         messages: inner.messages,
         working,
-        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...(shortenedCalls + (inner.event?.shortenedCalls ?? 0) ? { shortenedCalls: shortenedCalls + (inner.event?.shortenedCalls ?? 0) } : {}), ...plus(cost, inner.event ?? undefined) },
+        event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(inner.messages), evicted: [...evicted, ...(inner.event?.evicted ?? [])], handoffChars: this.handoff?.length ?? null, fresh: true, ...(shortenedCalls + (inner.event?.shortenedCalls ?? 0) ? { shortenedCalls: shortenedCalls + (inner.event?.shortenedCalls ?? 0) } : {}), ...costOf(plus(cost, inner.event ? { ...inner.event, handoffCutChars: inner.event.handoffCutChars ?? 0 } : undefined)) },
       };
     }
 
@@ -521,7 +526,7 @@ export class ContextManager {
     this.compactions++;
     return {
       messages: out,
-      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false, ...(shortenedCalls ? { shortenedCalls } : {}), ...cost },
+      event: { turn, reason, charsBefore: before, charsAfter: transcriptChars(out), evicted, handoffChars, fresh: false, ...(shortenedCalls ? { shortenedCalls } : {}), ...costOf(cost) },
     };
   }
 
@@ -558,7 +563,10 @@ export class ContextManager {
         addUsage(cost.writeUsage, written.usage);
         onSpend?.(written.usage);
       }
-      const body = textOf(written).trim().slice(0, maxChars);
+      const text = textOf(written).trim();
+      // the cap is a backstop, now that the prompt states it: what it took off is said in the event
+      if (text.length > maxChars) cost.handoffCutChars += text.length - maxChars;
+      const body = text.slice(0, maxChars);
       if (body) {
         this.handoff = standing !== null && append ? `${standing}${SECTION_GAP}${body}` : body;
         this.rebuildsSinceFresh++;
