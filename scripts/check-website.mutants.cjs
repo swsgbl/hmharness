@@ -99,11 +99,11 @@ const MUTANTS = [
   ['a link to a file that is not there', (r) => beforeBody(r, FAQ, '<a href="nope-page.html">x</a>'), 'LOCAL-LINK-BROKEN'],
   ['a link to a folder that is not there', (r) => beforeBody(r, FAQ, '<a href="evidence/nope/">x</a>'), 'LOCAL-LINK-BROKEN'],
   ['a link written from the root of the site leads to nothing', (r) => beforeBody(r, NOTFOUND, '<a href="/hmharness/nope.html">x</a>'), 'LOCAL-LINK-BROKEN'],
-  ['the npm version on the page is not the record', (r) => once(r, 'index.html', '"version": "0.24.1"', '"version": "0.23.60"'), 'SITE-DATA'],
+  ['the npm version on the page is not the record', (r) => once(r, 'index.html', '"version": "0.24.2"', '"version": "0.23.60"'), 'SITE-DATA'],
   // found 2026-12-17: a release rebuilt the data block and left the words written by hand
   // at the version before - two versions on one page
-  ['the version the page shows before the registries answer stayed behind', (r) => once(r, 'index.html', '<span class="ver npm-ver">v0.24.1</span>', '<span class="ver npm-ver">v0.23.60</span>', 2), 'DOWNLOAD-FACT'],
-  ['the tarball link of the page stayed behind', (r) => once(r, 'index.html', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.24.1.tgz"', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.23.60.tgz"'), 'SITE-DATA'],
+  ['the version the page shows before the registries answer stayed behind', (r) => once(r, 'index.html', '<span class="ver npm-ver">v0.24.2</span>', '<span class="ver npm-ver">v0.23.60</span>', 2), 'DOWNLOAD-FACT'],
+  ['the tarball link of the page stayed behind', (r) => once(r, 'index.html', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.24.2.tgz"', 'id="dl-tgz" href="https://registry.npmmirror.com/@hmharness/cli/-/cli-0.23.60.tgz"'), 'SITE-DATA'],
   ['a checksum left the page', (r) => once(r, 'index.html', '5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', '00006355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15', (load(r, 'index.html').split('5746355395b9434a4367598c3da996861fd82cc81a2934b3f9edfea1248c7a15').length - 1)), 'DOWNLOAD-FACT'],
   ['the FAQ quotes another test count', (r) => once(r, FAQ, '1899 个单元测试门禁', '1363 个单元测试门禁'), 'TEST-COUNT-DIFFERS'],
   ['the FAQ does not quote a count any more', (r) => once(r, FAQ, '1899 个单元测试门禁', 'many 个单元测试门禁'), 'TEST-COUNT-NOT-FOUND'],
@@ -132,8 +132,8 @@ const MUTANTS = [
 // four anchors move with the release (the npm version in the record, the version word of
 // the page, the tarball link, and the test count): a mutant whose anchor is gone says so
 // instead of passing by changing nothing
-for (const [name, text] of [['npm version', '"version": "0.24.1"'], ['the version word of the page', '<span class="ver npm-ver">v0.24.1</span>'],
-  ['the tarball link', 'cli-0.24.1.tgz'], ['test count', '1899 个单元测试门禁']]) {
+for (const [name, text] of [['npm version', '"version": "0.24.2"'], ['the version word of the page', '<span class="ver npm-ver">v0.24.2</span>'],
+  ['the tarball link', 'cli-0.24.2.tgz'], ['test count', '1899 个单元测试门禁']]) {
   if (!load(SRC, 'index.html').includes(text) && !load(SRC, FAQ).includes(text)) throw new Error(`the mutant "${name}" has no anchor any more: the site no longer carries "${text}" - move it with the release`);
 }
 
