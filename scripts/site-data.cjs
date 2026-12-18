@@ -170,13 +170,13 @@ const DESKTOP_TAG = 'v0.2.17-hap';
 const GITHUB_ASSET = (name) => `https://github.com/swsgbl/hmh-desktop/releases/download/${DESKTOP_TAG}/${name}`;
 
 const DOWNLOADS = {
-  checkedOn: '2026-12-17',
+  checkedOn: '2026-12-18',
   npm: {
-    name: '@hmharness/cli', version: '0.24.1', published: '2026-12-17',
-    unpackedSize: 753635,
+    name: '@hmharness/cli', version: '0.24.2', published: '2026-12-18',
+    unpackedSize: 764757,
     tarballs: {
-      npm: 'https://registry.npmjs.org/@hmharness/cli/-/cli-0.24.1.tgz',
-      mirror: 'https://registry.npmmirror.com/@hmharness/cli/-/cli-0.24.1.tgz',
+      npm: 'https://registry.npmjs.org/@hmharness/cli/-/cli-0.24.2.tgz',
+      mirror: 'https://registry.npmmirror.com/@hmharness/cli/-/cli-0.24.2.tgz',
     },
   },
   desktop: {
