@@ -512,9 +512,10 @@
   /** best-effort bye on manual disconnect (token already cleared — fire-and-forget with the old token value is impossible, so the bridge simply sees the SSE close) */
   async function uplinkDisconnected() { /* the SSE 'close' event IS the bye */ }
 
-  // TEMPORARY round-45 forensics: beam SW-side step markers to the bridge's
-  // /v1/dbg route (no token mint side effects). Remove after the real-profile
-  // attach mystery is closed.
+  // SW-side forensics beacon (round 45, kept deliberately since round 62):
+  // step markers land in the bridge's /v1/dbg route → daemon log only, no
+  // token mint side effects, Origin-guarded bridge-side. Localhost-only; a
+  // sink you don't have when you need it is no sink at all.
   function dbg(step, extra) {
     try {
       void fetch(baseUrl() + '/v1/dbg', {
