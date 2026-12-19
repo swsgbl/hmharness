@@ -104,7 +104,10 @@ test('identity: a process is judged by its command line - ours, somebody else\'s
   const other = stranger(home);
   try {
     await waitUntil(() => isAlive(ours.pid!) && isAlive(other.pid!), 'both processes up');
-    assert.match(commandLineOf(ours.pid!)!, /main\.js web --port=65534$/, 'the real command line, as the OS reports it');
+    // the OS lags behind "alive" here: on Windows the command line arrives
+    // via WMI and can read empty for a moment on a busy runner (flaked CI
+    // 2026-12-19, same code green twice before). Bounded retry, same verdict.
+    await waitUntil(() => /main\.js web --port=65534$/.test(commandLineOf(ours.pid!) ?? ''), 'the real command line, as the OS reports it');
     const isWeb = (c: string): boolean => /\bweb\b/.test(c);
     assert.equal(identifyProcess(ours.pid!, isWeb), 'self');
     assert.equal(identifyProcess(other.pid!, isWeb), 'other');
