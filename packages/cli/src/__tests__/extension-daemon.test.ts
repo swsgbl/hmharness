@@ -53,3 +53,16 @@ test('stop: removes the pid file and reports nothing killed when idle', async ()
     assert.equal(readExtensionPid(), 0, 'pid file cleaned even when the pid was dead');
   });
 });
+
+test('scheduled watchdog entry: lives under HMH_HOME, not inside the installed package', async () => {
+  // the 0.24.2 upgrade wiped dist/ and with it the generated task entry —
+  // the minute timer then fired at a missing file forever, silently. The
+  // entry must sit where npm never touches.
+  await withTempHome(async (home) => {
+    const { scheduledWatchdogEntryPath } = await import('../extension-daemon.ts');
+    const p = scheduledWatchdogEntryPath();
+    assert.ok(p.startsWith(home), `entry (${p}) must live under HMH_HOME (${home})`);
+    assert.ok(!p.includes('node_modules'), 'entry must not live inside the installed package dir');
+    assert.ok(p.endsWith('extension-watchdog-task.cjs'));
+  });
+});

@@ -296,7 +296,11 @@ export class ExtensionBridgeServer {
     if (req.method === 'POST' && url === '/v1/dbg') {
       // SW-side step beacons (round 45): now they ALSO land in the activity
       // ring (round 58 lesson — a forensics sink that needs an env flag is
-      // a forensics sink you don't have when you need it). Loopback only.
+      // a forensics sink you don't have when you need it). Loopback only,
+      // and the Origin guard closes the one route a random web page could
+      // still spray at (simple no-preflight POSTs reach loopback even when
+      // their responses cannot be read).
+      if (!this.guardOrigin(req, res)) return;
       const chunks: Buffer[] = [];
       for await (const ch of req) chunks.push(ch as Buffer);
       // SW beacons → daemon log only (round 62): SW wake cycles fire these
@@ -355,7 +359,11 @@ export class ExtensionBridgeServer {
       if (!(await this.authorized(req, res))) return;
       const body = await this.readJson(req, res) as { message?: unknown; reset?: unknown; page?: { url?: unknown; title?: unknown } } | undefined;
       if (body?.reset === true) {
-        this.chatLog.clear();
+        // per-origin reset: one browser's clear button must not wipe the
+        // conversation another browser is having (history is keyed by origin)
+        const key0 = req.headers.origin ?? 'anon';
+        this.chatLog.delete(key0);
+        this.chatActivity.delete(key0);
         return this.json(res, 200, { ok: true, reply: '已清空对话。' });
       }
       const message = typeof body?.message === 'string' ? body.message.slice(0, 4000).trim() : '';
@@ -430,7 +438,7 @@ export class ExtensionBridgeServer {
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     if (!token || !(await verifyToken(this.home, token))) {
-      this.fail(res, 401, 'unauthorized — pair first (hmh extension pair)');
+      this.fail(res, 401, 'unauthorized — 扩展重启后自动重新配对;若持续出现,重启 hmh extension start');
       return false;
     }
     return true;

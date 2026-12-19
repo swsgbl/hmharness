@@ -10,9 +10,9 @@
  */
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-import { openSync, readFileSync, unlinkSync, writeFileSync, closeSync } from 'node:fs';
-import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { existsSync, openSync, readFileSync, unlinkSync, writeFileSync, closeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { homeDir } from '@hmharness/kernel';
 import { daemonCwd } from './daemon-cwd.ts';
 import { identifyProcess, isAlive, killProcessTree, type ProcessIdentity } from './process-identity.ts';
@@ -211,6 +211,12 @@ export async function runWatchdogLoop(port: number, entry: string): Promise<neve
     }
   } catch { /* no pid file yet */ }
   writeFileSync(wp, String(process.pid));
+  // keepalive-of-the-keepalive: the minute timer is the last line of defense,
+  // so the loop itself regenerates the task entry (npm upgrades, disk
+  // cleanups) and re-registers the task if someone deleted it. The registry
+  // check runs at most hourly — schtasks is not free; the entry file check
+  // is one existsSync and runs every tick.
+  let taskVerifiedAt = 0;
   for (;;) {
     try {
       const served = await probeExtensionDaemon(port);
@@ -223,9 +229,35 @@ export async function runWatchdogLoop(port: number, entry: string): Promise<neve
         await waitExtensionPortFree(port, 3000);
         if (!foreignHolder(port)) spawnExtensionDaemon(entry, port);
       }
+      if (process.platform === 'win32') {
+        const due = Date.now() - taskVerifiedAt > 3600_000;
+        if (!existsSync(scheduledWatchdogEntryPath()) || (due && !scheduledTaskExists())) {
+          taskVerifiedAt = Date.now();
+          installScheduledWatchdog(port, entry);
+        } else if (due) {
+          taskVerifiedAt = Date.now();
+        }
+      }
     } catch { /* a watchdog that throws is a watchdog that dies — never */ }
     await new Promise((r) => setTimeout(r, 60_000));
   }
+}
+
+/** Resolve THIS module's own URL for other processes to import. Deriving it
+ *  from the CLI entry (`entry/../extension-daemon.js`) only holds in an
+ *  installed dist tree — a source run has argv[1] = src/main.ts and the
+ *  guessed .js path does not exist, killing BOTH watchdogs at spawn (found
+ *  2026-12-19: bridge dead, task entry erroring once a minute). Installed →
+ *  our own .js URL; source → a built dist sibling if present, else the .ts
+ *  itself (node ≥23 strips types natively). */
+function daemonModuleUrl(): string {
+  const here = new URL(import.meta.url);
+  if (here.pathname.endsWith('.js')) return here.href;
+  // fs strings are PATHS — a file:// href string here reads as a literal
+  // filename and the probe is always false (caught on the machine, 2026-12-19)
+  const distPath = join(dirname(fileURLToPath(here)), '..', 'dist', 'extension-daemon.js');
+  if (existsSync(distPath)) return pathToFileURL(distPath).href;
+  return here.href;
 }
 
 /** Spawn the watchdog detached (no window). Safe to call repeatedly. */
@@ -238,7 +270,7 @@ export function startWatchdog(port = DEFAULT_EXTENSION_PORT, entry = process.arg
   const log = openSync(join(homeDir(), 'extension-watchdog.log'), 'a');
   const child = spawn(process.execPath, [
     '-e',
-    `import('${pathToFileURL(entry).href.replace(/main\.js$/, 'extension-daemon.js')}').then(m => m.runWatchdogLoop(${port}, ${JSON.stringify(entry)}))`,
+    `import(${JSON.stringify(daemonModuleUrl())}).then(m => m.runWatchdogLoop(${port}, ${JSON.stringify(entry)}))`,
   ], { detached: true, stdio: ['ignore', log, log], windowsHide: true, cwd: daemonCwd(process.cwd(), entry) });
   child.unref();
   try { closeSync(log); } catch { /* gone */ }
@@ -248,6 +280,22 @@ export function startWatchdog(port = DEFAULT_EXTENSION_PORT, entry = process.arg
 /** Stop the watchdog (used by `extension stop` — it must not resurrect). */
 const WATCHDOG_TASK = 'hmharness-extension-watchdog';
 
+/** The scheduled task's entry script lives UNDER HMH_HOME, never inside the
+ *  installed package dir: npm replaces `dist/` on every upgrade, and a task
+ *  entry that lived there was wiped by the 0.24.2 upgrade — the timer then
+ *  fired at a missing file once a minute, forever, silently (found
+ *  2026-12-19: the bridge had been dead for days and nothing revived it). */
+export function scheduledWatchdogEntryPath(): string {
+  return join(homeDir(), 'extension-watchdog-task.cjs');
+}
+
+function scheduledTaskExists(): boolean {
+  try {
+    execSync(`schtasks /Query /TN ${WATCHDOG_TASK}`, { stdio: 'ignore', timeout: 10_000 });
+    return true;
+  } catch { return false; }
+}
+
 /** Windows scheduled-task watchdog: the OS revives the watchdog every
  *  minute REGARDLESS of process trees, logoffs, or test sweeps — detached
  *  pids died twice in the field (round 55/56), a SYSTEM timer cannot.
@@ -256,16 +304,14 @@ const WATCHDOG_TASK = 'hmharness-extension-watchdog';
  *  start /b` so the SYSTEM-triggered run inherits the user env chain
  *  (mise shim dies without HOME); (c) node path = process.execPath — a
  *  hardcoded Program Files path silently ENOENTs on mise machines. */
-export function installScheduledWatchdog(port = DEFAULT_EXTENSION_PORT): boolean {
+export function installScheduledWatchdog(port = DEFAULT_EXTENSION_PORT, entry = process.argv[1]): boolean {
   if (process.platform !== 'win32') return false;
-  const entry = process.argv[1];
-  const taskEntry = join(entry, '..', 'extension-watchdog-task.cjs');
+  const taskEntry = scheduledWatchdogEntryPath();
   try {
     writeFileSync(taskEntry, [
       `// auto-generated by hmh extension start — scheduled-task watchdog entry`,
-      `const { pathToFileURL } = require('node:url');`,
       `const ENTRY = ${JSON.stringify(entry)};`,
-      `import(pathToFileURL(${JSON.stringify(join(entry, '..', 'extension-daemon.js'))}).href)`,
+      `import(${JSON.stringify(daemonModuleUrl())})`,
       `  .then((m) => m.runWatchdogLoop(${port}, ENTRY))`,
       `  .catch((e) => { try { require('node:fs').appendFileSync(require('node:path').join(require('node:os').homedir(), '.hmharness', 'extension-watchdog.log'), 'task entry error: ' + String(e) + '\\n'); } catch { /* */ } });`,
       ``,
@@ -283,10 +329,8 @@ export function installScheduledWatchdog(port = DEFAULT_EXTENSION_PORT): boolean
     const out = execSync(`powershell -NoProfile -Command "${ps.replace(/"/g, '\\"')}"`, { encoding: 'utf8', timeout: 30_000, windowsHide: true });
     return out.includes('ok');
   } catch {
-    try {
-      execSync(`schtasks /Query /TN ${WATCHDOG_TASK}`, { stdio: 'ignore', timeout: 10_000 });
-      return true; // an existing task under our name is acceptable
-    } catch { return false; }
+    // an existing task under our name is acceptable (Register failed, task there)
+    return scheduledTaskExists();
   }
 }
 
