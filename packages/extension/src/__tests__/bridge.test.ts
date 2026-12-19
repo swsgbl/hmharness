@@ -360,12 +360,21 @@ test('bridge: /v1/chat — token-gated chat panel loop with per-origin history',
     assert.equal(boom.status, 500);
     assert.equal((await boom.json()).error, 'provider 未配置');
 
-    // reset clears history for everyone — the reply itself proves the brain saw none
+    // reset clears ONLY the origin that asked — one browser's clear button
+    // must not wipe the conversation another browser is having
     bridge.onChat = async (input) => `答(历史${input.history.length}):${input.message}`;
-    await post({ reset: true }, { authorization: `Bearer ${token}` });
+    await post({ reset: true }, { authorization: `Bearer ${token}`, origin: 'chrome-extension://chat1' });
     const r2 = await post({ message: '重置后' }, { authorization: `Bearer ${token}`, origin: 'chrome-extension://chat1' });
     const j2 = await r2.json();
-    assert.equal(j2.reply, '答(历史0):重置后', 'reset wiped the transcript');
+    assert.equal(j2.reply, '答(历史0):重置后', 'reset wiped the asking origin transcript');
+    const r3 = await post({ message: '还在吗' }, { authorization: `Bearer ${other.token}`, origin: 'moz-extension://chat2' });
+    const j3 = await r3.json();
+    assert.equal(j3.reply, '答(历史2):还在吗', 'the other origin kept its own transcript');
+
+    // the OTHER origin's live conversation survives a foreign reset
+    await post({ reset: true }, { authorization: `Bearer ${token}`, origin: 'chrome-extension://chat1' });
+    const r4 = await post({ message: '第三条' }, { authorization: `Bearer ${other.token}`, origin: 'moz-extension://chat2' });
+    assert.equal((await r4.json()).reply, '答(历史4):第三条', 'a foreign reset left this origin history intact');
   } finally {
     await bridge.stop();
     await rm(home, { recursive: true, force: true });

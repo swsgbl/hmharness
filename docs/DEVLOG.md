@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-19(一百七十五) · 扩展插件全面体检:三层保活整链静默死亡——看门狗入口被 npm 升级抹掉,连同源码跑法、file:// 字符串两处隐藏缺陷一起修掉;实测杀桥三十秒复活
+
+**起因。**使用者要求对浏览器扩展全面检查、优化、升级。体检先撞上一个失败的后台任务(「恢复桥守护」,退出码 107):7789 上无人应答,而计划任务 `hmharness-extension-watchdog` 每分钟照跑、上次结果恒 0——保活链看起来活着,桥却死了好几天没人拉。三层保活(守护进程 → 进程看门狗 → 计划任务)是五十五/五十六轮留下的设计,这一回它的最后一层也死了。
+
+**第一处:看门狗入口住在 npm 包目录里。**计划任务的入口脚本 `extension-watchdog-task.cjs` 是运行时生成的,生成位置在 CLI 入口旁边——也就是全局安装的 `@hmharness/cli/dist/` 里。npm 升级到 0.24.2 时 `dist/` 整个被替换,入口文件随之消失;任务每分钟照常触发(包装它的 VBS 不等子进程,SYSTEM 退出码恒 0),node 对着不存在的文件 ENOENT,静默死亡。修法:入口迁到 `~/.hmharness/extension-watchdog-task.cjs`(`scheduledWatchdogEntryPath()`),npm 永远不碰;回归测试钉住「必须在 HMH_HOME 之下、不得在 node_modules 里」。
+
+**第二处:从 CLI 入口猜守护模块的路径,源码跑法必死。**三处代码(进程看门狗的 `-e`、任务入口的内容、以及入口里 import 的模块)都从 `entry/../extension-daemon.js` 推导守护模块——npm 安装树里成立,源码树里入口是 `src/main.ts`,猜出来的 `.js` 不存在,两个看门狗都在出生时崩掉(机器上抓到:`task entry error: Cannot find module 'G:\hmharness\packages\cli\src\extension-daemon.js'`,每分钟一条)。修法:`daemonModuleUrl()` 用 `import.meta.url` 说自己在哪里——安装树里就是自己的 `.js`;源码树里优先用已构建的 `dist/` 兄弟,再退到 `.ts` 本身(node ≥23 原生跑得动类型剥离)。
+
+**第三处:file:// 字符串喂给 `existsSync` 恒 false。**`daemonModuleUrl` 的第一版把 `pathToFileURL(...).href` 字符串直接传给 `existsSync`——fs 的字符串参数是路径不是 URL,file:// 前缀被当字面文件名,探测永远落空、永远退到 `.ts`。机器上读回入口文件时发现还指着 `.ts` 才抓到;改成传真路径。
+
+**看门狗给自己看家。**循环里加自愈:每趟免费检查入口文件在不在(`existsSync` 一回),每小时最多一次查任务注册还在不在(`schtasks /Query` 不便宜),缺哪个补哪个——入口被清理软件删了、任务被用户误删了,下一个整点自愈。`hmh extension stop` 先杀进程看门狗再卸任务,不会被自愈顶回来。
+
+**实测。**修复后从源码重装:入口指向 `dist/extension-daemon.js`,本机的「静默守卫」(机器本地工具,`hmharness-watchdog-silence-guard.ps1`)一分钟后自动把任务的 VBS 重新生成指向新入口——这台机器自己的包装链也跟着活了。杀掉桥的进程树:约 30 秒后看门狗探测到死亡、重新拉起,7789 重新应答 `hmext/1`。修复前同样的实验 140 秒无人复活。
+
+**bridge 三处小修。**`/v1/chat` 的 reset 从清掉所有 Origin 的对话改成只清请求者自己的(多浏览器各有各的对话是有意设计;测试随之改钉新语义,并补「别家的 reset 动不了我的历史」的断言);401 文案从指引已删除的配对码改为「扩展自动重新配对;持续出现重启 hmh extension start」;`/v1/dbg` 补上 Origin 闸——它是唯一不设防的路由,本机任意网页的简单跨域 POST 都能刷守护日志(响应读不到,副作用落在)。
+
+**没做完:AMO 版本创建又没发出去。**元数据、图标、许可证 2026-10-31 都就位了(XPI 0.23.33 校验通过);这回补做时发现上传端点对已有插件要认证头(401),补上之后外网整段断掉:直连 AMO 八连败(TLS 重置)、7892 被别的项目的 Python 中继占着、在跑的 sing-box 绑的是 17892/18081 且节点全死、订阅源直连也被重置。网络恢复后跑 `.hmharness/.audit/amo-finish.cjs`(凭据走环境变量,不落盘)即可收尾。`EXTENSION_VERSION` 升到 0.23.33(与 AMO 那份已验证的 XPI 一致)。
+
+**教训。**①「上次结果 0」不等于「链是通的」——wscript 不等子进程,包装层的成功掩盖了内层的 ENOENT;验活要验到最内层(桥应答 hmext/1)。②运行时生成的文件不要住在会被升级整体替换的目录里。③路径推断(`entry/../x.js`)在第二种部署形态(源码树)下第一次跑就死——模块自己知道自己在哪里,`import.meta.url`。④file:// 是 URL 不是路径,fs 只认 URL 对象或真路径字符串。
+
+---
+
 ## 2026-12-18(一百七十四) · v0.24.2 发出去了:第一次可信发布——没有令牌,16 个包带着来源证明;探针要在升号之前的树上跑
 
 **发出去了。**标签 `v0.24.2` 打在合并提交 `d17d287`(#144 的合并;标签对象 `601d95d`),13:56 推上去,发布 run 50236042033 13:56:36 到 14:08:39,12 分钟,绿的。日志里写着怎么发的:「publishing by trusted publishing: GitHub hands out an ID token, npm 11.21.3 exchanges it package by package (NODE_AUTH_TOKEN taken out of the environment) - no token is used」;预检每一项 ok(全量 `npm test: ok`);16 个包各带一份来源证明(provenance statement);发布之后等登记处,最慢的 `cli` 186 秒可见,远在二十分钟之内。验真不看 run 的颜色:官方源上 16 个包都在 0.24.2,镜像上 `latest` 也是 0.24.2;空目录装 `@hmharness/cli@0.24.2`,15 个第一方依赖全部解析到 0.24.2,`hmh --version` 说 `hmh 0.24.2`。npm 上 `@hmharness/cli` 0.24.2 发于 2026-12-18 14:08(登记处的时间),解包 764,757 字节(0.24.1 是 753,635)。atomgit 推了主干与标签。
